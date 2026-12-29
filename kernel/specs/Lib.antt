@@ -5,6 +5,7 @@ from reals.Dedekind.Real use ℝ_field
 from reals.Field.CompleteField use rat, ◌≤◌ as ◌≤ᴿ◌
 from reals.Rational.Rat use ◌//◌
 
+pub mod Allows
 pub mod Lemmas
 
 -- What the program compares: whole numbers, with both sides multiplied by both denominators.

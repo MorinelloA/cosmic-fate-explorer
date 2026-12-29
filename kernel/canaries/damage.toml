@@ -1,18 +1,18 @@
-# Changes that have to stop a build. The guard makes them in a copy, one at a time.
+# Changes that have to stop a build. The guard makes them in a copy, one at a time, and looks at what fails.
 #
-# C15 damages the body of a function: if the build still passes, its contract says too little.
-# C10 weakens a contract of the kernel: the probe has to notice, since it states every contract again.
-# C9 weakens the claim of a program: its Guarantee.antt has to notice.
+# C15 damages the body of a function. Then a clause of its contract has to fail.
+# C10 weakens a contract of the kernel. Then the same clause has to fail in the probe, which states it again.
+# C9 weakens the claim of a program. Then its Guarantee.antt has to fail.
 #
-# The guard insists on damage to the body of each public function, to each clause of its contract and to the claim of
-# each program.
+# No other reason to refuse them counts, and each clause of each public function has to fail at least once for C15 and once
+# for C10.
 
 [[damage]]
 check = "C15"
 what = "`at_most` refuses two equal fractions"
 file = "src/lib.rt"
-old = "as u128 <= c"
-new = "as u128 < c"
+old = "a as u128 * d as u128 <= c as u128 * b as u128"
+new = "(a as u128 * d as u128) < c as u128 * b as u128"
 stops = "//:kernel"
 
 [[damage]]
@@ -20,7 +20,7 @@ check = "C15"
 what = "`at_most` multiplies in 64 bits, where a product may not fit"
 file = "src/lib.rt"
 old = "a as u128 * d as u128 <= c as u128 * b as u128"
-new = "a * d <= c * b"
+new = "a.wrapping_mul(d) <= c.wrapping_mul(b)"
 stops = "//:kernel"
 
 [[damage]]
@@ -29,6 +29,14 @@ what = "`at_most` lets a denominator be 0"
 file = "src/lib.rt"
 old = "b > 0 && d > 0 && "
 new = "d > 0 && "
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`at_most` says yes to any two fractions"
+file = "src/lib.rt"
+old = "a as u128 * d as u128 <= c as u128 * b as u128"
+new = "true"
 stops = "//:kernel"
 
 [[damage]]
@@ -45,6 +53,32 @@ what = "`at_most` no longer says what it means for the real numbers"
 file = "src/lib.rt"
 old = "    ensures claim { result ≡ true → specs.AtMost a b c d }\n"
 new = ""
+stops = "//probe"
+
+[[damage]]
+check = "C10"
+what = "`at_most` no longer promises to end"
+file = "src/lib.rt"
+old = "#![total]\n"
+new = ""
+stops = "//probe"
+
+[[damage]]
+check = "C10"
+what = "`at_most` may do whatever the operating system offers, and may give up for lack of memory"
+file = "specs/Allows.antt"
+old = '''no_more
+from std.List use List, [], ◌∷◌
+
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [
+  ("", no_more),'''
+new = '''unrestricted
+from std.List use List, [], ◌∷◌
+
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [
+  ("", unrestricted),'''
 stops = "//probe"
 
 [[damage]]

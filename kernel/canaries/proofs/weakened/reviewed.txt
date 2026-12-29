@@ -1,0 +1,12 @@
+The lemma weakened.Claim.claim, as AnTT's second kernel reads it. Definitions that aren't ours are left out.
+
+claim : (n : ℕ) → ◌≡◌ {0} ℕ (◌+◌ n (\nat 0)) n
+
+These names in full:
+
+claim is weakened.Claim.claim
+ℕ is Prim.Native.Nat.ℕ
+◌+◌ is Prim.Native.Nat.◌+◌
+◌≡◌ is std.Path.◌≡◌
+
+SHA-256 of the hashes of all 6 definitions beneath it: 8a53c2b3e45aee5122dbf221bdd942cf193317705d1d8288da0dc07117448c2a

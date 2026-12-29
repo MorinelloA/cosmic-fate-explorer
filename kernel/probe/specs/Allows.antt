@@ -1,0 +1,9 @@
+-- The probe's functions may do nothing but compute. So they can only call functions of the kernel that promise the same.
+from Prim.Native.String use String
+from RattleDescriptions.Mode use Allowance, no_more
+from std.List use List, [], ◌∷◌
+
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [
+  ("", no_more),
+]

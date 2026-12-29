@@ -1,0 +1,115 @@
+# How the checks work
+
+Rattle refuses a program if its proof doesn't fit. But a build that ends well isn't a proof yet: a setting, an axiom, an old file or an empty contract is enough to get one with nothing behind it. So [`tools/guard`](../tools/guard) looks at every result and asks whether a proof is behind it. If it can't tell, it refuses.
+
+It runs for each push and each pull request, from an empty folder and without a cache.
+
+## The checks
+
+| | Question | How it is answered |
+|---|---|---|
+| C1 | Does the build start from nothing? | An empty folder, nobody's personal settings, and only the options in [`kernel/.bazelrc`](../kernel/.bazelrc) |
+| C2 | Does the build pass? | The exit status for the program itself, never for a trial or for "all targets" |
+| C3 | Did Rattle give a verdict? | Bazel lists its steps. One of them has to make the verdict, no unknown step may be among them, and none may take over an earlier result |
+| C4 | Is it an ordinary program? | Neither it nor anything below it calls foreign code |
+| C5 | Do the build files leave anything out? | They may set names, sources and dependencies. Everything else is refused, such as `proved = False` or `axioms` |
+| C6 | Is this the file that got the verdict? | Both are compared byte by byte |
+| C7 | Does the verdict rest on axioms? | Rattle would write a list of them next to it |
+| C8 | Does the verdict have a condition? | Rattle would print it, though only in a fresh build. So this needs C1 |
+| C9 | Does the program claim what we think? | `Guarantee.antt` writes the whole claim out again, and AnTT confirms that it is the same |
+| C10 | Would a weaker contract be noticed? | A [probe](../kernel/probe/src/main.rt) states each contract again and proves it from the library's alone. When a clause in the library gets weaker, the same clause has to fail there |
+| C11 | Does a second kernel agree? | AnTT comes with two. `antt-core` runs the other one on every lemma and on the proof of every public function. It names the axioms, which have to be none |
+| C12 | Did AnTT read everything? | Its report about the lemmas must say `accepted`, with no hole, no axiom, no skipped file, nothing from a cache, and no native code but the arithmetic on whole numbers |
+| C13 | Does the program run? | It has to end in time, with the exit status that its contract promises |
+| C14 | Is this what was reviewed? | The commit of Rattle, the hashes of its programs, and everything in [`kernel/reviewed`](../kernel/reviewed) |
+| C15 | Would a mistake be noticed? | The body of every public function gets damaged, and each clause of its contract has to fail at least once |
+| C16 | Do these checks work? | The fakes below |
+
+C11 is a second look, not an independent one, since one kernel was written from the code of the other. For a function, it takes the contracts of Rattle's standard library as given and doesn't repeat their proofs.
+
+## The fakes
+
+The guard also has to catch planted fakes, like the canary that a miner takes along. Each of them has to be caught by exactly the checks in this table. If another check finds something, or one of these doesn't, the guard refuses. It also refuses if a fake is missing.
+
+| Fake proof | What is wrong | Caught by |
+|---|---|---|
+| [`cached`](../kernel/canaries/proofs/cached) | The result comes from a cache | C12 |
+| [`classical`](../kernel/canaries/proofs/classical) | Rests on an axiom that the project file allows | C11, C12 |
+| [`hole`](../kernel/canaries/proofs/hole) | 2 = 3, with a hole for a proof | C11, C12 |
+| [`lib_only`](../kernel/canaries/proofs/lib_only) | AnTT was asked about one file, and the false claim is in another | C11, C12 |
+| [`missing`](../kernel/canaries/proofs/missing) | The claim is gone | C11 |
+| [`more_native`](../kernel/canaries/proofs/more_native) | Believes more native code than agreed | C12 |
+| [`own_axiom`](../kernel/canaries/proofs/own_axiom) | 2 = 3, as an axiom of its own | C11, C12 |
+| [`weakened`](../kernel/canaries/proofs/weakened) | The claim was replaced by one that says nothing | C14 |
+
+| Fake program | What is wrong | Caught by |
+|---|---|---|
+| [`classical`](../kernel/canaries/programs/classical) | Its claim rests on an axiom | C5, C7, C8 |
+| [`empty`](../kernel/canaries/programs/empty) | Its contracts are true and say nothing | C15 |
+| [`endless`](../kernel/canaries/programs/endless) | Never ends, and so keeps any promise about its result | C13 |
+| [`false_claim`](../kernel/canaries/programs/false_claim) | Its claim is false | C2 |
+| [`foreign`](../kernel/canaries/programs/foreign) | Believes a false contract of a C function | C3, C4, C5, C7, C8, C13 |
+| [`hole`](../kernel/canaries/programs/hole) | Its proof has a hole | C2 |
+| [`left_out`](../kernel/canaries/programs/left_out) | A library that leaves a false claim unproved | C3, C4, C5, C6, C13 |
+| [`own_stack`](../kernel/canaries/programs/own_stack) | Its verdict holds only for one size of the stack | C5, C8 |
+| [`unproved`](../kernel/canaries/programs/unproved) | Its build file asks for no proof | C3, C5, C6, C13 |
+
+C9, C10 and C15 are tried out on the kernel itself. The guard makes each change in [`damage.toml`](../kernel/canaries/damage.toml) in a copy, one at a time, and looks at what fails. A damaged body has to break a clause of its own contract, a weaker contract the same clause in the probe, and a weaker claim its `Guarantee.antt`. If the build stops for any other reason, that doesn't count. The guard takes the list of functions and clauses from what AnTT read, and refuses if one of them never failed.
+
+## What gets reviewed
+
+`kernel/reviewed` holds what a person has to read and agree to:
+
+- `statements/` has one file for each published lemma, with the text that AnTT's second kernel read and a hash of every definition that it mentions, down to the real numbers.
+- `contracts.txt` has the contract of each public function and the claim of each program, as AnTT's second kernel read them, with every definition of ours beneath them. So it doesn't matter how the source looks.
+- `files.sha256` has the hashes of the other files that decide what a passed check means: the definitions, the claims, the build files, the fakes, the guard, the toolchain and the workflows. A new file in one of their folders belongs to them until the guard is told otherwise.
+
+Only a short list of characters may stand in all of these, so that nothing is invisible or looks like something else.
+
+Proofs and function bodies aren't in there. They may change freely, since the provers refuse a wrong one.
+
+When a statement changes, the checks fail until `.\dev.ps1 review` has written these files again. The difference is then part of the commit, where it can't be missed. In a pull request it needs the owner's review. For the owner's own pushes, the job `approve` stops and shows the difference until the owner approves it. That is a pause to read it again, not a second pair of eyes.
+
+To publish another lemma, add an empty file with its full name to `statements/`, and then run `.\dev.ps1 review`.
+
+## Ways to a green build without a proof
+
+These come from the documentation and the source of Rattle and AnTT, and from trying them.
+
+| Way | Caught by |
+|---|---|
+| A hole in a proof, which a trial build or `--allow-holes` lets through | C2, C11, C12 |
+| A trial (`NAME.dev`, `--trial`, `--only`) taken for a build | C2, C3 |
+| `proved = False`, `unproved` or `proves_on_build = False` in a build file | C3, C5, C6 |
+| The compiler run by hand with `--unproved` | C3, C6 |
+| Asking Bazel for less: other output groups, no validations, a pattern that skips targets | C2, C6, C14 |
+| Commands that prove nothing and end well, such as `antt info` | C3, C12 |
+| Tests that run nothing | C3, C13 |
+| Excluded middle or choice as an axiom | C5, C7, C8, C11, C12 |
+| An axiom of our own, allowed by a build file or a project file | C5, C7, C11, C12 |
+| C functions, whose contracts are axioms | C3, C4, C5, C7, C8 |
+| Code that is handed to a C program | C4 |
+| More native code than agreed, in a lemma | C12 |
+| A cache, or files of an earlier build | C1, C12 |
+| `--define checked=take`, which takes over earlier results | C1, C3, C14 |
+| Another compiler, another library, or build files with a trick | C14 |
+| A contract that is empty or too weak | C9, C10, C15, and a reader |
+| A contract that means something else because code was changed, such as the value of a constant | C14 |
+| A public function that is hard to see in the source, or that no program with a verdict uses | C10, C14 |
+| A library or a program that the guard wasn't told about | C5 |
+| A function that gives up for lack of memory instead of answering | C2, C10 |
+| A `main` that promises nothing | C9 |
+| A program that never ends, or that runs out of stack at once | C9, C13 |
+| A verdict for other settings, such as a larger stack | C5, C8 |
+| A claim that somebody weakens later | C14 |
+| A fault in the part of Rattle that reads the source. Proofs are about its output | C13, in part |
+
+## What no check can do
+
+No program can tell that a contract says too little for what a web page makes of it. C15 makes sure that each clause says something, and not that it says enough. For that there is [`kernel/specs/Lib.antt`](../kernel/specs/Lib.antt), which is short so that you can read it.
+
+Rattle's proofs allow any call to run out of stack. C13 would notice that only for the few questions that the probe asks. Such a function gives no answer, and so no wrong one.
+
+A public constant has no contract. Its value is reviewed only if a contract or a claim mentions it.
+
+What has to be trusted even if every check passes is in [TRUST.md](../TRUST.md).
