@@ -60,7 +60,6 @@ jobs:
           docker create --name pinned "$(cat toolchain/IMAGE)"
           docker cp pinned:/src/rattle/build/rattle programs/
           docker cp pinned:/usr/local/bin/antt programs/
-          docker cp pinned:/usr/local/bin/antt-core programs/
 
       - name: Build the image, which fails if a program has another hash
         run: |

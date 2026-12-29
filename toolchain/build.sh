@@ -4,7 +4,7 @@
 # GitHub job ends after six, so it has to be able to go on in another one.
 #
 # Runs in the `builder` image. /src/rattle/build has to outlast the container. At the end build/out holds the programs
-# rattle, antt and antt-core.
+# rattle and antt.
 set -euo pipefail
 shopt -s inherit_errexit
 cd /src/rattle
@@ -33,11 +33,6 @@ optimized() {
   optimize "build/stage$(($1 - 1))/rattle" "build/stage$1" -O3 --profile compiler/cli/rattle/profile.txt
   link "build/stage$(($1 - 1))/rattle" "build/stage$1" rattle --image "$image"
 }
-# AnTT's second kernel. It is no part of the compiler, so upstream's steps leave it out.
-second_kernel() {
-  env --unset=RUSTFLAGS --unset=RUSTC_WRAPPER --chdir=../antt \
-    cargo build --release --locked --package antt-core --target-dir "$PWD/build/second-kernel"
-}
 
 mkdir -p build/finished build/out build/stage{1..5}
 source bootstrap/steps.sh
@@ -49,9 +44,8 @@ stage 2 with_prover
 stage 3 quick
 stage 4 optimized
 stage 5 optimized
-stage 6 second_kernel
 
 # Upstream's own test: the compiler that was compiled by itself compiles itself to the same bytes.
 diff --recursive --brief build/stage4 build/stage5
-install build/stage5/rattle build/cargo/release/antt build/second-kernel/release/antt-core build/out/
+install build/stage5/rattle build/cargo/release/antt build/out/
 sha256sum build/out/*
