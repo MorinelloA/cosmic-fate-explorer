@@ -1,0 +1,38 @@
+# What you have to trust
+
+"Proved" in this repository means: accepted by AnTT, the proof checker in [Rattle's repository](https://github.com/anthropics/rattle), at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, under the assumptions on this page. If one of them is false, a proved result can be wrong.
+
+This is the first version. The kernel holds one small function so far, which compares two fractions, and nothing about cosmology is proved yet. When there is a claim about the universe, its physical assumptions will come first on this page. **A proof here will always be about a model, and never be evidence about the real universe.**
+
+## The statements
+
+1. That the definitions in [`kernel/specs/Lib.antt`](kernel/specs/Lib.antt) say what the words next to them say. They stand on AnTT's own definitions of whole and real numbers. Please read them.
+
+## The proof checker
+
+2. **AnTT's kernel and its elaborator**, the part that decides what a text means. Both are new, nobody outside has audited them, and their authors say that no person has read the kernel line by line. They publish [a record of its faults](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/docs/overview.md). 254 are open, and 8 of those can let a false statement through. They keep longer lists that they haven't published. Six of the eight need an axiom, and we allow none. The other two concern files that AnTT can't look at, and steps that overlap or were skipped, so our checks start from an empty folder and run one build at a time.
+3. **AnTT's fast arithmetic on whole numbers**, which the kernel believes without a proof. In proofs about programs, the same goes for its characters and texts.
+
+The lemmas and the proofs of the kernel's functions are checked a second time, by AnTT's other kernel. It was written from the code of the first, so this is no independent check. Its authors say that they have proved its rules consistent, but they haven't published that proof, and it wouldn't cover the fast arithmetic. We don't count on it.
+
+## The compiler
+
+4. **Rattle's front end**, which turns source code into the form that is proved. It isn't verified, and its authors say that it miscompiles some programs without an error.
+5. **The definitions** in Rattle's logic, in the contracts of its standard library, and in its models of the x86-64 processor and of Linux. That these models fit real machines is tested and not proved.
+6. **The compiler that ran.** We compile it from the source at the pinned commit, and the result has to have the SHA-256 in [`toolchain/SHA256SUMS`](toolchain/SHA256SUMS). Its back end is verified as source code. The executable isn't, and neither is the part that asks AnTT, acts on the answer and writes the program.
+
+## The surroundings
+
+7. Bazel, Rattle's build rules, SHA-256, Docker, Ubuntu's packages in the image, and the machines of GitHub that run the checks.
+8. The processor and the operating system. The proofs assume that both do what the models say, that no debugger is attached, and that nothing else writes into the program's memory. Upstream has [the whole list](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
+9. The [guard](docs/checks.md), which looks for ways around a proof. It is a few hundred lines of Python, and it is tested, not proved.
+
+## What no proof here covers
+
+- Programs that run out of memory or stack. They give no answer, and so no wrong one. The functions of the kernel may not ask for memory at all.
+- How long anything takes.
+- Anything outside `kernel/`.
+
+Rattle is a research preview. Its authors don't maintain it and ask people not to use it in production. This project is a demonstration, not a safety case.
+
+If a result turns out to be wrong, it is withdrawn in public. See [RETRACTIONS.md](RETRACTIONS.md).
