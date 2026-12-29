@@ -1,0 +1,5 @@
+from Prim.Axiom use Lem
+
+-- Excluded middle, which AnTT doesn't have by itself
+abbrev pub Classical : Type 1
+Classical = Lem {0}

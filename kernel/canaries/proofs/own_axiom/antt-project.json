@@ -1,0 +1,6 @@
+{
+  "name": "own_axiom",
+  "mounts": { "std": "/src/antt/lib", "native": "/src/antt/lib/native" },
+  "axioms": ["own_axiom.Claim.wish"],
+  "native-extensions": ["nat"]
+}

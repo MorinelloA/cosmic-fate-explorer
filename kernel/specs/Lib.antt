@@ -1,0 +1,16 @@
+-- What the kernel claims. A reader starts here.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌≤◌
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌≤◌ as ◌≤ᴿ◌
+from reals.Rational.Rat use ◌//◌
+
+pub mod Lemmas
+
+-- What the program compares: whole numbers, with both sides multiplied by both denominators.
+abbrev pub Passes : ℕ → ℕ → ℕ → ℕ → Type 0
+Passes a b c d = (0 < b) × (0 < d) × (a * d ≤ c * b)
+
+-- What that means: the real number a/b is at most the real number c/d.
+abbrev pub AtMost : ℕ → ℕ → ℕ → ℕ → Type 0
+AtMost a b c d = rat {R = ℝ} (a // b) ≤ᴿ rat (c // d)

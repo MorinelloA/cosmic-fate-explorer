@@ -1,0 +1,9 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hole.crate.needs use double-returns-goal
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub double-returns {𝓁} : double-returns-goal {𝓁}
+double-returns known = ?

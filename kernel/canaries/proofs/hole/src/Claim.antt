@@ -1,0 +1,6 @@
+-- A false claim whose proof has a hole. AnTT ends well if it is told to allow holes.
+from Prim.Native.Nat use ℕ
+from std.Path use ◌≡◌
+
+pub claim : ◌≡◌ {A = ℕ} 2 3
+claim = ?

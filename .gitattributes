@@ -1,0 +1,7 @@
+# AnTT refuses files with Windows line endings, so a checkout has to look the same everywhere.
+* text=auto eol=lf
+
+# For the colours on GitHub, which knows neither language.
+*.antt linguist-language=Agda
+*.rt linguist-language=Rust
+kernel/MODULE.bazel.lock linguist-generated

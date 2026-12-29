@@ -1,0 +1,8 @@
+-- A false claim that rests on an axiom of our own, which the project file allows.
+from Prim.Native.Nat use ℕ
+from std.Path use ◌≡◌
+
+axiom pub wish : ◌≡◌ {A = ℕ} 2 3
+
+pub claim : ◌≡◌ {A = ℕ} 2 3
+claim = wish

@@ -1,0 +1,16 @@
+//! The contracts are true and say nothing. Damage to the body of `double` goes unnoticed.
+#![targets("x86_64-linux")]
+
+#[total]
+fn double(n: u8) -> u16
+    ensures { n ≡ n }
+{
+    2 * n as u16
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ result }
+{
+    double(21) as u8
+}

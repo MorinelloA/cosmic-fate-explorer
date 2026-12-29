@@ -1,0 +1,16 @@
+//! The contract of a C function is an axiom. This one is false, and the claim of `main` follows from it.
+#![targets("x86_64-linux")]
+
+unsafe extern "C" {
+    #[total]
+    #[link_name = "htons"]
+    safe fn swap_bytes(x: u16) -> u16
+        ensures { result ≡ 7 };
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 43 }
+{
+    if swap_bytes(1) == 7 { 43 } else { 0 }
+}

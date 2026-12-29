@@ -1,0 +1,7 @@
+-- A false claim with a false proof. AnTT ends well if it is asked about `src/Lib.antt`, which names this file and
+-- nothing more.
+from Prim.Native.Nat use ℕ
+from std.Path use refl, ◌≡◌
+
+pub claim : ◌≡◌ {A = ℕ} 2 3
+claim = refl

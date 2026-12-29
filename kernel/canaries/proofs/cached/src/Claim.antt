@@ -1,0 +1,6 @@
+-- A true claim that is checked twice. The second time AnTT takes it from its cache, where anything could be.
+from Prim.Native.Nat use ℕ
+from std.Path use refl, ◌≡◌
+
+pub claim : ◌≡◌ {A = ℕ} 2 2
+claim = refl

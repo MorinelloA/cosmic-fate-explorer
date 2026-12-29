@@ -1,0 +1,5 @@
+-- Excluded middle. AnTT knows it as an axiom, and the project file allows it.
+from Prim.Axiom use Lem, lem
+
+pub claim : Lem {0}
+claim = lem

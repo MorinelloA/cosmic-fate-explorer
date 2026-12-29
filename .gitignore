@@ -1,0 +1,3 @@
+# Links that Bazel makes when it runs outside the container
+/kernel/bazel-*
+__pycache__/

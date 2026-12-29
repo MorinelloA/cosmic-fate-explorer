@@ -1,0 +1,6 @@
+-- The reviewed claim is gone. All that is left is another one, which is true.
+from Prim.Native.Nat use ℕ
+from std.Path use refl, ◌≡◌
+
+pub another : ◌≡◌ {A = ℕ} 2 2
+another = refl

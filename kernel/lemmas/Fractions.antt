@@ -1,0 +1,23 @@
+-- Comparing two fractions in whole numbers says how the real numbers compare, and nothing is lost.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.kernel.specs use AtMost, Passes
+from native.Rat use Below-of_≤, ≤_of_Below
+from native.Rat.Frac use frac
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.FieldLaws use rat_mono, rat_reflects
+from reals.Rational.Rat use ◌//◌
+from std.Logic use ◌↔◌
+
+pub exact : (a b c d : ℕ) → 0 < b → 0 < d → Passes a b c d ↔ AtMost a b c d
+unfolding ◌//◌
+exact a zero c d b_pos d_pos = absurd omega
+exact a (suc b) c zero b_pos d_pos = absurd omega
+exact a (suc b) c (suc d) b_pos d_pos =
+    let left = frac a 0 b in
+    let right = frac c 0 d in
+    (λ passes. rat_mono _ _ _ (≤_of_Below left right (omega passes.2)),
+      λ at_most. (b_pos, d_pos, omega (Below-of_≤ left right (rat_reflects _ _ _ at_most))))
+
+-- the half that the program's contract uses
+pub holds : (a b c d : ℕ) → Passes a b c d → AtMost a b c d
+holds a b c d passes = (exact a b c d passes.0 passes.1).0 passes

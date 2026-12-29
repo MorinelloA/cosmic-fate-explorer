@@ -1,0 +1,11 @@
+//! The trusted kernel. So far it holds one small function, on which the checks in `tools/guard` are tried out.
+#![total]
+#![targets("x86_64-linux")]
+
+/// Whether the fraction a/b is at most c/d. A zero below the line gets the answer no.
+pub fn at_most(a: u64, b: u64, c: u64, d: u64) -> bool
+    ensures exact { (result ≡ true) ↔ specs.Passes a b c d }
+    ensures claim { result ≡ true → specs.AtMost a b c d }
+{
+    b > 0 && d > 0 && a as u128 * d as u128 <= c as u128 * b as u128
+}

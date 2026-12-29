@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "left_out",
+    unproved = ["hidden"],
+    deps = ["@rattle//library/std"],
+)

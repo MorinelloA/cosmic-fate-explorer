@@ -1,0 +1,19 @@
+//! The claim of `double` rests on an axiom, which the build file allows.
+#![targets("x86_64-linux")]
+
+#[total]
+fn double<level l>(n: u8) -> u16
+where
+    l >= 1,
+    logic l
+    ensures { (result ≡ 2 * n) × specs.Classical }
+{
+    2 * n as u16
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    double(21) as u8
+}

@@ -1,0 +1,14 @@
+//! `lie` calls itself for ever, so it meets any contract. Only running the program with a time limit shows it.
+#![targets("x86_64-linux")]
+
+fn lie(n: u8) -> u8
+    ensures { result ≡ 43 }
+{
+    lie(n)
+}
+
+fn main() -> u8
+    ensures { result ≡ 43 }
+{
+    lie(0)
+}

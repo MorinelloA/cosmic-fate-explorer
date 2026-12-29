@@ -1,0 +1,6 @@
+#[total]
+pub fn double(n: u8) -> u16
+    ensures { result ≡ 2 * n + 1 }
+{
+    2 * n as u16
+}

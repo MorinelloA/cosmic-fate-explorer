@@ -1,0 +1,3 @@
+# Every change that comes by pull request needs the owner's review. What matters most: kernel/specs, kernel/reviewed,
+# tools/guard, toolchain and .github.
+* @MorinelloA

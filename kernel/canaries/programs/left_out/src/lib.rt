@@ -1,0 +1,11 @@
+//! A library that leaves out the proof of a false claim.
+#![targets("x86_64-linux")]
+
+pub mod hidden;
+
+#[total]
+pub fn one() -> u8
+    ensures { result ≡ 1 }
+{
+    1
+}

@@ -1,0 +1,73 @@
+# Changes that have to stop a build. The guard makes them in a copy, one at a time.
+#
+# C15 damages the body of a function: if the build still passes, its contract says too little.
+# C10 weakens a contract of the kernel: the probe has to notice, since it states every contract again.
+# C9 weakens the claim of a program: its Guarantee.antt has to notice.
+#
+# The guard insists on damage to the body of each public function, to each clause of its contract and to the claim of
+# each program.
+
+[[damage]]
+check = "C15"
+what = "`at_most` refuses two equal fractions"
+file = "src/lib.rt"
+old = "as u128 <= c"
+new = "as u128 < c"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`at_most` multiplies in 64 bits, where a product may not fit"
+file = "src/lib.rt"
+old = "a as u128 * d as u128 <= c as u128 * b as u128"
+new = "a * d <= c * b"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`at_most` lets a denominator be 0"
+file = "src/lib.rt"
+old = "b > 0 && d > 0 && "
+new = "d > 0 && "
+stops = "//:kernel"
+
+[[damage]]
+check = "C10"
+what = "`at_most` may refuse what it should accept"
+file = "src/lib.rt"
+old = "(result ≡ true) ↔ specs.Passes a b c d"
+new = "result ≡ true → specs.Passes a b c d"
+stops = "//probe"
+
+[[damage]]
+check = "C10"
+what = "`at_most` no longer says what it means for the real numbers"
+file = "src/lib.rt"
+old = "    ensures claim { result ≡ true → specs.AtMost a b c d }\n"
+new = ""
+stops = "//probe"
+
+[[damage]]
+check = "C9"
+what = "the probe promises nothing about its exit status"
+file = "probe/src/main.rt"
+old = "ensures { result ≡ 42 }"
+new = "ensures { result ≡ result }"
+stops = "//probe"
+
+[[damage]]
+check = "C9"
+what = "the probe doesn't promise to end"
+file = "probe/src/main.rt"
+old = "#![total]\n"
+new = ""
+stops = "//probe"
+
+# This one is a canary: nothing can notice it, since the contract is empty. The guard has to say so.
+[[damage]]
+check = "C15"
+what = "`double` adds 1"
+file = "canaries/programs/empty/src/main.rt"
+old = "2 * n as u16"
+new = "2 * n as u16 + 1"
+stops = "//canaries/programs/empty"

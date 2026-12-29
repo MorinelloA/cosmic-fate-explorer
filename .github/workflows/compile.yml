@@ -1,0 +1,72 @@
+# One part of the compilation of Rattle. It works for up to 5 hours and 10 minutes. If that isn't enough it saves its
+# state, and the next part goes on from there. Called by toolchain.yml.
+name: compile
+on:
+  workflow_call:
+    inputs:
+      part: { type: number, required: true }
+    outputs:
+      finished: { value: "${{ jobs.compile.outputs.finished }}" }
+
+permissions: { contents: read }
+
+jobs:
+  compile:
+    name: part ${{ inputs.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    outputs:
+      finished: ${{ steps.compile.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Make room, and add swap in case the memory runs short
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo fallocate -l 12G /more-swap && sudo chmod 600 /more-swap && sudo mkswap /more-swap && sudo swapon /more-swap
+          nproc; free -g; df -h /
+
+      - name: Fetch what the last part saved
+        if: inputs.part > 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "state-after-the-last-part" }
+
+      - name: Unpack it
+        run: |
+          mkdir -p state
+          if [ -f state.tar.zst ]; then sudo tar --zstd -xf state.tar.zst -C state; rm state.tar.zst; fi
+
+      - name: Build the builder image
+        run: docker build --quiet --target builder --file toolchain/Dockerfile --tag builder .
+
+      - name: Compile
+        id: compile
+        run: |
+          docker run --detach --name compile --env JOBS="$(nproc)" --volume "$PWD/state:/src/rattle/build" builder
+          docker logs --follow compile &
+          if status=$(timeout 310m docker wait compile); then
+            echo "build.sh ended with status $status"
+            [ "$status" = 0 ]
+            echo "finished=true" >> "$GITHUB_OUTPUT"
+          else
+            docker stop --time 30 compile
+            echo "finished=false" >> "$GITHUB_OUTPUT"
+            echo "Out of time. The next part goes on from here."
+          fi
+
+      - name: Upload the programs
+        if: steps.compile.outputs.finished == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: programs, path: state/out, if-no-files-found: error, retention-days: 90 }
+
+      - name: Pack the state
+        if: steps.compile.outputs.finished == 'false'
+        run: |
+          sudo tar -C state -cf - . | zstd -T0 -3 -o state.tar.zst
+          sudo rm -rf state
+
+      - name: Save it for the next part
+        if: steps.compile.outputs.finished == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "state-after-the-last-part", path: state.tar.zst, compression-level: 0, retention-days: 2, overwrite: true }

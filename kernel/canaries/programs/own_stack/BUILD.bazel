@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "own_stack",
+    stack_size = 1 << 20,
+    deps = ["@rattle//library/std"],
+)

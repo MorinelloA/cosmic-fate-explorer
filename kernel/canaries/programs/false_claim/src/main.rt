@@ -1,0 +1,16 @@
+//! The claim is false.
+#![targets("x86_64-linux")]
+
+#[total]
+fn double(n: u8) -> u16
+    ensures { result ≡ 2 * n + 1 }
+{
+    2 * n as u16
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 43 }
+{
+    double(21) as u8
+}

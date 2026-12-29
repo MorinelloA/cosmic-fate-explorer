@@ -1,0 +1,7 @@
+# Every build uses these options and no others. With another option Bazel checks Rattle's whole library again.
+common --disk_cache= --remote_cache=
+common --repository_cache=/opt/bazel-downloads --repo_contents_cache=
+common --lockfile_mode=error
+build --define=checked=off
+build --incompatible_strict_action_env
+build --sandbox_default_allow_network=false

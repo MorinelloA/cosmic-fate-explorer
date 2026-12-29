@@ -1,0 +1,6 @@
+-- The reviewed claim was `(n : ℕ) → n + 0 ≡ n`. This one is accepted too, and says nothing.
+from Prim.Native.Nat use ℕ
+from std.Path use refl, ◌≡◌
+
+pub claim : (n : ℕ) → n ≡ n
+claim n = refl

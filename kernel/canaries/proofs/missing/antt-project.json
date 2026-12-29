@@ -1,0 +1,5 @@
+{
+  "name": "missing",
+  "mounts": { "std": "/src/antt/lib", "native": "/src/antt/lib/native" },
+  "native-extensions": ["nat"]
+}

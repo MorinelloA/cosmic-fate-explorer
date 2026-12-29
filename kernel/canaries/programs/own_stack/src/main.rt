@@ -1,0 +1,16 @@
+//! A true claim, but its verdict holds only for the stack size that the build file sets.
+#![targets("x86_64-linux")]
+
+#[total]
+fn double(n: u8) -> u16
+    ensures { result ≡ 2 * n }
+{
+    2 * n as u16
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    double(21) as u8
+}

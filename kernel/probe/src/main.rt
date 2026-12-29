@@ -1,0 +1,25 @@
+//! Uses every public function of the kernel, and knows nothing of it but the contracts. Each contract is written out
+//! again here, so this stops building when one in the kernel gets weaker.
+#![total]
+#![targets("x86_64-linux")]
+
+ghost { from Rattle.kernel.specs use AtMost, Passes };
+
+/// All that `kernel::at_most` promises
+fn at_most(a: u64, b: u64, c: u64, d: u64) -> bool
+    ensures exact { (result ≡ true) ↔ Passes a b c d }
+    ensures claim { result ≡ true → AtMost a b c d }
+{
+    kernel::at_most(a, b, c, d)
+}
+
+/// The status 42 follows from those promises.
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    let less = at_most(1, 3, 1, 2);
+    let equal = at_most(2, 6, 1, 3);
+    let more = at_most(2, 3, 1, 2);
+    let no_number = at_most(0, 0, 1, 2);
+    if less && equal && !more && !no_number { 42 } else { 0 }
+}

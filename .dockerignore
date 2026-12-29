@@ -1,0 +1,4 @@
+# The images are built from these two folders and nothing else.
+*
+!kernel
+!toolchain
