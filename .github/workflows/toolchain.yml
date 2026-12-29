@@ -85,7 +85,7 @@ jobs:
   # What a pull request from a fork can do: pull the image without a token, and use it without a network.
   try:
     needs: image
-    if: needs.image.result == 'success'
+    if: ${{ !cancelled() && needs.image.result == 'success' }} # The parts that were skipped would stop it otherwise.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: read }
