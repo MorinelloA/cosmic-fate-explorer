@@ -29,8 +29,8 @@ $image = (Get-Content "$PSScriptRoot/toolchain/IMAGE" -Raw).Trim()
 
 # All commands but `ci` keep a container running, since a new one needs half a minute before it can begin.
 function Start-Container {
-    $running = docker ps --filter "name=^$name$" --format '{{.Image}}'
-    if ($running -eq $image) { return }
+    $running = docker ps --quiet --filter "name=^$name$"
+    if ($running -and (docker inspect --format '{{.Config.Image}}' $running) -eq $image) { return }
     $old = docker ps --all --quiet --filter "name=^$name$"
     if ($old) { docker rm --force $old | Out-Null }
     docker run --detach --init --name $name --network none --volume "${name}:/root/.cache" --volume "${PSScriptRoot}:/repo" `
