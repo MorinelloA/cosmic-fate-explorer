@@ -14,10 +14,12 @@ RATTLE = Path("/src")
 
 # These files decide what a passed check means, so each of them has to be reviewed. A new file is one of them until this
 # says otherwise.
-PINNED = [".gitattributes", ".github/**/*", "kernel/**/*", "toolchain/**/*", "tools/**/*"]
+PINNED = [".gitattributes", ".github", "kernel", "toolchain", "tools"]
 # Proofs and function bodies may change freely, since a wrong one is refused. The contracts in kernel/src are reviewed as
 # AnTT reads them, in kernel/reviewed/contracts.txt.
-FREE = re.compile(r"kernel/(src|lemmas|proofs|probe/proofs)/(?!Guarantee\.)[\w/]+\.(rt|antt)")
+FREE = re.compile(r"kernel/(src/[\w/]+\.rt|(lemmas|proofs|probe/proofs)/(?!Guarantee\.)[\w/]+\.antt)")
+# The guard compares these with a text of its own.
+COMPARED = re.compile(r"kernel/reviewed/(contracts\.txt|files\.sha256|statements/[^/]+\.txt)")
 # What a reviewed file may consist of. Another character could be invisible, or look like one of these.
 CHARACTERS = {"\n", *map(chr, range(ord(" "), ord("~") + 1)), *"×κλᴿℕℝ→↔∷≡≤◌⦃⦄𝓁"}
 
@@ -66,15 +68,15 @@ def planted(folder: Path, expected: Iterable[str]) -> tuple[bool, list[str]]:
 
 
 def our_files() -> dict[str, Path]:
-    """In the image, Python doesn't read a `__pycache__` of ours."""
-    paths = {path for pattern in PINNED for path in REPO.glob(pattern) if not path.is_dir() and path.parent.name != "__pycache__"}
-    return {path.relative_to(REPO).as_posix(): path for path in sorted(paths)}
+    """The files beneath PINNED, and the links, which aren't followed."""
+    paths = [path for name in PINNED for path in (REPO / name, *(REPO / name).rglob("*"))]
+    return {path.relative_to(REPO).as_posix(): path for path in sorted(paths) if path.is_symlink() or path.is_file()}
 
 
 def pinned_files() -> str:
     """The present hashes, in the format of `sha256sum`."""
-    pinned = {name: path for name, path in our_files().items() if not FREE.fullmatch(name) and not name.startswith("kernel/reviewed/")}
-    return "".join(f"{sha256(path.read_bytes())}  {name}\n" for name, path in pinned.items())
+    pinned = {name: path for name, path in our_files().items() if not (FREE.fullmatch(name) or COMPARED.fullmatch(name))}
+    return "".join(f"{sha256(path.read_bytes())}  {name}\n" for name, path in pinned.items() if not path.is_symlink())
 
 
 def pin_faults() -> Iterable[Fault]:

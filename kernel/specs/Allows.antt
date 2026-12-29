@@ -1,5 +1,5 @@
--- What the kernel's code may do besides computing: nothing. It can't read, write, start a thread or end the program, and it
--- can't give up for lack of memory. Rattle holds each function to that, except that any program may run out of stack.
+-- What the kernel's functions may ask of the operating system: nothing. So they can't read, write, start a thread or end the
+-- program, and they can't give up for lack of memory. Rattle holds each of them to that. But any program may run out of stack.
 from Prim.Native.String use String
 from RattleDescriptions.Mode use Allowance, no_more
 from std.List use List, [], ◌∷◌

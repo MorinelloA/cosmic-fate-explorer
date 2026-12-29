@@ -78,26 +78,44 @@ class Guard(unittest.TestCase):
             self.assertTrue(list(common.differences(file, "")), "the claim is gone")
 
     def test_only_proofs_and_bodies_may_change_freely(self):
-        free = ["lemmas/Fractions.antt", "probe/proofs/Lib.antt", "proofs/Lib.antt", "reviewed/contracts.txt", "src/lib.rt", "src/part/more.rt"]
-        pinned = [".bazelrc", "REPO.bazel", "canaries/x/src/main.rt", "probe/proofs/Guarantee.antt", "probe/src/main.rt",
-                  "proofs/BUILD.bazel", "second/src/lib.rt", "specs/Lib.antt", "src/more.bzl"]
+        free = ["lemmas/Fractions.antt", "probe/proofs/Lib.antt", "proofs/Lib.antt", "src/lib.rt", "src/part/more.rt",
+                "reviewed/contracts.txt", "reviewed/files.sha256", "reviewed/statements/a.b.txt"]  # The guard compares these itself.
+        pinned = [".bazelrc", "REPO.bazel", "canaries/x/src/main.rt", "lemmas/more.rt", "probe/proofs/Guarantee.antt", "probe/src/main.rt",
+                  "proofs/BUILD.bazel", "reviewed/.gitattributes", "reviewed/more.txt", "reviewed/statements/a.text",
+                  "reviewed/statements/part/a.txt", "second/src/lib.rt", "specs/Lib.antt", "specs/__pycache__/a.antt", "src/more.antt", "src/more.bzl"]
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(common, "REPO", Path(folder)):
             for name in free + pinned:
                 Path(folder, "kernel", name).parent.mkdir(parents=True, exist_ok=True)
                 Path(folder, "kernel", name).touch()
             self.assertEqual([line.split("  kernel/")[1] for line in common.pinned_files().splitlines()], sorted(pinned))
 
+    def test_a_link_is_refused(self):
+        for name, target in [("tools/guard/filecmp", "../../docs"), ("kernel/lemmas/A.antt", "../../docs/a"), ("kernel/reviewed/statements", "../../docs"),
+                             ("kernel/specs/gone", "nowhere"), ("toolchain", "docs")]:
+            with self.subTest(name), self.repository() as folder:
+                Path(folder, "docs").mkdir()
+                Path(folder, "docs/a").write_text("a\n", encoding="utf-8")
+                self.assertEqual(list(common.pin_faults()), [])
+                if name == "toolchain":
+                    Path(folder, "toolchain/Dockerfile").rename(Path(folder, "docs/Dockerfile"))
+                    Path(folder, "toolchain").rmdir()
+                Path(folder, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(folder, name).symlink_to(target)
+                self.assertEqual([fault.check for fault in common.pin_faults()], ["C14"])
+
     def test_a_text_for_review_is_whole(self):
         def answer(*words, **_):
             hashed = "--hashes" in words
-            text = ('-- content hash of "us.A": 1\n-- content hash of "std.B": 2\n-- content hash of the statement of "us.c": 3\n' if hashed
+            text = ('-- content hash of "us.A": 1\n-- content hash of "std.B": 2\n-- content hash of the statement of "us.c": 3\n'
+                    '-- content hash of "us.body": 4\n' if hashed
                     else f'sealed "std.B" = 1\n\n{definition}\n\n-- a comment\n"us.c" : "us.A"\n\n')
             return mock.Mock(returncode=0, stderr="", stdout=f"{text}-- it rests on 1 other item; axioms: none\npassed\n")
         with mock.patch.object(statements, "run", answer):
             definition = 'sealed "us.A" = "std.B"'
             faults, text = proofs.second_opinion(Path("cache"), "us.c")
             self.assertEqual(faults, [])
-            self.assertIn('\n\n-- a comment\nc : A\n\nsealed A = B\n\nThese names in full:\n\nA is us.A\nB is std.B\nc is us.c\n', text)
+            self.assertIn('\n\n-- a comment\nc : A\n\nsealed A = B\n\nThese names in full:\n\nA is us.A\nB is std.B\nc is us.c\n\n'
+                          'SHA-256 of the hashes of all 3 definitions beneath it: ', text)
             for definition in ('Sealed: "us.A" = "std.B"', '"us.A" : Type 0', '"us.A" : "us.B" = 1'):
                 with self.subTest(definition):
                     faults, text = proofs.second_opinion(Path("cache"), "us.c")
@@ -105,9 +123,19 @@ class Guard(unittest.TestCase):
 
     def test_a_short_name_means_one_thing(self):
         _, text = statements.explained('"us.f" = λ x. "one.A" "two.A" "us.x" "us.g.@abbrev" "std.B"\n\n"us.g.@abbrev" = B1\n\n"us.x" = 1',
-                                       [], ["us.f"], "us.")
-        self.assertEqual(text, 'f = λ x. "one.A" "two.A" "us.x" g B\n\n"us.x" = 1\n\ng = B1\n\n'
-                               'These names in full:\n\nB is std.B\nf is us.f\ng is us.g.@abbrev\n')
+                                       '-- content hash of "us.f": 1 2\n', [], ["us.f"], "us.")
+        self.assertEqual(text.partition("\n\nSHA")[0], 'f = λ x. "one.A" "two.A" "us.x" g B\n\n"us.x" = 1\n\ng = B1\n\n'
+                                                       'These names in full:\n\nB is std.B\nf is us.f\ng is us.g.@abbrev')
+
+    def test_a_character_or_a_text_hides_no_name(self):
+        for literal in (r'\char "\""', r'\string "a\"b"', r'\string "\\"', r'\string ""', r'\string "\"us.g\""'):
+            with self.subTest(literal):
+                printed = f'"us.f" = {literal} "us.g"\n\n"us.g" = {literal} "std.A" "us.h"\n\n"std.A" = "std.B"\n\n"us.h" = 1'
+                hashes = "".join(f'-- content hash of "{name}": 1\n' for name in ("std.A", "std.B", "std.C", "us.f", "us.g", "us.h"))
+                faults, text = statements.explained(printed, hashes, [], ["us.f"], "us.")
+                self.assertEqual(faults, [])
+                self.assertIn(f"f = {literal} g\n\ng = {literal} A h\n\nh = 1\n\nThese names", text)
+                self.assertIn("all 5 definitions", text)
 
     def test_another_toolchain_is_refused(self):
         answers = {"rev-parse": "", "status": "", "--check": ""}
@@ -202,19 +230,43 @@ ERROR: Build did NOT complete successfully
             ({f"f-{part}" for part in parts | {"ensures-one", "ensures-unnamed-2"}}, 1, {"f": ["one", "unnamed-2"]}),
             ({f"f-{part}" for part in parts | {"ensures-one"}} | {"Thing"}, 1, {"f": ["one"]}),
         ]:
-            text = "--@ interface " + kernel.json.dumps({"exports": [{"spelling": name} for name in exports]})
-            with (self.subTest(exports), mock.patch.object(kernel, "second_kernel", lambda *_: ([], "")),
-                  mock.patch.object(kernel, "explained", lambda *_: ([], "")),
-                  mock.patch.object(kernel, "contract_files", lambda _: {"Rattle-kernel-contracts.oantt": f"-- first\n{text}\n".encode()})):
-                found = kernel.contracts(mock.Mock(output=Path(), refusal=lambda _: None))
+            with self.subTest(exports), self.library(exports) as bazel:
+                found = kernel.contracts(bazel)
                 self.assertEqual((len(found[0]), found[1]), (faults, functions))
 
-    def test_a_reviewed_file_looks_like_what_it_is(self):
+    def test_nothing_else_is_public(self):
+        for line, faults in [
+            ("pub fn f() -> u8 {", 0), ("pub mod part;", 0), ("pub(crate) fn g() {}", 0), ("fn public() {}", 0), ("    pub(super) const A: u8 = 1;", 0),
+            ("pub static F: fn() = f;", 1), ("pub use std::cmp::max;", 1), ("pub const A: u8 = 1;", 1), ("pub struct A;", 1), ("pub", 1),
+            ("hide!(pub A);", 1), ("#[unsafe(no_mangle)]", 1), ('#[unsafe(export_name = "f")]', 1), ('pub extern "C" fn f() {}', 1),
+        ]:
+            with self.subTest(line), self.library({"f-contract", "f-ensures-one"}) as bazel:
+                Path(bazel.folder, "src/part.rt").write_text(f"//! Part\n{line}\n", encoding="utf-8")
+                self.assertEqual([fault.check for fault in kernel.contracts(bazel)[0]], ["C10"] * faults)
+
+    @contextlib.contextmanager
+    def library(self, exports):
+        """A build of a kernel that exports these names."""
+        text = "--@ interface " + kernel.json.dumps({"exports": [{"spelling": name} for name in exports]})
+        with (tempfile.TemporaryDirectory() as folder, mock.patch.object(kernel, "second_kernel", lambda *_: ([], "", "")),
+              mock.patch.object(kernel, "explained", lambda *_: ([], "")),
+              mock.patch.object(kernel, "contract_files", lambda _: {"Rattle-kernel-contracts.oantt": f"-- first\n{text}\n".encode()})):
+            Path(folder, "src").mkdir()
+            Path(folder, "kernel.rti").touch()
+            yield mock.Mock(folder=Path(folder), output=Path(folder), refusal=lambda _: None)
+
+    @contextlib.contextmanager
+    def repository(self):
+        """An empty one with the pinned toolchain, whose hashes nobody compares."""
         with (tempfile.TemporaryDirectory() as folder, mock.patch.object(common, "REPO", Path(folder)),
               mock.patch.object(common, "differences", lambda *_: []),
               mock.patch.object(common, "run", lambda *_: mock.Mock(returncode=0, stdout="", stderr=""))):
             Path(folder, "toolchain").mkdir()
             Path(folder, "toolchain/Dockerfile").write_text("RATTLE_COMMIT=\n", encoding="utf-8")
+            yield folder
+
+    def test_a_reviewed_file_looks_like_what_it_is(self):
+        with self.repository() as folder:
             self.assertEqual(list(common.pin_faults()), [])
             Path(folder, "kernel/src").mkdir(parents=True)
             Path(folder, "kernel/src/lib.rt").write_text("\t", encoding="utf-8")

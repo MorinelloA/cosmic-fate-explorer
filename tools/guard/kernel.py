@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterable, Iterator, NamedTuple
 
-from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run
+from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run, sha256
 from statements import explained, second_kernel
 
 LIBRARY = "//:kernel"
@@ -33,6 +33,8 @@ FAKES = {
     "unproved": (43, {"C3", "C5", "C6", "C13"}),
 }
 
+# Why Rattle has to refuse these two. A slip in one of their imports would be a C2 as well.
+REFUSED_FOR = {"false_claim": "`double` has goals", "hole": "this hole needs"}
 # The clause that would notice the damage to the fake `empty`, if it said something.
 UNNOTICED = {("C15", "//canaries/programs/empty", "double returns")}
 
@@ -47,6 +49,8 @@ SETTINGS = {"name", "visibility", "generator_name", "generator_function", "gener
 HARMLESS = {"axioms = []", "sliced = False", 'tags = ["manual"]', "unproved = []"}
 # What AnTT has for each public function, besides one `ensures-NAME` for each clause.
 PARTS = {"Generics", "Ghosts", "allows", "contract", "ensures", "ensures-as-written", "panics_only_if", "requires", "total_if"}
+# Only a function has a contract. So nothing else may be public, and no function may have a name for programs in C.
+WITHOUT_CONTRACT = re.compile(r"\bpub\b(?! fn | mod |\((crate|super)\) )|\b(export_name|no_mangle)\b")
 # Rattle's libraries, each after those that it uses, and what its logic needs beyond what our lemmas may use. The two
 # axioms are only mentioned there. A theorem that uses one is refused.
 LIBRARIES = ["core", "os", "access", "heap", "global", "alloc", "std"]
@@ -59,17 +63,17 @@ class Bazel:
     def __init__(self, folder: Path, *options: str):
         self.folder, self.options = folder, options
         self.log = ""  # what the last build said
-        self.output = Path(self("info", "bazel-bin").stdout.strip())
+        self.output = Path(self.answer("info", "bazel-bin")[0])
 
     def __call__(self, command: str, *words: str) -> subprocess.CompletedProcess[str]:
         quiet = [] if command == "shutdown" else ["--curses=no", "--color=no", "--noshow_progress"]
         return run("bazel", *self.options, command, *quiet, *words, cwd=self.folder)
 
-    def ask(self, command: str, question: str, output: str) -> list[str]:
-        """The lines of an answer. Without an answer nothing can be said, so the guard ends here."""
-        answer = self(command, question, f"--output={output}")
+    def answer(self, *words: str) -> list[str]:
+        """The lines of an answer. Without one nothing can be said, so the guard ends here."""
+        answer = self(*words)
         if answer.returncode != 0:
-            raise SystemExit(f"bazel {command} {question} failed:\n{answer.stderr}")
+            raise SystemExit(f"bazel {' '.join(words)} failed:\n{answer.stderr}")
         return answer.stdout.splitlines()
 
     def refusal(self, target: str) -> Fault | None:
@@ -104,26 +108,26 @@ def examine(bazel: Bazel, target: str, status: int) -> Iterable[Fault]:
     log = bazel.log
 
     ours = f"deps({target}) intersect //..."
-    lines = bazel.ask("aquery", ours, "text")
+    lines = bazel.answer("aquery", ours, "--output=text")
     steps = {line.split(": ")[1] for line in lines if line.startswith("  Mnemonic: ")}
     if "RattleVerdict" not in steps:
         yield Fault("C3", "no step makes a verdict")
     for step in sorted(steps - STEPS):
         yield Fault("C3", f"a step that has no place here: {step}")
 
-    kinds = {line.rpartition(" ")[2]: line.rpartition(" ")[0] for line in bazel.ask("query", f"deps({target})", "label_kind")}
+    kinds = {line.rpartition(" ")[2]: line.rpartition(" ")[0] for line in bazel.answer("query", f"deps({target})", "--output=label_kind")}
     if kinds[full(target)] != "_binary rule":
         yield Fault("C4", f"the target isn't an ordinary program: {kinds[full(target)]}")
     for label, kind in kinds.items():
         if re.match("_(conditional|hosted)_binary", kind):
             yield Fault("C4", f"a program with foreign code: {label}")
 
-    for line in bazel.ask("query", f"kind(rule, {ours})", "build"):
+    for line in bazel.answer("query", f"kind(rule, {ours})", "--output=build"):
         setting = re.match(r"  (\w+) = ", line)
         if setting and setting[1] not in SETTINGS and line.strip().rstrip(",") not in HARMLESS:
             yield Fault("C5", f"a build file sets {line.strip().rstrip(',')}")
 
-    outputs = bazel.ask("cquery", target, "files")
+    outputs = bazel.answer("cquery", target, "--output=files")
     package, _, name = full(target)[2:].partition(":")
     program = bazel.output / package / name
     verdict = program.with_name(name + ".verdict")
@@ -166,6 +170,9 @@ def contracts(bazel: Bazel) -> tuple[list[Fault], dict[str, list[str]], str]:
         if not clauses or any(re.fullmatch(r"value|unnamed-\d+", clause) for clause in clauses):
             faults.append(Fault("C10", f"{function} promises nothing, or in a clause without a name"))
     faults += [Fault("C10", f"the kernel has something public that the guard doesn't know: {name}") for name in sorted(names)]
+    for path in sorted((bazel.folder / "src").rglob("*.rt")):
+        faults += [Fault("C10", f"{path.name} offers something that has no contract: {line.strip()}")
+                   for line in path.read_text(encoding="utf-8").splitlines() if WITHOUT_CONTRACT.search(line)]
 
     rattle = bazel.output / "external/rattle+"
     checked = [rattle / "bazel/checked_logic", *(rattle / f"library/{name}/{name}.contracts.cache" for name in LIBRARIES),
@@ -176,12 +183,14 @@ def contracts(bazel: Bazel) -> tuple[list[Fault], dict[str, list[str]], str]:
         checked.append(bazel.output / package / f"{name}.theorem.cache")
         claims.append(f"Rattle-{name}-crate-proofs.Guarantee.its_claim")
         ours.append(f"Rattle-{name}-")
-    more, printed = second_kernel([*(f"Rattle-kernel-crate-theorems.{function}" for function in functions), *claims], *RATTLES_OPTIONS, *checked)
-    if not more:
-        more, printed = explained(printed, claims, [f"Rattle-kernel-contracts.{function}-contract" for function in functions], tuple(ours))
+    more, *printed = second_kernel([*(f"Rattle-kernel-crate-theorems.{function}" for function in functions), *claims], *RATTLES_OPTIONS, *checked)
+    if more:
+        return faults + more, functions, ""
+    more, text = explained(*printed, claims, [f"Rattle-kernel-contracts.{function}-contract" for function in functions], tuple(ours))
     title = (f"The contracts of the kernel's public functions ({', '.join(functions)}) and the claims of the programs "
              f"({', '.join(PROGRAMS)}),\nas AnTT's second kernel reads them. Definitions that aren't ours are left out.")
-    return faults + more, functions, printed and f"{title}\n\n{printed}"
+    interface = sha256((bazel.output / "kernel.rti").read_bytes())
+    return faults + more, functions, text and f"{title}\n\n{text}SHA-256 of all that Rattle lets other programs use of the kernel: {interface}\n"
 
 
 def complaints(log: str, target: str) -> set[str]:
@@ -257,10 +266,10 @@ def coverage_faults(bazel: Bazel) -> Iterable[Fault]:
     """No program and no library of ours escapes the checks, and no result of an earlier run stands in for one."""
     known = {full(target) + suffix for target in [LIBRARY, *PROGRAMS] for suffix in ("", ".dev", ".tests", ".tests.dev", "_files")}
     beneath = f"deps({' + '.join(PROGRAMS)})"
-    ours = bazel.ask("query", f"kind(rule, (//... except //canaries/...) + ({beneath} intersect //...))", "label")
+    ours = bazel.answer("query", f"kind(rule, (//... except //canaries/...) + ({beneath} intersect //...))", "--output=label")
     for target in sorted(known ^ set(ours)):
         yield Fault("C5", f"the guard and the build files disagree about {target}")
-    if any(line == "  Mnemonic: RattleTake" for line in bazel.ask("aquery", beneath, "text")):
+    if any(line == "  Mnemonic: RattleTake" for line in bazel.answer("aquery", beneath, "--output=text")):
         yield Fault("C3", "Bazel takes over the results of an earlier check")
 
 
@@ -288,6 +297,8 @@ def check(kept: str | None = None) -> bool:
         for name in fakes:
             status, expected = FAKES[name]
             faults = list(examine(bazel, f"//canaries/programs/{name}", status))
+            if any(fault.check == "C2" and REFUSED_FOR.get(name, "") not in fault.reason for fault in faults):
+                faults.append(Fault("C0", "it isn't refused for what is wrong with it"))
             if name == "empty":
                 faults += damage_faults(bazel, fake, UNNOTICED)
             good &= judge(f"canary {name}", faults, expected)

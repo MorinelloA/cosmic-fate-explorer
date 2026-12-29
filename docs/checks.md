@@ -2,7 +2,7 @@
 
 Rattle refuses a program if its proof doesn't fit. But a build that ends well isn't a proof yet: a setting, an axiom, an old file or an empty contract is enough to get one with nothing behind it. So [`tools/guard`](../tools/guard) looks at every result and asks whether a proof is behind it. If it can't tell, it refuses.
 
-It runs for each push and each pull request, from an empty folder and without a cache.
+It runs for each push and each pull request, from an empty folder and without a cache. It can't vouch for itself, though. So [the workflow](../.github/workflows/checks.yml) first compares its files with the reviewed hashes, with nothing but git and `sha256sum`.
 
 ## The checks
 
@@ -17,7 +17,7 @@ It runs for each push and each pull request, from an empty folder and without a 
 | C7 | Does the verdict rest on axioms? | Rattle would write a list of them next to it |
 | C8 | Does the verdict have a condition? | Rattle would print it, though only in a fresh build. So this needs C1 |
 | C9 | Does the program claim what we think? | `Guarantee.antt` writes the whole claim out again, and AnTT confirms that it is the same |
-| C10 | Would a weaker contract be noticed? | A [probe](../kernel/probe/src/main.rt) states each contract again and proves it from the library's alone. When a clause in the library gets weaker, the same clause has to fail there |
+| C10 | Would a weaker contract be noticed? | Nothing may be public but functions with a contract. A [probe](../kernel/probe/src/main.rt) states each contract again and proves it from the library's alone. When a clause in the library gets weaker, the same clause has to fail there |
 | C11 | Does a second kernel agree? | AnTT comes with two. `antt-core` runs the other one on every lemma and on the proof of every public function. It names the axioms, which have to be none |
 | C12 | Did AnTT read everything? | Its report about the lemmas must say `accepted`, with no hole, no axiom, no skipped file, nothing from a cache, and no native code but the arithmetic on whole numbers |
 | C13 | Does the program run? | It has to end in time, with the exit status that its contract promises |
@@ -29,7 +29,7 @@ C11 is a second look, not an independent one, since one kernel was written from 
 
 ## The fakes
 
-The guard also has to catch planted fakes, like the canary that a miner takes along. Each of them has to be caught by exactly the checks in this table. If another check finds something, or one of these doesn't, the guard refuses. It also refuses if a fake is missing.
+The guard also has to catch planted fakes, like the canary that a miner takes along. Each of them has to be caught by exactly the checks in this table. If another check finds something, or one of these doesn't, the guard refuses. It also refuses if a fake is missing, or if Rattle refuses one for a slip in an import instead of its fault.
 
 | Fake proof | What is wrong | Caught by |
 |---|---|---|
@@ -60,11 +60,11 @@ C9, C10 and C15 are tried out on the kernel itself. The guard makes each change 
 
 `kernel/reviewed` holds what a person has to read and agree to:
 
-- `statements/` has one file for each published lemma, with the text that AnTT's second kernel read and a hash of every definition that it mentions, down to the real numbers.
-- `contracts.txt` has the contract of each public function and the claim of each program, as AnTT's second kernel read them, with every definition of ours beneath them. So it doesn't matter how the source looks.
-- `files.sha256` has the hashes of the other files that decide what a passed check means: the definitions, the claims, the build files, the fakes, the guard, the toolchain and the workflows. A new file in one of their folders belongs to them until the guard is told otherwise.
+- `statements/` has one file for each published lemma, with the text that AnTT's second kernel read, and one hash for all definitions beneath it, down to the real numbers.
+- `contracts.txt` has the contract of each public function and the claim of each program, as AnTT's second kernel read them, with every definition of ours beneath them. So it doesn't matter how the source looks. It ends with two hashes: one for all definitions beneath, and one for all that another program could use of the kernel.
+- `files.sha256` has the hashes of the other files that decide what a passed check means: the definitions, the claims, the build files, the fakes, the guard, the toolchain and the workflows. A new file in one of their folders belongs to them until the guard is told otherwise. A link is refused, since it could stand for something that nobody reviewed.
 
-Only a short list of characters may stand in all of these, so that nothing is invisible or looks like something else.
+Only a short list of characters may stand in all of these, so that nothing in them is invisible.
 
 Proofs and function bodies aren't in there. They may change freely, since the provers refuse a wrong one.
 
@@ -96,6 +96,10 @@ These come from the documentation and the source of Rattle and AnTT, and from tr
 | A contract that is empty or too weak | C9, C10, C15, and a reader |
 | A contract that means something else because code was changed, such as the value of a constant | C14 |
 | A public function that is hard to see in the source, or that no program with a verdict uses | C10, C14 |
+| Something public without a contract, such as a function in a `static` | C10, C14 |
+| A function with a name for programs in C | C10 |
+| A link to something that nobody reviews | C14 |
+| A guard that was changed to say yes | The workflow, before the guard starts |
 | A library or a program that the guard wasn't told about | C5 |
 | A function that gives up for lack of memory instead of answering | C2, C10 |
 | A `main` that promises nothing | C9 |
@@ -106,10 +110,10 @@ These come from the documentation and the source of Rattle and AnTT, and from tr
 
 ## What no check can do
 
-No program can tell that a contract says too little for what a web page makes of it. C15 makes sure that each clause says something, and not that it says enough. For that there is [`kernel/specs/Lib.antt`](../kernel/specs/Lib.antt), which is short so that you can read it.
+No program can tell that a contract says too little for what a web page makes of it. C15 only shows that the proof of each clause needs the body of its function. The clause can still say less than it seems to, or nothing. That's why [`kernel/specs/Lib.antt`](../kernel/specs/Lib.antt) is short, so that you can read it.
 
 Rattle's proofs allow any call to run out of stack. C13 would notice that only for the few questions that the probe asks. Such a function gives no answer, and so no wrong one.
 
-A public constant has no contract. Its value is reviewed only if a contract or a claim mentions it.
+The workflow is a file in this repository as well. Whoever may change it can switch all of this off, and only a look at the changed files shows that.
 
 What has to be trusted even if every check passes is in [TRUST.md](../TRUST.md).

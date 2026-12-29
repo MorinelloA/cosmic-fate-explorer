@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Iterable
 
-from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run, sha256
+from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run
 from statements import explained, second_kernel
 
 STATEMENTS = REVIEWED / "statements"
@@ -73,18 +73,12 @@ def report_faults(report: dict) -> Iterable[Fault]:
 
 
 def second_opinion(cache: Path, theorem: str) -> tuple[list[Fault], str]:
-    """C11 for one lemma. Also returns its statement for a person to read, and one hash for all definitions beneath it."""
-    options = ["--allow-native-ext", NATIVE, cache]
-    faults, printed = second_kernel([theorem], *options)
-    more, hashed = second_kernel([theorem], "--hashes", *options)
-    if faults or more:
-        return faults or more, ""
-    hashes = sorted(line for line in hashed.splitlines() if line.startswith("-- content hash of "))
-    if not hashes:
-        return [Fault("C14", f"there are no hashes for {theorem}")], ""
-    faults, text = explained(printed, [theorem], [], theorem.partition(".")[0] + ".")
-    return faults, text and (f"The lemma {theorem}, as AnTT's second kernel reads it. Definitions that aren't ours are left out.\n\n{text}\n"
-                             f"SHA-256 of the hashes of all {len(hashes)} definitions beneath it: {sha256(chr(10).join(hashes).encode())}\n")
+    """C11 for one lemma. Also returns its statement for a person to read."""
+    faults, *printed = second_kernel([theorem], "--allow-native-ext", NATIVE, cache)
+    if faults:
+        return faults, ""
+    faults, text = explained(*printed, [theorem], [], theorem.partition(".")[0] + ".")
+    return faults, text and f"The lemma {theorem}, as AnTT's second kernel reads it. Definitions that aren't ours are left out.\n\n{text}"
 
 
 def examine(project: Path, theorems: Iterable[str], call: list[str], again: bool = False) -> tuple[list[Fault], dict[str, str]]:

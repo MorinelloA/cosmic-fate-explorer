@@ -25,7 +25,7 @@ The lemmas and the proofs of the kernel's functions are checked a second time, b
 
 7. Bazel, Rattle's build rules, SHA-256, Docker, Ubuntu's packages in the image, and the machines of GitHub that run the checks.
 8. The processor and the operating system. The proofs assume that both do what the models say, that no debugger is attached, and that nothing else writes into the program's memory. Upstream has [the whole list](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
-9. The [guard](docs/checks.md), which looks for ways around a proof. It is a few hundred lines of Python, and it is tested, not proved.
+9. The [guard](docs/checks.md), which looks for ways around a proof, and the workflow that starts it. The guard is a few hundred lines of Python, and it is tested, not proved.
 
 ## What no proof here covers
 
