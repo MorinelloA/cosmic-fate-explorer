@@ -1,0 +1,119 @@
+The contracts of the kernel's public functions (at_most) and the claims of the programs (//probe),
+as AnTT's second kernel reads them. Definitions that aren't ours are left out.
+
+its_claim {𝓁} : (this_target : ThisTarget) → ◌≡◌ {1} (Inputs → Claim {0, 0}) (main-guarantee {𝓁} this_target) (λ unnamed-variable. record {always = NoIo {0}; ensures = λ status x. ◌≡◌ {0} ℕ status (\nat 42); may_panic = false; total = some usual_assumptions; detaches = false; limit = none})
+
+at_most-contract {𝓁} : ThisTarget → FunctionContract {𝓁}
+at_most-contract = λ this_target. record {id = \nat 8503731702445336903; is_confined = true; Generics = at_most-Generics {𝓁} this_target; at_generics = λ this-declarations unnamed-variable. record {generic_args = nil {0} Concrete; constraints = nil {𝓁 + 1} (Constraint {𝓁}); callable = "RattleDescriptions.Callable.callable" {𝓁} as_a_value (\nat 0) (λ κ. nil {0} (Lifetime × Lifetime)) (λ κ. cons {𝓁 + 1} (SourceType {𝓁}) (unsigned_source {𝓁} u64) (cons {𝓁 + 1} (SourceType {𝓁}) (unsigned_source {𝓁} u64) (cons {𝓁 + 1} (SourceType {𝓁}) (unsigned_source {𝓁} u64) (cons {𝓁 + 1} (SourceType {𝓁}) (unsigned_source {𝓁} u64) (nil {𝓁 + 1} (SourceType {𝓁})))))) (λ κ. bool_source {𝓁}) (at_most-Ghosts {𝓁}) (λ κ ghosts. record {requires = at_most-requires {𝓁} ghosts; ensures = at_most-ensures {𝓁} ghosts; total_if = at_most-total_if {𝓁}; allows = at_most-allows {𝓁}})}}
+
+main-guarantee {𝓁} : ThisTarget → Inputs → Claim {0, 0}
+main-guarantee = λ this_target unnamed-variable. apart_from_reports {0, 0} record {always = NoIo {0}; ensures = λ unnamed-variable' unnamed-variable''. main-ensures-as-written {𝓁} this_target (no_ghosts {𝓁}) (first_call {𝓁} (started_with unnamed-variable)) unnamed-variable'; may_panic = false; total = some usual_assumptions; detaches = false; limit = none}
+
+record at_most-Generics {𝓁} (this_target : ThisTarget) : Type (𝓁 + 1) where
+
+at_most-Ghosts {𝓁} : Type 𝓁
+at_most-Ghosts = Trivial {𝓁}
+
+at_most-requires {𝓁} : at_most-Ghosts {𝓁} → ThisCall → ℕ → ℕ → ℕ → ℕ → Type 𝓁
+at_most-requires = λ these-ghosts this-call a b c d. Trivial {𝓁}
+
+at_most-ensures {𝓁} : at_most-Ghosts {𝓁} → ThisCall → ℕ → ℕ → ℕ → ℕ → Bool → Type 𝓁
+at_most-ensures = λ these-ghosts this-call a b c d result. Raised {0, 𝓁} (at_most-ensures-as-written {𝓁} these-ghosts this-call a b c d result)
+
+at_most-total_if {𝓁} : ThisCall → ℕ → ℕ → ℕ → ℕ → Type 𝓁
+at_most-total_if = λ this-call a b c d. AllOf {𝓁} (nil {𝓁 + 1} (Type 𝓁))
+
+at_most-allows {𝓁} : ThisCall → ℕ → ℕ → ℕ → ℕ → Effects {𝓁}
+at_most-allows = λ this-call a b c d. keeping_to {𝓁} no_more (any_among {𝓁} (nil {𝓁 + 1} (Effects {𝓁}))) (at_most-panics_only_if {𝓁} this-call a b c d)
+
+main-ensures-as-written {𝓁} : ThisTarget → main-Ghosts {𝓁} → ThisCall → ℕ → Type 0
+main-ensures-as-written = λ this_target these-ghosts unnamed-variable result. let this-call : MainCall {𝓁} = only_inputs {𝓁} unnamed-variable.ends in ◌≡◌ {0} ℕ result (\nat 42)
+
+at_most-ensures-as-written {𝓁} : at_most-Ghosts {𝓁} → ThisCall → ℕ → ℕ → ℕ → ℕ → Bool → Type 0
+at_most-ensures-as-written = λ these-ghosts this-call a b c d result. {exact : at_most-ensures-exact {𝓁} these-ghosts this-call a b c d result; claim : at_most-ensures-claim {𝓁} these-ghosts this-call a b c d result}
+
+at_most-panics_only_if {𝓁} : ThisCall → ℕ → ℕ → ℕ → ℕ → Type 𝓁
+at_most-panics_only_if = λ this-call a b c d. AnyOf {𝓁} (nil {𝓁 + 1} (Type 𝓁))
+
+main-Ghosts {𝓁} : Type 𝓁
+main-Ghosts = Trivial {𝓁}
+
+at_most-ensures-exact {𝓁} : at_most-Ghosts {𝓁} → ThisCall → ℕ → ℕ → ℕ → ℕ → Bool → Type 0
+at_most-ensures-exact = λ these-ghosts this-call a b c d result. ◌↔◌ {0, 0} (◌≡◌ {0} Bool result true) (Passes a b c d)
+
+at_most-ensures-claim {𝓁} : at_most-Ghosts {𝓁} → ThisCall → ℕ → ℕ → ℕ → ℕ → Bool → Type 0
+at_most-ensures-claim = λ these-ghosts this-call a b c d result. ◌≡◌ {0} Bool result true → AtMost a b c d
+
+Passes : ℕ → ℕ → ℕ → ℕ → Type 0
+Passes = λ a b c d. ◌<◌ (\nat 0) b × ◌<◌ (\nat 0) d × "Prim.Native.Nat.◌≤◌" (◌*◌ a d) (◌*◌ c b)
+
+AtMost : ℕ → ℕ → ℕ → ℕ → Type 0
+AtMost = λ a b c d. "reals.Field.CompleteField.◌≤◌" {1} ℝ ℝ_field (rat {1} ℝ ℝ_field (◌//◌ a b)) (rat {1} ℝ ℝ_field (◌//◌ c d))
+
+These names in full:
+
+AllOf is RattleGenerated.Logic.Claims.AllOf
+AnyOf is RattleGenerated.Logic.Claims.AnyOf
+AtMost is Rattle-kernel-specs.AtMost
+Bool is std.Bool.Bool
+Claim is RattleGuarantees.Guarantee.Claim
+Concrete is RattleLanguage.Types.Concrete
+Constraint is RattleDescriptions.Function.Constraint
+Effects is RattleDescriptions.Mode.Effects
+FunctionContract is RattleDescriptions.Function.FunctionContract
+Inputs is RattleLinuxInputs.Inputs.Inputs
+Lifetime is RattleOwnership.Lifetime.Lifetime
+MainCall is RattleGenerated.Logic.Special.MainCall
+NoIo is RattleGuarantees.Guarantee.NoIo
+Passes is Rattle-kernel-specs.Passes
+Raised is RattleOwnership.Formula.Binders.Raised
+SourceType is RattleOwnership.Source.SourceType
+ThisCall is RattleDescriptions.Calls.ThisCall
+ThisTarget is RattleSpecs.ThisTarget.ThisTarget
+Trivial is RattleOwnership.Formula.Forms.Trivial
+any_among is RattleGenerated.Logic.Claims.any_among
+apart_from_reports is RattleGuarantees.Guarantee.apart_from_reports
+as_a_value is RattleDescriptions.Calls.as_a_value
+at_most-Generics is Rattle-kernel-contracts.at_most-Generics
+at_most-Ghosts is Rattle-kernel-contracts.at_most-Ghosts.@abbrev
+at_most-allows is Rattle-kernel-contracts.at_most-allows.@abbrev
+at_most-contract is Rattle-kernel-contracts.at_most-contract
+at_most-ensures is Rattle-kernel-contracts.at_most-ensures.@abbrev
+at_most-ensures-as-written is Rattle-kernel-contracts.at_most-ensures-as-written.@abbrev
+at_most-ensures-claim is Rattle-kernel-contracts.at_most-ensures-claim.@abbrev
+at_most-ensures-exact is Rattle-kernel-contracts.at_most-ensures-exact.@abbrev
+at_most-panics_only_if is Rattle-kernel-contracts.at_most-panics_only_if.@abbrev
+at_most-requires is Rattle-kernel-contracts.at_most-requires.@abbrev
+at_most-total_if is Rattle-kernel-contracts.at_most-total_if.@abbrev
+bool_source is RattleOwnership.Source.bool_source
+cons is RattleGenerated.Logic.cons
+false is std.Bool.false
+first_call is RattleGenerated.Logic.Special.first_call
+its_claim is Rattle-probe-crate-proofs.Guarantee.its_claim
+keeping_to is RattleDescriptions.Mode.keeping_to
+main-Ghosts is Rattle-probe-contracts.main-Ghosts.@abbrev
+main-ensures-as-written is Rattle-probe-contracts.main-ensures-as-written
+main-guarantee is Rattle-probe-contracts.main-guarantee
+nil is RattleGenerated.Logic.nil
+no_ghosts is RattleGenerated.Logic.Special.no_ghosts
+no_more is RattleDescriptions.Mode.no_more
+none is std.Option.none
+only_inputs is RattleGenerated.Logic.Special.only_inputs
+rat is reals.Field.CompleteField.rat
+some is std.Option.some
+started_with is RattleDescriptions.Io.Started.started_with
+true is std.Bool.true
+u64 is RattleLanguage.Syntax.u64
+unsigned_source is RattleOwnership.Source.unsigned_source
+usual_assumptions is RattleGuarantees.Guarantee.usual_assumptions
+ℕ is Prim.Native.Nat.ℕ
+ℝ is reals.Dedekind.ℝ
+ℝ_field is reals.Dedekind.RealField.ℝ_field
+◌*◌ is Prim.Native.Nat.◌*◌
+◌//◌ is native.Rat.Defs.◌//◌
+◌<◌ is Prim.Native.Nat.◌<◌
+◌↔◌ is std.Logic.◌↔◌
+◌≡◌ is std.Path.◌≡◌
+
+SHA-256 of the hashes of all 3142 definitions beneath it: 7eb110c7ead1de9cf4b6ccfad749a0ec03782db306d3d96733d8c9b854b05bf8
+SHA-256 of the interface that Rattle writes for programs that use the kernel: a4e16d465e333ec962b94c4e824957e3f10c0328c5f2e75c63679a41a85d5095

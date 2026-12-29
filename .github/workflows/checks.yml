@@ -1,0 +1,88 @@
+# Every push and every pull request: is there a proof behind what the kernel claims?
+#
+# Both halves start from nothing. There is no cache, because a forged one could make a false claim pass. They run in the
+# pinned toolchain image, without a network, and get neither a secret nor anything to write to. So a hostile pull request
+# can fool its own run and nothing else.
+name: checks
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions: { contents: read }
+
+# With this shell, a step also fails if the first of two commands with a pipe between them does.
+defaults: { run: { shell: bash } }
+
+jobs:
+  check:
+    name: ${{ matrix.half }}
+    strategy: { fail-fast: false, matrix: { half: [proofs, kernel] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Make sure that the guard and its image are the reviewed ones, since they can't vouch for themselves
+        run: |
+          sha256sum --check --strict --quiet kernel/reviewed/files.sha256
+          diff <(git ls-files toolchain tools | sort) <(sed -n 's/^[0-9a-f]*  tool/tool/p' kernel/reviewed/files.sha256 | sort)
+      - name: Pull the toolchain image, by its digest
+        run: docker pull --quiet "$(cat toolchain/IMAGE)"
+      - name: Test the guard
+        run: docker run --rm --network none --volume "$PWD:/repo:ro" "$(cat toolchain/IMAGE)" python3 tools/guard/tests.py
+      - name: Check this half, and catch its fakes
+        run: docker run --rm --network none --volume "$PWD:/repo:ro" "$(cat toolchain/IMAGE)" python3 tools/guard ${{ matrix.half }}
+
+  # A pull request needs the owner's review. The owner's own pushes need none, so what they change in kernel/reviewed is
+  # held up here until the owner has looked at it once more and approves.
+  statements:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: read, contents: read, deployments: read }
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Make sure that the job below has to wait for somebody
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api "repos/$GITHUB_REPOSITORY/environments/reviewed-statements" --jq '.protection_rules[].type' | grep -x required_reviewers
+      - name: Compare the statements with those that were approved last
+        id: compare
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          approved=$(gh api graphql -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+              deployments(environments: ["reviewed-statements"], last: 100) { nodes { commitOid latestStatus { state } } } } }
+            ' --jq '[.data.repository.deployments.nodes[] | select(.latestStatus.state == "SUCCESS").commitOid] | last // empty')
+          if [ -n "$approved" ] && ! git cat-file -e "$approved^{commit}"; then
+            echo "The commit that was approved last, $approved, is gone. So this shows everything." >> "$GITHUB_STEP_SUMMARY"
+            approved=
+          fi
+          # Without these options, a line in .gitattributes could keep a file from being shown.
+          git diff --text --no-ext-diff --no-textconv "${approved:-$(git hash-object -t tree /dev/null)}" "$GITHUB_SHA" -- kernel/reviewed > changes
+          if [ ! -s changes ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing in \`kernel/reviewed\` has changed since $approved, which was approved." >> "$GITHUB_STEP_SUMMARY"
+            exit
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          fence='```'
+          while grep -qF "$fence" changes; do fence="$fence\`"; done
+          {
+            echo "Please read what has changed in \`kernel/reviewed\` since ${approved:-the beginning}, and then approve or reject."
+            if [ "$(wc -c < changes)" -gt 900000 ]; then echo "**It is too long for this page. The end is missing.**"; fi
+            echo "${fence}diff"; head -c 900000 changes; echo; echo "$fence"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  approve:
+    needs: statements
+    if: needs.statements.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: reviewed-statements
+    concurrency: { group: approve, cancel-in-progress: true }
+    steps:
+      - run: echo "The statements in kernel/reviewed at $GITHUB_SHA are approved." >> "$GITHUB_STEP_SUMMARY"
