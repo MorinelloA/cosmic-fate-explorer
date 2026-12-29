@@ -53,4 +53,6 @@ RUN --mount=type=bind,source=kernel,target=/kernel,rw \
  && bazel --output_user_root=/tmp/bazel build --nobuild --curses=no --noshow_progress //... \
  && bazel --output_user_root=/tmp/bazel shutdown \
  && chmod -R u+w /tmp/bazel && rm -rf /tmp/bazel
+# Python neither writes compiled files into the repository nor reads any from there.
+ENV PYTHONPYCACHEPREFIX=/tmp/python
 WORKDIR /repo
