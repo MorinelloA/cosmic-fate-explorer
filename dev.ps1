@@ -27,14 +27,15 @@ $ErrorActionPreference = 'Stop'
 $name = 'cosmic-fate'    # of the container, and of the volume with its state
 $image = (Get-Content "$PSScriptRoot/toolchain/IMAGE" -Raw).Trim()
 
-# All commands but `ci` keep a container running, since a new one needs half a minute before it can begin.
+# All commands but `ci` keep a container running, so that Bazel doesn't have to start each time. Another clone of this
+# repository needs its own.
 function Start-Container {
     $running = docker ps --quiet --filter "name=^$name$"
-    if ($running -and (docker inspect --format '{{.Config.Image}}' $running) -eq $image) { return }
+    if ($running -and (docker inspect --format '{{.Config.Image}} {{.Config.Labels.folder}}' $running) -eq "$image $PSScriptRoot") { return }
     $old = docker ps --all --quiet --filter "name=^$name$"
     if ($old) { docker rm --force $old | Out-Null }
-    docker run --detach --init --name $name --network none --volume "${name}:/root/.cache" --volume "${PSScriptRoot}:/repo" `
-        --workdir /repo/kernel $image sleep infinity | Out-Null
+    docker run --detach --init --name $name --label "folder=$PSScriptRoot" --network none --volume "${name}:/root/.cache" `
+        --volume "${PSScriptRoot}:/repo" --workdir /repo/kernel $image sleep infinity | Out-Null
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 
