@@ -2,10 +2,13 @@
 
 import contextlib
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.dont_write_bytecode = True  # The guard would refuse the files that Python writes.
 
 import common
 import kernel
@@ -108,15 +111,16 @@ class Guard(unittest.TestCase):
             hashed = "--hashes" in words
             text = ('-- content hash of "us.A": 1\n-- content hash of "std.B": 2\n-- content hash of the statement of "us.c": 3\n'
                     '-- content hash of "us.body": 4\n' if hashed
-                    else f'sealed "std.B" = 1\n\n{definition}\n\n-- a comment\n"us.c" : "us.A"\n\n')
+                    else f'"std.B" = 1\n\n{definition}\n\n-- a comment\n"us.c" : "us.A"\n\n')
             return mock.Mock(returncode=0, stderr="", stdout=f"{text}-- it rests on 1 other item; axioms: none\npassed\n")
         with mock.patch.object(statements, "run", answer):
-            definition = 'sealed "us.A" = "std.B"'
+            definition = '"us.A" = "std.B"'
             faults, text = proofs.second_opinion(Path("cache"), "us.c")
             self.assertEqual(faults, [])
-            self.assertIn('\n\n-- a comment\nc : A\n\nsealed A = B\n\nThese names in full:\n\nA is us.A\nB is std.B\nc is us.c\n\n'
+            self.assertIn('\n\n-- a comment\nc : A\n\nA = B\n\nThese names in full:\n\nA is us.A\nB is std.B\nc is us.c\n\n'
                           'SHA-256 of the hashes of all 3 definitions beneath it: ', text)
-            for definition in ('Sealed: "us.A" = "std.B"', '"us.A" : Type 0', '"us.A" : "us.B" = 1'):
+            for definition in ('Sealed: "us.A" = "std.B"', '"us.A" : Type 0', '"us.A" : "us.B" = 1',
+                               'sealed "us.A" : Sub (Type 0) ["us.A.@unfolding"]\n\n"us.A.@unfolding" = "std.B"'):
                 with self.subTest(definition):
                     faults, text = proofs.second_opinion(Path("cache"), "us.c")
                     self.assertEqual(([fault.check for fault in faults], text), (["C14"], ""))
@@ -238,11 +242,12 @@ ERROR: Build did NOT complete successfully
         for line, faults in [
             ("pub fn f() -> u8 {", 0), ("pub mod part;", 0), ("pub(crate) fn g() {}", 0), ("fn public() {}", 0), ("    pub(super) const A: u8 = 1;", 0),
             ("pub static F: fn() = f;", 1), ("pub use std::cmp::max;", 1), ("pub const A: u8 = 1;", 1), ("pub struct A;", 1), ("pub", 1),
-            ("hide!(pub A);", 1), ("#[unsafe(no_mangle)]", 1), ('#[unsafe(export_name = "f")]', 1), ('pub extern "C" fn f() {}', 1),
+            ("hide!(pub A);", 1), ("macro_rules! hide {", 1), ("#[unsafe(no_mangle)]", 1), ('#[unsafe(export_name = "f")]', 1), ('pub extern "C" fn f() {}', 1),
         ]:
             with self.subTest(line), self.library({"f-contract", "f-ensures-one"}) as bazel:
-                Path(bazel.folder, "src/part.rt").write_text(f"//! Part\n{line}\n", encoding="utf-8")
-                self.assertEqual([fault.check for fault in kernel.contracts(bazel)[0]], ["C10"] * faults)
+                for name in ("part.rt", "more/part.rs"):
+                    Path(bazel.folder, "src", name).write_text(f"//! Part\n{line}\n", encoding="utf-8")
+                self.assertEqual([fault.check for fault in kernel.contracts(bazel)[0]], ["C10"] * 2 * faults)
 
     @contextlib.contextmanager
     def library(self, exports):
@@ -251,7 +256,7 @@ ERROR: Build did NOT complete successfully
         with (tempfile.TemporaryDirectory() as folder, mock.patch.object(kernel, "second_kernel", lambda *_: ([], "", "")),
               mock.patch.object(kernel, "explained", lambda *_: ([], "")),
               mock.patch.object(kernel, "contract_files", lambda _: {"Rattle-kernel-contracts.oantt": f"-- first\n{text}\n".encode()})):
-            Path(folder, "src").mkdir()
+            Path(folder, "src/more").mkdir(parents=True)
             Path(folder, "kernel.rti").touch()
             yield mock.Mock(folder=Path(folder), output=Path(folder), refusal=lambda _: None)
 

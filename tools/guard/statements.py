@@ -45,9 +45,9 @@ def explained(printed: str, hashed: str, theorems: list[str], others: list[str],
 
     shown = [name for name in found if name.startswith(ours)]
     for name in shown:
-        defined = re.search(rf'^(data|record) |^([a-z]+ )*"{re.escape(name)}" = ', blocks.get(name, ""), re.M)
+        defined = re.search(rf'^(data|record) |^"{re.escape(name)}" = ', blocks.get(name, ""), re.M)
         if name not in blocks or not (defined or name in theorems):
-            return [Fault("C14", f"the text for the review isn't whole, since AnTT doesn't show what {name} is")], ""
+            return [Fault("C14", f"the text for the review isn't whole, since AnTT doesn't show what {name} is. It would for an `abbrev`")], ""
     hashes = sorted(line for line in hashed.splitlines() if line.startswith("-- content hash of ") and known & set(names(line)))
     if not shown or not hashes:
         return [Fault("C14", f"there is no text or no hash for {', '.join(theorems + others)}")], ""

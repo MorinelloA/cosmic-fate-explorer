@@ -12,6 +12,8 @@ It runs in the toolchain image, since it needs AnTT and Rattle. docs/checks.md e
 
 import sys
 
+sys.dont_write_bytecode = True  # The guard would refuse the files that Python writes.
+
 import kernel
 import proofs
 from common import REVIEWED, pinned_files

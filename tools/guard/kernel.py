@@ -34,7 +34,7 @@ FAKES = {
 }
 
 # Why Rattle has to refuse these two. A slip in one of their imports would be a C2 as well.
-REFUSED_FOR = {"false_claim": "`double` has goals", "hole": "this hole needs"}
+REFUSED_FOR = {"false_claim": "`double` has goals that its tactic doesn't prove", "hole": "this hole needs"}
 # The clause that would notice the damage to the fake `empty`, if it said something.
 UNNOTICED = {("C15", "//canaries/programs/empty", "double returns")}
 
@@ -49,8 +49,9 @@ SETTINGS = {"name", "visibility", "generator_name", "generator_function", "gener
 HARMLESS = {"axioms = []", "sliced = False", 'tags = ["manual"]', "unproved = []"}
 # What AnTT has for each public function, besides one `ensures-NAME` for each clause.
 PARTS = {"Generics", "Ghosts", "allows", "contract", "ensures", "ensures-as-written", "panics_only_if", "requires", "total_if"}
-# Only a function has a contract. So nothing else may be public, and no function may have a name for programs in C.
-WITHOUT_CONTRACT = re.compile(r"\bpub\b(?! fn | mod |\((crate|super)\) )|\b(export_name|no_mangle)\b")
+# Only a function has a contract. So nothing else may be public, nor in a macro, which could hide it. And no function may
+# have a name for programs in C.
+WITHOUT_CONTRACT = re.compile(r"\bpub\b(?! fn | mod |\((crate|super)\) )|\b(export_name|macro_rules|no_mangle)\b")
 # Rattle's libraries, each after those that it uses, and what its logic needs beyond what our lemmas may use. The two
 # axioms are only mentioned there. A theorem that uses one is refused.
 LIBRARIES = ["core", "os", "access", "heap", "global", "alloc", "std"]
@@ -170,8 +171,8 @@ def contracts(bazel: Bazel) -> tuple[list[Fault], dict[str, list[str]], str]:
         if not clauses or any(re.fullmatch(r"value|unnamed-\d+", clause) for clause in clauses):
             faults.append(Fault("C10", f"{function} promises nothing, or in a clause without a name"))
     faults += [Fault("C10", f"the kernel has something public that the guard doesn't know: {name}") for name in sorted(names)]
-    for path in sorted((bazel.folder / "src").rglob("*.rt")):
-        faults += [Fault("C10", f"{path.name} offers something that has no contract: {line.strip()}")
+    for path in sorted(path for path in (bazel.folder / "src").rglob("*") if path.is_file()):
+        faults += [Fault("C10", f"{path.name} may offer something without a contract: {line.strip()}")
                    for line in path.read_text(encoding="utf-8").splitlines() if WITHOUT_CONTRACT.search(line)]
 
     rattle = bazel.output / "external/rattle+"
@@ -190,7 +191,7 @@ def contracts(bazel: Bazel) -> tuple[list[Fault], dict[str, list[str]], str]:
     title = (f"The contracts of the kernel's public functions ({', '.join(functions)}) and the claims of the programs "
              f"({', '.join(PROGRAMS)}),\nas AnTT's second kernel reads them. Definitions that aren't ours are left out.")
     interface = sha256((bazel.output / "kernel.rti").read_bytes())
-    return faults + more, functions, text and f"{title}\n\n{text}SHA-256 of all that Rattle lets other programs use of the kernel: {interface}\n"
+    return faults + more, functions, text and f"{title}\n\n{text}SHA-256 of the interface that Rattle writes for programs that use the kernel: {interface}\n"
 
 
 def complaints(log: str, target: str) -> set[str]:

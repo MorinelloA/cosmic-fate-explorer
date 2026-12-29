@@ -2,7 +2,7 @@
 
 Rattle refuses a program if its proof doesn't fit. But a build that ends well isn't a proof yet: a setting, an axiom, an old file or an empty contract is enough to get one with nothing behind it. So [`tools/guard`](../tools/guard) looks at every result and asks whether a proof is behind it. If it can't tell, it refuses.
 
-It runs for each push and each pull request, from an empty folder and without a cache. It can't vouch for itself, though. So [the workflow](../.github/workflows/checks.yml) first compares its files with the reviewed hashes, with nothing but git and `sha256sum`.
+It runs for each push and each pull request, from an empty folder and without a cache. It can't vouch for itself, though, nor for the image that it runs in. So [the workflow](../.github/workflows/checks.yml) first compares the files of both with the reviewed hashes, before it runs any program of this repository.
 
 ## The checks
 
@@ -61,7 +61,7 @@ C9, C10 and C15 are tried out on the kernel itself. The guard makes each change 
 `kernel/reviewed` holds what a person has to read and agree to:
 
 - `statements/` has one file for each published lemma, with the text that AnTT's second kernel read, and one hash for all definitions beneath it, down to the real numbers.
-- `contracts.txt` has the contract of each public function and the claim of each program, as AnTT's second kernel read them, with every definition of ours beneath them. So it doesn't matter how the source looks. It ends with two hashes: one for all definitions beneath, and one for all that another program could use of the kernel.
+- `contracts.txt` has the contract of each public function and the claim of each program, as AnTT's second kernel read them, with every definition of ours beneath them. So it doesn't matter how the source looks. It ends with two hashes: one for all definitions beneath, and one for the interface that Rattle writes for other programs, with the names and types of all that is public.
 - `files.sha256` has the hashes of the other files that decide what a passed check means: the definitions, the claims, the build files, the fakes, the guard, the toolchain and the workflows. A new file in one of their folders belongs to them until the guard is told otherwise. A link is refused, since it could stand for something that nobody reviewed.
 
 Only a short list of characters may stand in all of these, so that nothing in them is invisible.
@@ -70,7 +70,7 @@ Proofs and function bodies aren't in there. They may change freely, since the pr
 
 When a statement changes, the checks fail until `.\dev.ps1 review` has written these files again. The difference is then part of the commit, where it can't be missed. In a pull request it needs the owner's review. For the owner's own pushes, the job `approve` stops and shows the difference until the owner approves it. That is a pause to read it again, not a second pair of eyes.
 
-To publish another lemma, add an empty file with its full name to `statements/`, and then run `.\dev.ps1 review`.
+To publish another lemma, add an empty file with its full name to `statements/`, and then run `.\dev.ps1 review`. Of our own definitions, a published statement may only mention an `abbrev`, a `data` or a `record`, since the text shows no others in full.
 
 ## Ways to a green build without a proof
 
@@ -109,6 +109,8 @@ These come from the documentation and the source of Rattle and AnTT, and from tr
 | A fault in the part of Rattle that reads the source. Proofs are about its output | C13, in part |
 
 ## What no check can do
+
+The guard knows only plain functions so far. It refuses a kernel with macros, with types of its own (even private ones) or with a public constant, `static` or `const fn`, because it couldn't show a reader what they mean.
 
 No program can tell that a contract says too little for what a web page makes of it. C15 only shows that the proof of each clause needs the body of its function. The clause can still say less than it seems to, or nothing. That's why [`kernel/specs/Lib.antt`](../kernel/specs/Lib.antt) is short, so that you can read it.
 

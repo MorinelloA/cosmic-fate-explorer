@@ -1,5 +1,6 @@
 -- What the kernel's functions may ask of the operating system: nothing. So they can't read, write, start a thread or end the
--- program, and they can't give up for lack of memory. Rattle holds each of them to that. But any program may run out of stack.
+-- program, and they can't give up for lack of memory. Rattle holds a function to that unless its own contract asks for more,
+-- and the guard refuses a public function that does. But any program may run out of stack.
 from Prim.Native.String use String
 from RattleDescriptions.Mode use Allowance, no_more
 from std.List use List, [], ◌∷◌
