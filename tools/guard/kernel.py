@@ -1,4 +1,4 @@
-"""The program: is there a real proof behind it, and does its contract say something? Checks C1 to C10 and C13 to C15."""
+"""The program: is there a real proof behind it, and does its contract say something? Checks C1 to C10, C13 to C15 and C17."""
 
 import filecmp
 import json
@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, NamedTuple
 
 from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run, sha256
+from data import data_faults
 from statements import explained, second_kernel
 
 LIBRARY = "//:kernel"
@@ -179,16 +180,19 @@ def examine(bazel: Bazel, target: str, status: int) -> Iterable[Fault]:
             yield Fault("C13", f"the program ends with {ended}, and its contract promises {status}")
 
 
-def example_faults(bazel: Bazel) -> Iterable[Fault]:
-    """C13: the command-line program gives the answers in cli/examples.txt."""
+def ask(bazel: Bazel, questions: Iterable[str]) -> list[str]:
+    """Puts questions to the command-line program. Without one, there are no answers."""
     program = bazel.output / "cli/cli"
     if not program.is_file():
-        yield Fault("C13", "there is no program to ask")
-        return
+        return []
+    return run(program, input="".join(f"{question}\n" for question in questions), timeout=60).stdout.splitlines()
+
+
+def example_faults(bazel: Bazel) -> Iterable[Fault]:
+    """C13: the command-line program gives the answers in cli/examples.txt."""
     examples = (bazel.folder / "cli/examples.txt").read_text(encoding="utf-8").splitlines()
     questions, answers = zip(*(example.split(" = ") for example in examples))
-    asked = subprocess.run([program], input="".join(f"{question}\n" for question in questions), capture_output=True, text=True, timeout=10)
-    for question, answer, given in zip_longest(questions, answers, asked.stdout.splitlines()):
+    for question, answer, given in zip_longest(questions, answers, ask(bazel, questions)):
         if given != answer:
             yield Fault("C13", f"the answer to {question!r} is {given!r}, and should be {answer!r}")
 
@@ -366,6 +370,7 @@ def check(kept: str | None = None) -> bool:
         for target, status in PROGRAMS.items():
             good &= judge(f"program {target}", examine(bazel, target, status))
         good &= judge("the examples", example_faults(bazel))
+        good &= judge("the published data", data_faults(lambda questions: ask(bazel, questions)))
         good &= judge("coverage", coverage_faults(bazel))
         faults, public, text = contracts(bazel)
         good &= judge("the contracts", [*faults, *(differences(REVIEWED / "contracts.txt", text) if text else [])])

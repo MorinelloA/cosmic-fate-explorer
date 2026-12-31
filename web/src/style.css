@@ -1,0 +1,776 @@
+/*
+ * Red stands for growing and blue for shrinking, as light turns redder in a growing universe and bluer in a shrinking one. No
+ * other thing on the page has a colour. The ground of the page is also the ground of the map, so an undecided place is a gap.
+ */
+:root {
+  color-scheme: light dark;
+  --plate: #e5eae8;
+  --raised: #f1f4f3;
+  --ink: #16211f;
+  --ink-soft: #4c5c58;
+  --line: #c3cdc9;
+  --grows: #c4272f;
+  --shrinks: #2459c9;
+  --forever: #e08a86;
+  --back: #86a6e6;
+  --on-tile: #16211f;
+  --thumb: 20px;
+  font: 400 17px/1.5 "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--plate);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --plate: #16211f;
+    --raised: #21302d;
+    --ink: #e5eae8;
+    --ink-soft: #a3b3af;
+    --line: #34453f;
+    --grows: #f0625c;
+    --shrinks: #6795f5;
+    --forever: #94413f;
+    --back: #3b5ea8;
+    --on-tile: #e5eae8;
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 40px);
+}
+
+h1,
+h2,
+p,
+ul,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+h1,
+h2 {
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--ink-soft);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+code {
+  font: 400 0.84rem/1.45 "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.small {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+/* The head */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 18px 0 26px;
+  font-size: 0.95rem;
+}
+
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+
+/* The verdict and the chart, and beside them the map */
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(330px, 32vw, 460px);
+  gap: 32px clamp(36px, 5vw, 72px);
+  align-items: start;
+}
+
+.lead {
+  color: var(--ink-soft);
+}
+
+.answer {
+  margin-top: 26px;
+}
+
+.subject {
+  font-size: 1.24rem;
+  line-height: 1.35;
+}
+
+.verdict {
+  min-height: 1.12em;
+  margin: 2px 0 6px;
+  line-height: 1.12;
+  white-space: pre;
+}
+
+.verdict-font {
+  font-family: "Anybody Variable", "Atkinson Hyperlegible Next Variable", sans-serif;
+  font-weight: 800;
+}
+
+.letters {
+  display: block;
+}
+
+.letters > span {
+  display: inline-block;
+}
+
+.letters > .grows {
+  color: var(--grows);
+}
+
+.letters > .shrinks {
+  color: var(--shrinks);
+}
+
+.scope {
+  margin-inline-start: 4px;
+  color: var(--ink-soft);
+}
+
+.over-time {
+  margin-top: 14px;
+}
+
+.over-time > p {
+  margin: 6px 0 8px;
+  max-width: 62ch;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.over-time summary {
+  margin-bottom: 8px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+table {
+  margin-bottom: 14px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 4px 24px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+
+.key::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  margin-inline-end: 5px;
+  border-radius: 2px;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.key.grows::before {
+  background: var(--grows);
+}
+
+.key.shrinks::before {
+  background: var(--shrinks);
+}
+
+.notice {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+}
+
+/* The chart */
+
+.chart {
+  position: relative;
+  height: clamp(210px, 38vh, 350px);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.chart svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.chart text {
+  fill: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid,
+.axis,
+.cross {
+  stroke: var(--line);
+}
+
+.axis,
+.cross {
+  stroke: var(--ink-soft);
+}
+
+.curve {
+  fill: none;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.wash {
+  opacity: 0.12;
+}
+
+.other {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.5px;
+}
+
+.curve.grows {
+  stroke: var(--grows);
+}
+
+.curve.shrinks {
+  stroke: var(--shrinks);
+}
+
+.wash.grows,
+.point.grows {
+  fill: var(--grows);
+}
+
+.wash.shrinks,
+.point.shrinks {
+  fill: var(--shrinks);
+}
+
+.today {
+  fill: var(--ink);
+}
+
+.today,
+.point {
+  stroke: var(--plate);
+  stroke-width: 2px;
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  translate: -50% -30%;
+  padding: 6px 10px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--plate);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tip > * {
+  display: block;
+}
+
+.other-name {
+  position: absolute;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The map. Its sliders are its axes: each thumb is level with the marker. */
+
+.plane {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  grid-template-areas: "lambda-name lambda-name lambda-name" "lambda-track map map" ". matter-track matter-track" ". matter-name badge";
+  align-items: center;
+}
+
+.plane > .slider {
+  display: contents;
+}
+
+.plane > .lambda > label {
+  grid-area: lambda-name;
+  margin-bottom: 10px;
+}
+
+.plane > .lambda > .track {
+  grid-area: lambda-track;
+  align-self: stretch;
+}
+
+.plane > .matter > label {
+  grid-area: matter-name;
+}
+
+.plane > .matter > .track {
+  grid-area: matter-track;
+  height: 52px;
+}
+
+.plane > .badge {
+  grid-area: badge;
+}
+
+.map {
+  position: relative;
+  grid-area: map;
+  aspect-ratio: 3 / 4;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tiles,
+.here {
+  stroke: var(--plate);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.forever {
+  fill: var(--forever);
+}
+
+.back {
+  fill: var(--back);
+}
+
+.here.expands_forever {
+  fill: var(--grows);
+}
+
+.here.turns_back {
+  fill: var(--shrinks);
+}
+
+.here.undecided {
+  fill: none;
+}
+
+.region,
+.measured,
+.marker {
+  position: absolute;
+  pointer-events: none;
+}
+
+.region {
+  width: min-content;
+  color: var(--on-tile);
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.1;
+  translate: -50% 50%;
+}
+
+.measured,
+.marker {
+  translate: -50% 50%;
+}
+
+.measured {
+  width: 15px;
+  height: 15px;
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat, linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat;
+}
+
+.marker {
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  outline: 2px solid var(--plate);
+}
+
+/* Sliders */
+
+.slider label {
+  font-weight: 600;
+}
+
+.slider label > span {
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: relative;
+}
+
+.track > input {
+  position: absolute;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: grab;
+}
+
+.track > input:not(.upright) {
+  inset: 2px calc(var(--thumb) / -2) auto;
+  width: calc(100% + var(--thumb));
+  height: 28px;
+}
+
+.track > .upright {
+  inset: calc(var(--thumb) / -2) 2px auto auto;
+  width: 28px;
+  height: calc(100% + var(--thumb));
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+.track > input::-webkit-slider-runnable-track {
+  block-size: 2px;
+  background: var(--ink-soft);
+}
+
+.track > input::-moz-range-track {
+  block-size: 2px;
+  background: var(--ink-soft);
+}
+
+.track > input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--thumb);
+  block-size: 28px;
+  margin-block-start: -13px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ink);
+}
+
+.track > input::-moz-range-thumb {
+  inline-size: var(--thumb);
+  block-size: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ink);
+}
+
+.track > span {
+  position: absolute;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.matter > .track > span {
+  top: 34px;
+  left: calc(var(--at) * 100%);
+  translate: -50% 0;
+}
+
+.lambda > .track > span {
+  right: 34px;
+  bottom: calc(var(--at) * 100%);
+  translate: 0 50%;
+}
+
+.hubble {
+  margin-top: 16px;
+}
+
+.hubble > .track {
+  height: 34px;
+  margin-inline: calc(var(--thumb) / 2);
+}
+
+/* Buttons and badges */
+
+.button {
+  padding: 5px 11px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--ink);
+}
+
+.button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--plate);
+}
+
+.starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 32px;
+}
+
+.starts h2 {
+  margin-inline-end: 6px;
+  font-size: 1rem;
+}
+
+.share {
+  margin-top: 18px;
+  padding-inline-start: 50px;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.badge svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.badge .full {
+  fill: currentColor;
+}
+
+.badge .tier {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding-inline-start: 7px;
+  border-inline-start: 1.5px solid currentColor;
+}
+
+.badge.proved {
+  background: var(--ink);
+  color: var(--plate);
+}
+
+.badge.assumption,
+.badge.undecided {
+  border-style: dashed;
+}
+
+/* The explanations below */
+
+.facts,
+.reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 36px clamp(28px, 4vw, 60px);
+  margin-top: 56px;
+}
+
+.reading {
+  padding-top: 40px;
+  border-top: 3px solid var(--ink);
+}
+
+.facts > div,
+.reading > div {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.claim > p + .badge,
+.facts .claim > p {
+  margin-bottom: 6px;
+}
+
+ul {
+  padding-inline-start: 1.1em;
+}
+
+li + li {
+  margin-top: 4px;
+}
+
+footer {
+  margin: 56px 0 40px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+footer p {
+  max-width: 75ch;
+}
+
+/* What a badge explains */
+
+dialog {
+  width: min(640px, 100vw - 24px);
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(10 16 15 / 0.6);
+}
+
+.sheet {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: clamp(20px, 4vw, 34px);
+}
+
+.sheet h2 {
+  font-size: 1.35rem;
+}
+
+.sheet dl {
+  display: grid;
+  gap: 2px;
+}
+
+.sheet dt {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.sheet dd + dt {
+  margin-top: 8px;
+}
+
+@media (max-width: 960px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plane {
+    max-width: 560px;
+  }
+
+
+  .map {
+    aspect-ratio: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    font-size: 16px;
+  }
+
+  .top {
+    padding: 14px 0 18px;
+  }
+
+  .answer {
+    margin-top: 16px;
+  }
+
+  .chart {
+    height: 200px;
+  }
+}
+
+/* Once, when the page opens: time passes from the Big Bang to the end. */
+@media (prefers-reduced-motion: no-preference) {
+  .letters,
+  .chart svg {
+    animation: pass 1.4s cubic-bezier(0.3, 0.1, 0.4, 1) both;
+  }
+
+  @keyframes pass {
+    from {
+      clip-path: inset(-20% 100% -20% 0);
+    }
+
+    to {
+      clip-path: inset(-20% -5% -20% -5%);
+    }
+  }
+}

@@ -24,6 +24,7 @@ It runs for each push and each pull request, from an empty folder and without a 
 | C14 | Is this what was reviewed? | The commit of Rattle, the hashes of its programs, and everything in [`kernel/reviewed`](../kernel/reviewed) |
 | C15 | Would a mistake be noticed? | The body of every function gets damaged, also of those that aren't public, and each clause of its contract has to fail at least once |
 | C16 | Do these checks work? | The fakes below |
+| C17 | Is the published data what the kernel says? | The guard asks the command-line program again about each box of [the map](../data/map.json) and about the age of each preset. The boxes have to cover the map, so nothing can be left out in silence. And AnTT proves each box and each age without the kernel, as a theorem of its own |
 
 C11 is a second look, not an independent one, since one kernel was written from the code of the other. For a function, it takes the contracts of Rattle's standard library as given and doesn't repeat their proofs.
 
@@ -56,19 +57,21 @@ The guard also has to catch planted fakes, like the canary that a miner takes al
 
 C9, C10 and C15 are tried out on the kernel itself. The guard makes each change in [`damage.toml`](../kernel/canaries/damage.toml) in a copy, one at a time, and looks at what fails. A damaged body has to break a clause of its own contract, a weaker contract the same clause in the probe, and a weaker claim its `Guarantee.antt`. If the build stops for any other reason, or if a clause of another function fails, that doesn't count. A damage for C15 may touch nothing but the body of one function. The guard takes the list of functions and clauses from what AnTT read, and refuses if one of them never failed.
 
+C17 has no fake here. The guard's own tests give it wrong data instead.
+
 ## What gets reviewed
 
 `kernel/reviewed` holds what a person has to read and agree to:
 
 - `statements/` has one file for each published lemma, with the text that AnTT's second kernel read, and one hash for all definitions beneath it, down to the real numbers.
 - `contracts.txt` has the contract of each public function and the claim of each program, as AnTT's second kernel read them, with every definition of ours beneath them. So it doesn't matter how the source looks. It ends with two hashes: one for all definitions beneath, and one for the interface that Rattle writes for other programs, with the names and types of all that is public.
-- `files.sha256` has the hashes of the other files that decide what a passed check means: the definitions, the claims of the programs, the source of the probe and of the command-line program with its examples, the build files, the fakes, the guard, the toolchain and the workflows. A new file in one of their folders belongs to them until the guard is told otherwise. A link is refused, since it could stand for something that nobody reviewed.
+- `files.sha256` has the hashes of the other files that decide what a passed check means: the definitions, the claims of the programs, the source of the probe and of the command-line program with its examples, the build files, the fakes, the presets, the guard, the toolchain and the workflows. A new file in one of their folders belongs to them until the guard is told otherwise. A link is refused, since it could stand for something that nobody reviewed.
 
 Only a short list of characters may stand in all of these, so that nothing in them is invisible.
 
 Proofs and the bodies of the kernel's functions aren't in there. They may change freely, since the provers refuse a wrong one.
 
-Neither is [claims.md](claims.md), the page that explains the claims. What it quotes has to be the same as in the source, and its examples the same as in `examples.txt`. A test of the guard compares them. Whether the words next to the quotes are right is for its readers to say.
+Neither is [claims.md](claims.md), the page that explains the claims. What it quotes has to be the same as in the source, its examples the same as in `examples.txt`, and its two theorems, about a box and about an age, among those that the guard writes. A test of the guard compares them. Whether the words next to the quotes are right is for its readers to say.
 
 When a statement changes, the checks fail until `.\dev.ps1 review` has written these files again. The difference is then part of the commit, where it can't be missed. In a pull request it needs the owner's review. For the owner's own pushes, the job `approve` stops and shows the difference until the owner approves it. That is a pause to read it again, not a second pair of eyes.
 
@@ -112,7 +115,20 @@ These come from the documentation and the source of Rattle and AnTT, and from tr
 | A program that never ends, or that runs out of stack at once | C9, C13 |
 | A verdict for other settings, such as a larger stack | C5, C8 |
 | A claim that somebody weakens later | C14 |
+| Data that the kernel never confirmed, or that belongs to another contract | C17 |
+| A place on the map that is left out in silence | C17 |
 | A fault in the part of Rattle that reads the source. Proofs are about its output | C13, in part |
+
+## The page and what it shows
+
+Two more jobs of the workflow say nothing about the proofs, but about what becomes of them:
+
+- `page` tests the code of the page and tries the page itself in Chromium, Firefox and WebKit, the engine of Safari. There, each number and each verdict needs a label that says where it comes from. All of it has to work with the keyboard alone and on a screen 320 pixels wide, an accessibility scan may find nothing, and the page may ask no other site for anything.
+- `results` makes the data again from nothing and compares it byte by byte. Then it compares the results with other software and with textbooks. [science.md](science.md) has the list.
+
+If the page's own calculation ever gives another fate than the proof, the page shows the proved one and says that something is wrong with the other.
+
+Once all jobs are green, and any change to a statement is approved, the job `publish` puts the page online. It takes the very files that the three browsers tried, and runs no code of this repository.
 
 ## What no check can do
 

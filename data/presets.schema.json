@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Universes to start from",
+  "description": "Every number is a decimal in quotes, because that is exact. The densities are fractions of today's critical density.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["presets"],
+  "properties": {
+    "presets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "about", "source", "link", "hubble_constant", "radiation", "matter", "lambda", "published_age", "published_age_error"],
+        "properties": {
+          "name": { "type": "string" },
+          "about": { "type": "string" },
+          "source": { "type": "string" },
+          "link": { "type": "string", "pattern": "^https://" },
+          "hubble_constant": { "description": "In km/s per megaparsec. It only turns Hubble times into years", "$ref": "#/$defs/decimal" },
+          "radiation": { "$ref": "#/$defs/decimal" },
+          "matter": { "$ref": "#/$defs/decimal" },
+          "lambda": { "$ref": "#/$defs/decimal" },
+          "published_age": { "description": "The age that the source gives, in billion years. Nothing is calculated with it", "$ref": "#/$defs/decimal" },
+          "published_age_error": { "description": "The source gives a probability of 68% that the age is no further away than this", "$ref": "#/$defs/decimal" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "decimal": { "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }
+  }
+}

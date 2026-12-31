@@ -214,6 +214,26 @@ The age is the time that it took to grow from size 0 to size 1. That it exists i
 
 What the contract leaves open is how close the bounds are. "Between 0 and a million Hubble times" would keep it as well. We measure the distance instead: for Planck's universe it is 0.00015 Hubble times.
 
+## The map and the two ages
+
+The page draws its map from [`data/map.json`](../data/map.json). On the map is every `m` from 0 to 3, every `l` from −1 up to 3 and every `r` from 0 to 0.0001. An ordinary program cut it into 1755 boxes and looked for a hint for each. The kernel said yes to 1192 of them: 687 expand forever, and 505 turn back. The other 563 are called undecided. They make up 0.07% of the map, along the border between the two fates, and nothing is claimed about them.
+
+Each of the 1192 is confirmed a second time, without the kernel. AnTT proves the same claim from the same lemmas, as a theorem of its own. This is the one for the box with Planck's universe in it:
+
+```antt
+pub box_3 : Everywhere ExpandsForever 2560000 (0, 256) (0, 1280000) (pos 1280000, pos 2560000)
+```
+
+With the unit 2560000 that is `r` from 0 to 0.0001, `m` from 0 to 0.5, and `l` from 0.5 up to 1. `pos` marks a whole number that isn't below 0. One below 0 is written `negsuc n`, and that means −n − 1.
+
+[`data/ages.json`](../data/ages.json) has the kernel's answers about the ages of two models with the numbers of Planck's team, which are in [science.md](science.md). AnTT proves these a second time as well, and for that it goes through all 65535 strips itself:
+
+```antt
+pub age_0 : AgeBetween 10000000 922 3153000 (pos 6846078) 950273094 950423079
+```
+
+None of these theorems is stored anywhere. The guard writes them anew from the data each time, see C17 in [checks.md](checks.md).
+
 ## How we know that the definitions say what they should
 
 No proof can tell whether a definition means what its author had in mind. But some consequences are easy to compare with a textbook, so we proved a few. They are in [`kernel/lemmas/Meaning.antt`](../kernel/lemmas/Meaning.antt), and their statements in [`kernel/reviewed/statements`](../kernel/reviewed/statements).
@@ -239,7 +259,7 @@ No proof can tell whether a definition means what its author had in mind. But so
 - What a no means, or no answer.
 - How long an answer takes, or which questions get one.
 
-[TRUST.md](../TRUST.md) lists what you have to believe even so.
+[TRUST.md](../TRUST.md) lists what you have to believe even so, and [science.md](science.md) says what stands between the model and our universe.
 
 ## Ask the kernel yourself
 

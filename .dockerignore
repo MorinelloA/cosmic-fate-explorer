@@ -1,4 +1,11 @@
-# The images are built from these two folders and nothing else.
+# The images are built from these folders and nothing else.
 *
+!data
 !kernel
 !toolchain
+!validation
+!web
+**/__pycache__
+web/dist
+web/node_modules
+web/test-results

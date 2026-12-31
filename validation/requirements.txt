@@ -1,0 +1,8 @@
+# For x86-64 Linux and Python 3.14. The hashes are those on https://pypi.org.
+astropy==8.0.3 --hash=sha256:9ca5ea49d7146fdbf53bb9052a01362f33314a102d8af412874c14e935a7e9ee
+astropy-iers-data==0.2026.12.28.0.32.20 --hash=sha256:99eb69997d51dd81ec8667bc5645037ea9774cba26fa8d17a7fbcacbdb3f3857
+numpy==2.6.0 --hash=sha256:36bd76d5de4638a9e9557e867de74853b309235e7fb4861a41ad8cc88b8c800a
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pyerfa==2.0.1.5 --hash=sha256:0e43c7194e3242083f2350b46c09fd4bf8ba1bcc0ebd1460b98fc47fe2389906
+PyYAML==6.0.5 --hash=sha256:33a42822785818bfb7622680a044ac602ff6552c4fd42b126d6ffeee0829e041
+scipy==1.18.1 --hash=sha256:ac0333bdf38309aa3dcbe7e3fa7ea29e7a2c37c6ea306a757b700ded8e4596ad

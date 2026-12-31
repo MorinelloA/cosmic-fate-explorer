@@ -1,6 +1,6 @@
 # Every push and every pull request: is there a proof behind what the kernel claims?
 #
-# Both halves start from nothing. There is no cache, because a forged one could make a false claim pass. They run in the
+# Both halves of the check start from nothing. There is no cache, because a forged one could make a false claim pass. They run in the
 # pinned toolchain image, without a network, and get neither a secret nor anything to write to. So a hostile pull request
 # can fool its own run and nothing else.
 name: checks
@@ -33,11 +33,51 @@ jobs:
       - name: Check this half, and catch its fakes
         run: docker run --rm --network none --volume "$PWD:/repo:ro" "$(cat toolchain/IMAGE)" python3 tools/guard ${{ matrix.half }}
 
+  # The page itself. Like the job after it, this needs the network, for packages with known hashes. Neither says anything about
+  # the proofs.
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Test its code
+        run: docker build --target tests .
+      - name: Try it in three browsers
+        run: docker build --target browsers --build-arg "COMMIT=$GITHUB_SHA" .
+      - name: Take the same files out of the image
+        run: docker build --target site --build-arg "COMMIT=$GITHUB_SHA" --output site .
+      - name: Keep them for the last job. It may have to wait until the statements are approved
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with: { path: site, retention-days: 30 }
+
+  # What it shows: made again from nothing, and compared with other people's software
+  results:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Make the data again, and compare it byte by byte
+        run: |
+          grep --quiet --line-regexp --fixed-strings "FROM $(cat toolchain/IMAGE) AS kernel" Dockerfile
+          docker build --target data --output data .
+          git diff --exit-code --stat -- data
+      - name: Compare the results with other software and with textbooks
+        run: docker build --target validation .
+      - name: Try the image that README.md is about
+        run: |
+          docker build --tag cosmic-fate .
+          docker run --detach --publish 127.0.0.1:8080:8080 cosmic-fate
+          curl --fail --silent --show-error --retry 9 --retry-connrefused http://localhost:8080/ | grep --quiet "<title>Cosmic Fate Explorer</title>"
+          diff <(sed 's/ = .*//' kernel/cli/examples.txt | docker run --rm --interactive cosmic-fate cosmic-fate) <(sed 's/.* = //' kernel/cli/examples.txt)
+
   # A pull request needs the owner's review. The owner's own pushes need none, so what they change in kernel/reviewed is
   # held up here until the owner has looked at it once more and approves.
   statements:
     if: github.event_name == 'push'
-    needs: check
+    needs: [check, page, results]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: { actions: read, contents: read, deployments: read }
@@ -86,3 +126,16 @@ jobs:
     concurrency: { group: approve, cancel-in-progress: true }
     steps:
       - run: echo "The statements in kernel/reviewed at $GITHUB_SHA are approved." >> "$GITHUB_STEP_SUMMARY"
+
+  # Puts the page online, as the job `page` has tried it
+  publish:
+    needs: [statements, approve]
+    if: ${{ !cancelled() && needs.statements.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.approve.result) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { id-token: write, pages: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    concurrency: { group: publish }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -8,13 +8,14 @@ from typing import Iterable, NamedTuple
 
 REPO = Path(__file__).resolve().parents[2]
 KERNEL = REPO / "kernel"
+DATA = REPO / "data"
 CANARIES = KERNEL / "canaries"
 REVIEWED = KERNEL / "reviewed"
 RATTLE = Path("/src")
 
 # These files decide what a passed check means, so each of them has to be reviewed. A new file is one of them until this
-# says otherwise.
-PINNED = [".gitattributes", ".github", "kernel", "toolchain", "tools"]
+# says otherwise. The other data is compared with the kernel's answers, but nothing can tell whether a preset is a good copy.
+PINNED = [".gitattributes", ".github", "data/presets.json", "kernel", "toolchain", "tools"]
 # Proofs and function bodies may change freely, since a wrong one is refused. The contracts in kernel/src are reviewed as
 # AnTT reads them, in kernel/reviewed/contracts.txt.
 FREE = re.compile(r"kernel/(src/[\w/]+\.rt|(lemmas|proofs|probe/proofs|cli/proofs)/(?!Guarantee\.)[\w/]+\.antt)")

@@ -1,0 +1,9 @@
+{
+  "tier": "A",
+  "rattle": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "contracts": "06074e4dc8c5d17967b9855071fc2c6472fc86cef5fb22b607b151623699302b",
+  "ages": [
+    {"name":"Planck 2018","question":"age 10000000 922 3153000 6846078 65535","low":950273094,"high":950423079},
+    {"name":"Planck 2018 and galaxies","question":"age 10000000 914 3111000 6888086 65535","low":953864838,"high":954016223}
+  ]
+}

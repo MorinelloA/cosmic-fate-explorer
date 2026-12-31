@@ -2,7 +2,9 @@
 
 import contextlib
 import io
+import json
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -12,6 +14,7 @@ from unittest import mock
 sys.dont_write_bytecode = True  # The guard would refuse the files that Python writes.
 
 import common
+import data
 import kernel
 import proofs
 import statements
@@ -446,6 +449,93 @@ where
             self.assertEqual([fault.check for fault in common.pin_faults()], ["C14"], "this isn't text")
 
 
+class Data(unittest.TestCase):
+    """C17, with a small map: matter from 0 to 2 and Λ from -1 to 1. Without Λ, a universe turns back if its matter is above 1."""
+
+    BACK = {"matter": [0, 2], "lambda": [-1, 0], "fate": "turns_back", "hint": [1, 1]}
+    FOREVER = {"matter": [0, 1], "lambda": [0, 1], "fate": "expands_forever", "hint": [0, 0, 1]}
+    OPEN = {"matter": [1, 2], "lambda": [0, 1], "fate": "undecided"}
+    PRESETS = [{"name": "flat", "radiation": "0.0001", "matter": "0.3", "lambda": "0.6999"}]
+    AGES = [{"name": "flat", "question": "age 10000 1 3000 6999 65535", "low": 963, "high": 965}]
+
+    def drawn(self, *boxes):
+        return {"unit": 1, "radiation": [0, 0], "matter": [0, 2], "lambda": [-1, 1], "boxes": list(boxes)}
+
+    def map_faults(self, *boxes, say=lambda question: "yes"):
+        return {fault.check for fault in data.map_faults(self.drawn(*boxes), lambda questions: [say(question) for question in questions])}
+
+    def test_the_kernel_is_asked_about_every_box_with_a_fate(self):
+        asked = []
+        self.assertEqual(self.map_faults(self.BACK, self.FOREVER, self.OPEN, say=lambda question: asked.append(question) or "yes"), set())
+        self.assertEqual(asked, ["turns_back 1 0 0 0 2 -1 0 1 1", "expands_forever 1 0 0 0 1 0 1 0 0 1"])
+        for wrong in ("no", "", None):
+            self.assertEqual(self.map_faults(self.BACK, self.FOREVER, self.OPEN, say=lambda question: wrong if "forever" in question else "yes"), {"C17"})
+        for answers in ([], ["yes"], ["yes"] * 3):
+            self.assertTrue(list(data.map_faults(self.drawn(self.BACK, self.FOREVER, self.OPEN), lambda _: answers)), answers)
+
+    def test_the_boxes_have_to_cover_the_map(self):
+        for what, boxes in {
+            "a gap": [self.BACK, self.FOREVER],
+            "nothing at all": [],
+            "one box twice": [self.BACK, self.FOREVER, self.OPEN, self.OPEN],
+            "a gap and an overlap of the same size": [self.BACK, self.FOREVER, self.FOREVER],
+            "a gap, and a box beside the map": [self.BACK, self.FOREVER, {**self.OPEN, "matter": [2, 3]}],
+            "a gap, and a box above the map": [self.BACK, self.FOREVER, {**self.OPEN, "lambda": [1, 2]}],
+            "an empty box": [self.BACK, self.FOREVER, self.OPEN, {**self.OPEN, "matter": [1, 1]}],
+            "a box with its ends the wrong way round": [self.BACK, self.FOREVER, self.OPEN, {**self.OPEN, "lambda": [1, 0]}],
+        }.items():
+            with self.subTest(what):
+                self.assertEqual(self.map_faults(*boxes), {"C17"})
+
+    def test_an_age_belongs_to_its_preset(self):
+        faults = lambda ages, answers=("963 965",): {fault.check for fault in data.age_faults(self.PRESETS, ages, lambda _: answers)}
+        age, question = self.AGES[0], self.AGES[0]["question"]
+        self.assertEqual(faults([age]), set())
+        self.assertEqual(faults([{**age, "question": "age 20000 2 6000 13998 7"}]), set(), "the same numbers in another unit")
+        self.assertEqual(faults([], ()), {"C17"}, "a preset without an age")
+        self.assertEqual(faults([age, age], ("963 965",) * 2), {"C17"}, "an age without a preset")
+        self.assertEqual(faults([{**age, "name": "Planck"}]), {"C17"})
+        for other in ("age 10000 1 3001 6999 65535", "age 10000 2 3000 6999 65535", "age 10000 1 3000 -6999 65535",
+                      question.replace("age", "turns_back")):
+            self.assertEqual(faults([{**age, "question": other}]), {"C17"}, other)
+        for answers in (("963 966",), ("962 965",), ("965 963",), ("none",), (), ("963 965",) * 2):
+            self.assertEqual(faults([age], answers), {"C17"}, answers)
+
+    def test_each_result_becomes_a_theorem(self):
+        below = {"name": "below", "question": "age 10 1 13 -4 7", "low": 5, "high": 6}
+        lines = data.theorems(self.drawn(self.BACK, self.OPEN, self.FOREVER), {"ages": [*self.AGES, below]}).splitlines()
+        self.assertEqual([line for line in lines if line.startswith("pub")], [
+            "pub box_0 : Everywhere TurnsBack 1 (0, 0) (0, 2) (negsuc 0, pos 0)",
+            "pub box_2 : Everywhere ExpandsForever 1 (0, 0) (0, 1) (pos 0, pos 1)",
+            "pub age_0 : AgeBetween 10000 1 3000 (pos 6999) 963 965",
+            "pub age_1 : AgeBetween 10 1 13 (negsuc 3) 5 6",
+            "pub all_results : List ((claim : Type 1) × claim)"])
+        self.assertIn("box_0 = back 1 (0, 0) (0, 2) (negsuc 0, pos 0) (1, 1) refl", lines)
+        self.assertIn("age_0 = age 10000 1 3000 (pos 6999) 963 965 65535 refl", lines)
+        self.assertEqual(lines[-5:], ["    (_, box_0) ∷", "    (_, box_2) ∷", "    (_, age_0) ∷", "    (_, age_1) ∷", "    []"])
+
+    def test_the_published_files(self):
+        """They fit together, if the kernel says what they say it does."""
+        ages = json.loads((common.DATA / "ages.json").read_text(encoding="utf-8"))["ages"]
+        bounds = {age["question"]: f"{age['low']} {age['high']}" for age in ages}
+        self.assertEqual(list(data.data_faults(lambda questions: [bounds.get(question, "yes") for question in questions])), [])
+
+    def test_where_the_data_comes_from(self):
+        """If it was made for another tier, with another prover or for other contracts, it is refused."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(data, "DATA", Path(folder)), \
+                mock.patch.object(data, "map_faults", return_value=["map"]), mock.patch.object(data, "age_faults", return_value=["ages"]):
+            for name in ("map.json", "ages.json", "presets.json"):
+                shutil.copy(common.DATA / name, folder)
+            self.assertEqual(list(data.data_faults(None)), ["map", "ages"], "both have to be checked")
+            for name in ("map.json", "ages.json"):
+                honest = Path(folder, name).read_text(encoding="utf-8")
+                for field, other in ("tier", "B"), ("rattle", "0" * 40), ("contracts", "0" * 64):
+                    Path(folder, name).write_text(re.sub(rf'"{field}": "\w+"', f'"{field}": "{other}"', honest), encoding="utf-8")
+                    with self.subTest(name, field=field):
+                        self.assertEqual([getattr(fault, "check", fault) for fault in data.data_faults(None)], ["C17", "map", "ages"])
+                Path(folder, name).write_text(honest, encoding="utf-8")
+
+
 class Pages(unittest.TestCase):
     def test_the_page_about_the_claims_quotes_them(self):
         """docs/claims.md has each definition, each public contract and the examples, word for word."""
@@ -460,6 +550,9 @@ class Pages(unittest.TestCase):
         clauses = re.compile(r"^.*\b(?:allows|ensures|panics_only_if|requires|spec|total_if)\b.*$", re.M)
         self.assertEqual(sorted(quotes["rust"]), sorted(clause for header in public for clause in clauses.findall(header)))
         self.assertEqual(quotes["text"], [read("kernel/cli/examples.txt").strip("\n")])
+        theorems = re.findall(r"^```antt\n(.*)\n```", read("docs/claims.md"), re.M)
+        self.assertEqual([theorem.split("_")[0] for theorem in theorems], ["pub box", "pub age"])
+        self.assertLessEqual(set(theorems), set(data.theorems(*data.published("map", "ages")).splitlines()))
 
 
 if __name__ == "__main__":

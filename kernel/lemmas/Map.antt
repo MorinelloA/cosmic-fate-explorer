@@ -1,0 +1,100 @@
+-- The kernel's two answers about a box, worked out by the proof checker itself. tools/guard/data.py writes a theorem for each
+-- box of the published map with them, so the map doesn't rest on the kernel alone.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.kernel.specs use Everywhere, ExpandsForever, TurnsBack
+from Rattle.kernel.specs.Lemmas.Box use IsBox, sinking_below_zero, speeding, squared, stopping
+from Rattle.kernel.specs.Lemmas.Rate use less, more
+from Rattle.kernel.specs.Lemmas.Turning use rising, sinking
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from native.Bool use eqb, eqb-eq-true_iff, leb, leb-eq-true_iff, ltb, ltb-eq-true_iff
+from std.Bool use Bool, and-eq-true_iff, false, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+both : (a b : Bool) → a && b ≡ true → (a ≡ true) × (b ≡ true)
+both a b = (and-eq-true_iff a b).0
+
+either : (a b : Bool) → a || b ≡ true → (a ≡ true) ⊎ (b ≡ true)
+either true _ _ = inl refl
+either false _ h = inr h
+
+le : (m n : ℕ) → leb m n ≡ true → m ≤ n
+le m n = (leb-eq-true_iff m n).0
+
+lt : (m n : ℕ) → ltb m n ≡ true → m < n
+lt m n = (ltb-eq-true_iff m n).0
+
+eq : (m n : ℕ) → eqb m n ≡ true → m ≡ n
+eq m n = (eqb-eq-true_iff m n).0
+
+mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) where
+  abbrev is_box : Bool
+  is_box =
+      ltb 0 unit && leb radiation.0 radiation.1 && leb matter.0 matter.1
+      && ltb (positive_part lambda.0 + negative_part lambda.1) (positive_part lambda.1 + negative_part lambda.0)
+
+  boxed : is_box ≡ true → IsBox unit radiation matter lambda
+  boxed h =
+      let (h, order) = both _ _ h in
+      let (h, m) = both _ _ h in
+      let (some, r) = both _ _ h in
+      (lt _ _ some, le _ _ r, le _ _ m, record { by_parts = lt _ _ order })
+
+  abbrev squares : (r m l c e d : ℕ) → Bool
+  squares r m l c e d =
+      ltb 0 d
+      && leb ((r + m + l) * (d * d) + l * e) (unit * (d * d) + 3 * l * (c * c))
+      && leb (2 * l * (c * c * c)) (m * (d * d * d) + 2 * l * (c * e))
+      && ltb (l * (d * d * (d * d)) + l * (e * (d * d)) + 2 * l * (c * c * c * d) + l * (c * c * e))
+        (unit * (d * d * (d * d)) + 3 * l * (c * c * (d * d)) + 2 * l * (c * e * d))
+
+  abbrev pub says_forever : ℕ × ℕ × ℕ → Bool
+  says_forever (c, e, d) =
+      let l = positive_part lambda.0 in
+      is_box && eqb (negative_part lambda.0) 0
+      && (leb (matter.1 + 2 * radiation.1) (2 * l) || squares radiation.1 matter.1 l c e d)
+
+  pub forever : (hint : ℕ × ℕ × ℕ) → says_forever hint ≡ true → Everywhere ExpandsForever unit radiation matter lambda
+  forever (c, e, d) h =
+      let (h, passed) = both _ _ h in
+      let (h, none) = both _ _ h in
+      let box = boxed h in
+      elim (either _ _ passed) [
+        | inl first ↦ speeding unit radiation matter lambda box _ refl (eq _ _ none) (le _ _ first)
+        | inr second ↦
+          let (h, third) = both _ _ second in
+          let (h, second) = both _ _ h in
+          let (some, first) = both _ _ h in
+          squared unit radiation matter lambda box _ c e d refl (eq _ _ none)
+            (lt _ _ some, (le _ _ first, le _ _ second, lt _ _ third))
+      ]
+
+  abbrev stops : (r₁ r₂ m₁ m₂ x y p q : ℕ) → Bool
+  stops r₁ r₂ m₁ m₂ x y p q =
+      ltb 0 q
+      && leb (3 * q) (2 * p)
+      && leb (more unit r₁ m₁ x y q p) (less r₁ m₁ x y q p)
+      && ltb (sinking r₂ m₂ x p) (rising unit r₂ m₂ y p q)
+
+  abbrev pub says_back : ℕ × ℕ → Bool
+  says_back (p, q) =
+      let x = positive_part lambda.1 in
+      is_box
+      && (eqb x 0 && leb (radiation.1 + matter.1) unit
+        || stops radiation.0 radiation.1 matter.0 matter.1 x (negative_part lambda.1) p q)
+
+  pub back : (hint : ℕ × ℕ) → says_back hint ≡ true → Everywhere TurnsBack unit radiation matter lambda
+  back (p, q) h =
+      let (h, passed) = both _ _ h in
+      let box = boxed h in
+      elim (either _ _ passed) [
+        | inl first ↦
+          let (zero, few) = both _ _ first in
+          sinking_below_zero unit radiation matter lambda box _ refl (eq _ _ zero, le _ _ few)
+        | inr second ↦
+          let (h, third) = both _ _ second in
+          let (h, second) = both _ _ h in
+          let (some, first) = both _ _ h in
+          stopping unit radiation matter lambda box _ _ p q refl refl
+            (lt _ _ some, (le _ _ first, le _ _ second, lt _ _ third))
+      ]

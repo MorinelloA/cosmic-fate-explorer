@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import Iterable
 
 from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run
+from data import published, theorems
 from statements import explained, second_kernel
 
 STATEMENTS = REVIEWED / "statements"
 NATIVE = "nat"  # The one extension of AnTT that we agreed to trust for the lemmas: fast arithmetic on whole numbers.
 RATTLE_ONLY = "pub mod Allows\n"  # What the program may do. AnTT alone doesn't know the words for that.
+PUBLISHED = "Rattle.published.all_results"  # A list of the theorems about the map and the ages. One name stands for all of them.
 
 # Projects that prove nothing, or not what was agreed, though AnTT ends well. Each has to be caught by these checks and by
 # no others, or a check has stopped working.
@@ -31,7 +33,8 @@ CALLS = {"hole": ["--allow-holes", "."], "lib_only": ["src/Lib.antt"]}
 
 
 def assemble(project: Path) -> None:
-    """Makes a project for AnTT alone from kernel/specs and kernel/lemmas, with the module names that Rattle uses."""
+    """Makes a project for AnTT alone from kernel/specs and kernel/lemmas, with the module names that Rattle uses. A module of
+    its own has the published map and the ages, as theorems."""
     specs = project / "src/kernel/specs"
     shutil.copytree(KERNEL / "specs", specs)
     shutil.copytree(KERNEL / "lemmas", specs / "Lemmas")
@@ -40,7 +43,8 @@ def assemble(project: Path) -> None:
     (specs / "Lib.antt").unlink()
     (specs / "Allows.antt").unlink()
     (project / "src/kernel.antt").write_text("pub mod specs\n", encoding="utf-8")
-    (project / "src/Lib.antt").write_text("pub mod kernel\n", encoding="utf-8")
+    (project / "src/published.antt").write_text(theorems(*published("map", "ages")), encoding="utf-8")
+    (project / "src/Lib.antt").write_text("pub mod kernel\npub mod published\n", encoding="utf-8")
     library = "/src/antt/lib"
     mounts = {"std": library, "native": f"{library}/native", "reals": f"{library}/reals",
               "RattleIntegers": "/src/rattle/logic/semantics/integers"}
@@ -100,11 +104,12 @@ def examine(project: Path, theorems: Iterable[str], call: list[str], again: bool
 
 
 def examine_kernel() -> tuple[list[Fault], dict[str, str]]:
-    theorems = [path.stem for path in sorted(STATEMENTS.glob("*.txt"))]
+    names = [path.stem for path in sorted(STATEMENTS.glob("*.txt"))]
     with tempfile.TemporaryDirectory() as project:
         assemble(Path(project))
-        faults, statements = examine(Path(project), theorems, ["."])
-    if not theorems:
+        faults, statements = examine(Path(project), [*names, PUBLISHED], ["."])
+    del statements[PUBLISHED]  # The guard wrote what these claim, so nobody has to review it.
+    if not names:
         faults.append(Fault("C14", "kernel/reviewed/statements is empty, so there is nothing to prove"))
     return faults, statements
 
@@ -126,7 +131,7 @@ def check() -> bool:
     for name, text in statements.items():
         if text:
             faults += differences(STATEMENTS / f"{name}.txt", text)
-    good &= judge(f"the lemmas ({len(statements)} published)", faults)
+    good &= judge(f"the lemmas ({len(statements)} published), the map and the ages", faults)
     complete, fakes = planted(CANARIES / "proofs", FAKES)
     with ThreadPoolExecutor(4) as pool:
         for name, faults in zip(fakes, pool.map(examine_fake, fakes)):

@@ -1,0 +1,101 @@
+-- The age of a universe, worked out by the proof checker itself, strip by strip like the kernel's function `age`.
+-- tools/guard/data.py writes a theorem for each published age with it, so the ages don't rest on the kernel alone.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.kernel.specs use AgeBetween
+from Rattle.kernel.specs.Lemmas.Age use Added, InStrip, grain, less-at, more-at, more_of, none, total
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from native.Bool use leb, leb-eq-true_iff, ltb, ltb-eq-true_iff
+from std.Bool use Bool, and-eq-true_iff, cond, true, ◌&&◌
+from std.Path use subst, ◌≡◌
+
+both : (a b : Bool) → a && b ≡ true → (a ≡ true) × (b ≡ true)
+both a b = (and-eq-true_iff a b).0
+
+le : (m n : ℕ) → leb m n ≡ true → m ≤ n
+le m n = (leb-eq-true_iff m n).0
+
+lt : (m n : ℕ) → ltb m n ≡ true → m < n
+lt m n = (ltb-eq-true_iff m n).0
+
+-- Newton's method for the whole part of a root, from above. Nobody has to trust it, since `fits` looks at what it finds.
+abbrev root : (steps square guess : ℕ) → ℕ
+root zero _ guess = guess
+root (suc steps) square guess =
+    let next = (guess + square / guess) / 2 in cond (ltb next guess) (root steps square next) guess
+
+mod _ (u r m x y n fine : ℕ) where
+  abbrev above : ℕ → ℕ
+  above = more-at u r m x y n fine
+
+  abbrev below : ℕ → ℕ
+  below = less-at u r m x y n fine
+
+  abbrev top : ℕ
+  top = grain u r m x y n fine
+
+  -- the root of a/b, where the first step brings any guess above it
+  abbrev pace : (a b : ℕ) → ℕ
+  pace a b = let square = a / b in root 40 square ((fine + square / fine) / 2)
+
+  -- two bounds for the pace in strip k
+  abbrev lower : ℕ → ℕ
+  lower k = pace (k * k * top) (above (suc k) - below k)
+
+  abbrev upper : ℕ → ℕ
+  upper k = suc (pace (suc k * suc k * top) (above k - below (suc k)))
+
+  abbrev fits : (k s t : ℕ) → Bool
+  fits k s t =
+      leb (s * s * above (suc k)) (k * k * top + s * s * below k)
+      && leb (suc k * suc k * top + t * t * below (suc k)) (t * t * above k)
+      && ltb s (2 ^ 32) && leb t (2 ^ 32)
+
+  fitting : (k s t : ℕ) → fits k s t ≡ true → InStrip u r m x y n fine k s t
+  fitting k s t h =
+      let (h, d) = both _ _ h in
+      let (h, c) = both _ _ h in
+      let (a, b) = both _ _ h in
+      (le _ _ a, le _ _ b, lt _ _ c, le _ _ d)
+
+  -- Goes through some strips from strip k on, and adds up their bounds. At the end, `enough` looks at the sums.
+  abbrev adds : (strips k lo hi : ℕ) → (ℕ → ℕ → Bool) → Bool
+  adds zero _ lo hi enough = enough lo hi
+  adds (suc strips) k lo hi enough =
+      let s = lower k in
+      let t = upper k in fits k s t && adds strips (suc k) (lo + s) (hi + t) enough
+
+  added : (strips k lo hi : ℕ) (enough : ℕ → ℕ → Bool)
+      → strips + k ≡ n
+      → adds strips k lo hi enough ≡ true
+      → Added u r m x y n fine k lo hi
+      → (lo' hi' : ℕ) × Added u r m x y n fine n lo' hi' × (enough lo' hi' ≡ true)
+  added zero k lo hi _ all h sums =
+      let all : k ≡ n = omega only (all) in (lo, hi, subst (λ z. Added u r m x y n fine z lo hi) all sums, h)
+  added (suc strips) k lo hi enough all h sums =
+      let (good, h) = both _ _ h in
+      added strips (suc k) _ _ enough (omega only (all)) h (more_of k lo hi _ _ (fitting k _ _ good) sums)
+
+mod _ (unit radiation matter : ℕ) (lambda : ℤ) (low high : ℕ) where
+  abbrev fine : ℕ
+  fine = 2 ^ 18
+
+  abbrev pub says_age : (strips : ℕ) → Bool
+  says_age strips =
+      ltb 0 unit && ltb 0 radiation && ltb 0 strips
+      && adds unit radiation matter (positive_part lambda) (negative_part lambda) strips fine strips 0 0 0
+        (λ lo hi. leb (low * (strips * fine)) (lo * 1000000000) && leb (hi * 1000000000) (high * (strips * fine)))
+
+  pub age : (strips : ℕ) → says_age strips ≡ true → AgeBetween unit radiation matter lambda low high
+  age strips h =
+      let (h, strip_by_strip) = both _ _ h in
+      let (h, n) = both _ _ h in
+      let (u, r) = both _ _ h in
+      let x = positive_part lambda in
+      let y = negative_part lambda in
+      let (lo, hi, sums, close) =
+        added unit radiation matter x y strips fine strips 0 0 0 _ omega strip_by_strip none in
+      let (below, beyond) = both _ _ close in
+      let found =
+        total unit radiation matter x y strips fine (lt _ _ u) (lt _ _ n) omega (lt _ _ r) 1000000000 lo hi low high omega
+          (le _ _ below) (le _ _ beyond) sums in
+      (lt _ _ u, found.0, found.1, found.2)

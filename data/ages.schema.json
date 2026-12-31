@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The ages of the presets",
+  "description": "The kernel answered each question with two bounds for the age, in billionths of a Hubble time. docs/claims.md says what that means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tier", "rattle", "contracts", "ages"],
+  "properties": {
+    "tier": { "description": "How well the model is established: A is standard cosmology with radiation, matter and Λ", "const": "A" },
+    "rattle": { "description": "The commit of Rattle, the prover and compiler", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "contracts": { "description": "SHA-256 of kernel/reviewed/contracts.txt, which says what the kernel claims, down to the equations. So it stands for the version of the model", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "ages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "question", "low", "high"],
+        "properties": {
+          "name": { "description": "The name of the preset in presets.json", "type": "string" },
+          "question": { "description": "What the kernel was asked", "type": "string", "pattern": "^age \\d+ \\d+ \\d+ -?\\d+ \\d+$" },
+          "low": { "type": "integer", "minimum": 0 },
+          "high": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,127 @@
+# The science behind it
+
+This page is about the model: its equations, the numbers that go into it, what is already known about it, and what we compared our results with. [claims.md](claims.md) is about the proofs, and [TRUST.md](../TRUST.md) about everything that they rest on.
+
+**Every result here is about a model of the universe, and never about the real one.** The last section says what stands between the two.
+
+## The model
+
+The universe is the same everywhere and in all directions, and general relativity rules it. Three things fill it: radiation, matter and Λ, the cosmological constant. We call that **tier A**, established physics. Tier B will be models that fit the data and explain nothing, such as a dark energy that changes over time, and tier C speculation, such as a Big Rip. There is nothing of B or C here yet.
+
+Sizes are compared with today's, so the size `a` is 1 today. Times are in Hubble times, the unit in which today's rate of expansion is 1. The densities `Ωr`, `Ωm` and `ΩΛ` are today's, as fractions of the critical density. On the page they are called radiation, matter and dark energy. What they leave of 1 is the curvature of space, `Ωk = 1 − Ωr − Ωm − ΩΛ`.
+
+| | Equation | Source |
+|---|---|---|
+| The square of the expansion rate | E²(a) = Ωr/a⁴ + Ωm/a³ + Ωk/a² + ΩΛ | The first Friedmann equation, [1] Eqs. 22.8 and 22.26 |
+| The acceleration, divided by the size | a″/a = ΩΛ − Ωm/(2a³) − Ωr/a⁴ | The second one, [1] Eq. 22.9 |
+| The time from one size to another | ∫ da / (a E(a)) | [2] Eq. 36, [1] Eq. 22.29 |
+
+Heat death is no answer of this model. These equations know nothing of entropy. A universe that expands forever may well end that way, but that takes other physics [3].
+
+### The Hubble constant
+
+No fate depends on it. It says how long a Hubble time is: 9.777922 billion years, divided by h. Here h is the Hubble constant, divided by 100 km/s per megaparsec. A year has 365.25 days. With 67.36 that makes 14.516 billion years.
+
+Planck's team derived that value from old light, with this very model [4]. Distances to stars, supernovae and galaxies give 73.50 ± 0.81 [15], and with that a Hubble time has only 13.303 billion years. Nobody knows for certain why the two differ. So take every number of years here as one for the Hubble constant next to it.
+
+On the page, the density of the radiation stays the same if you move the Hubble constant. In our universe it would change a little, since the temperature of the background radiation is what was measured.
+
+## The numbers of Planck's team
+
+The satellite Planck measured the oldest light that there is. Its team fitted this model to it. The table has the means and the errors from table 2 of [4], where a value is within the error in 68% of the cases.
+
+| | Planck 2018 | Planck 2018 and galaxies |
+|---|---|---|
+| The column of the table | TT,TE,EE+lowE+lensing | The same, + BAO |
+| Hubble constant, in km/s per megaparsec | 67.36 ± 0.54 | 67.66 ± 0.42 |
+| `Ωm` | 0.3153 ± 0.0073 | 0.3111 ± 0.0056 |
+| `ΩΛ` | 0.6847 ± 0.0073 | 0.6889 ± 0.0056 |
+| Age, in billion years | 13.797 ± 0.023 | 13.787 ± 0.020 |
+
+A proof needs exact numbers. Ours are these decimals and nothing else:
+
+| | Planck 2018 | Planck 2018 and galaxies |
+|---|---|---|
+| Hubble constant | 67.36 | 67.66 |
+| `Ωr` | 0.0000922 | 0.0000914 |
+| `Ωm` | 0.3153 | 0.3111 |
+| `ΩΛ` | 0.6846078 | 0.6888086 |
+| Proved bounds of the age, in Hubble times | 0.95027 to 0.95043 | 0.95386 to 0.95402 |
+| The same in billion years, by conversion | 13.794 to 13.797 | 13.784 to 13.788 |
+
+- `Ωr` is the background radiation at 2.7255 kelvin and three kinds of neutrinos, counted as if they had no mass: 2.473 × 10⁻⁵ × (1 + 0.2271 × 3.046) / h². The first number is for the light alone ([1] table 2.1), and each kind of neutrino adds 0.2271 times as much ([5] Eq. 23). The team counts 3.046 kinds [4]. That is a little above three, because the neutrinos got some of the heat when electrons and positrons vanished ([1], below Eq. 22.51, which has a newer 3.044).
+- `ΩΛ` is what the others leave of 1, since the team's model takes space to be flat.
+- Our ages are one to two million years below the team's, and their own error is more than ten times as large. One reason is a light neutrino. The team counts it as matter today, and we count it as radiation too.
+
+The proofs about the fate don't need exact numbers. The tile of the map around both models reaches from 0 to 0.5 for matter and from 0.5 to 1 for Λ. To every side, that is at least 25 times the team's error.
+
+## How a universe can end
+
+- **It expands forever** if nothing ever stops it. Then it reaches every size, and it never ends.
+- **It turns back** if the expansion rate falls to 0 while the acceleration points inwards. The way back takes as long as the way there, since E² depends on the size alone. At its end is the Big Crunch.
+- **Neither.** Exactly between the two, a universe creeps towards some size forever and never gets there.
+
+Without radiation, the border is known ([6] Eq. 11, [2] Eq. 34). A universe turns back if and only if
+
+- `ΩΛ` < 0, for `Ωm` up to 1,
+- `ΩΛ` < 4 `Ωm` cos³( ⅓ arccos((1 − `Ωm`)/`Ωm`) + 4π/3 ), for more matter than that.
+
+Radiation moves the border a little: as much of it as in our universe raises it by 3% at `Ωm` = 1.01, and by 0.03% at `Ωm` = 2. So we use these formulas only as a check. The map holds for each amount of radiation between 0 and 0.0001.
+
+**The curvature of space doesn't decide the fate.** One often reads that a closed universe ends in a Big Crunch and an open one doesn't. That is true only without Λ [7]. On the page, take matter 0.3 and dark energy −0.5: space is open, and the universe turns back. With 2.5 and 0.5 it is closed, and the universe expands forever.
+
+**Some of these universes had no Big Bang.** With much Λ, going back in time leads to a smallest size, and before that the universe was larger ([6] Eq. 12). With Planck's `Ωm`, that takes an `ΩΛ` of more than 1.7. No such universe is ours. It would never have been smaller than 0.45 times its present size, and we see light from a time when ours was about 1,100 times smaller than today.
+
+## What is proved, and what is only calculated
+
+The verdicts on the map and the bounds of the two ages are proved. All else on the page is calculated with ordinary floating-point numbers, and carries the label "Tested": the curve, the time and size of a turnaround, the way back to the Big Crunch, the ages of all other universes, and all conversions to years. That code is in [`web/src/model`](../web/src/model).
+
+The curve is a power series in the time η with dt = a dη. In it, the first Friedmann equation becomes (da/dη)² = Ωr + Ωm a + Ωk a² + ΩΛ a⁴, and its derivative d²a/dη² = Ωm/2 + Ωk a + 2ΩΛ a³. That has no root and no division, so the calculation runs smoothly up to the Big Bang and through a turnaround. Without radiation and matter, the time t itself takes the place of η, with a″ = ΩΛ a.
+
+## What we compared
+
+All of this runs for each change of the repository, and a disagreement stops it.
+
+| | What | With what | How close |
+|---|---|---|---|
+| V1 | The definition of an age, for a flat universe with nothing but matter | The textbook's ⅔ ([1] Eq. 22.19) | Exactly. It is a [theorem](../kernel/lemmas/Meaning.antt), `age_of_matter` |
+| V2 | The proved bounds for three universes with radiation, two flat and one closed | Closed formulas: [1] Eq. 22.18, [8] Eq. 19 for radiation and matter, and [9] Eq. 9. That one gives the size over η, so the time takes one more integral | The value lies between the bounds |
+| V3 | The proved bounds for both presets and 200 random universes | [astropy](https://www.astropy.org), a library that astronomers use | The value lies between the bounds |
+| V4 | The page's ages, largest sizes, turnarounds and ends for eleven universes, and its curve for three | Closed formulas for an age or for the size over time, and what follows from them ([1] Eqs. 22.17 to 22.21 and 22.31, [2], [8] to [11]) | 8 to 11 decimal places |
+| V5 | The map at 300 random places without radiation | The formula for the border, above | No disagreement |
+| V6 | The map at the same places, with a random amount of radiation | Another method: the second Friedmann equation, followed through time | No disagreement |
+| V7 | The page's curve for six universes exactly on a border | Exact fractions, such as `Ωm` = 1.715 and `ΩΛ` = 0.02 | It creeps towards some size, or in the past away from one, and is never there |
+| V8 | The page's own calculation | The proofs: the ages of the presets, and the fate at 5,000 random places | The ages lie between the bounds. No disagreement about a fate |
+| V9 | The ages of the presets in years | What Planck's team published [4] | Both bounds are within 5 million years |
+| V10 | The page's ages for 2,000 random universes, often with little or nothing of one kind, but none that once nearly stopped | The integral over the size, by Simpson's rule | 6 digits. Both find the same ones without a Big Bang |
+
+V2, V3, V5, V6 and V9 are in [`validation/check.py`](../validation/check.py). It shares no code with the page. V4, V7, V8 and V10 are tests in [`web/`](../web).
+
+Astropy can check no fate, since it knows no turnaround. It also computes the same integral as we do. So V3 tests our arithmetic, and V6 our equations.
+
+## What stands between the model and our universe
+
+- **Nobody can measure that our universe will expand forever** [7]. The tiniest vacuum energy below zero would turn it back one day, and it could hide below what drives the expansion now.
+- **Dark energy may not be a constant.** This paragraph is from December 2026. Several collections of data fit a little better if dark energy changes over time: by 3.1 standard deviations without supernovae, and with them by 2.8 to 4.2, depending on which ones [12]. With better calibrated supernovae the preference has become weaker [13], and a constant still fits the data [14].
+- **General relativity** is well tested, but nobody has tested it at the size of the whole universe, let alone for times to come.
+- **The neutrinos** have a mass. They were radiation once, and by now most of them count as matter. The model leaves that out.
+
+## Sources
+
+We cite an equation by its number only if we have read it there.
+
+1. K. A. Olive and J. A. Peacock, "Big-Bang Cosmology", in: Particle Data Group, *Review of Particle Physics*, edition of 2026. [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-bbang-cosmology.pdf). Table 2.1 is in "Astrophysical Constants" of the same edition. [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-astrophysical-constants.pdf)
+2. S. M. Carroll, "The Cosmological Constant", *Living Reviews in Relativity* 4, 1 (2001). [doi:10.12942/lrr-2001-1](https://doi.org/10.12942/lrr-2001-1). The equations are numbered as in [arXiv:astro-ph/0004075](https://arxiv.org/abs/astro-ph/0004075)
+3. F. C. Adams and G. Laughlin, "A dying universe", *Reviews of Modern Physics* 69, 337 (1997). [doi:10.1103/RevModPhys.69.337](https://doi.org/10.1103/RevModPhys.69.337)
+4. Planck Collaboration, "Planck 2018 results. VI. Cosmological parameters", *Astronomy & Astrophysics* 641, A6 (2020). [doi:10.1051/0004-6361/201833910](https://doi.org/10.1051/0004-6361/201833910)
+5. E. Komatsu et al., "Seven-year Wilkinson Microwave Anisotropy Probe (WMAP) observations: Cosmological interpretation", *Astrophysical Journal Supplement* 192, 18 (2011). [doi:10.1088/0067-0049/192/2/18](https://doi.org/10.1088/0067-0049/192/2/18)
+6. S. M. Carroll, W. H. Press and E. L. Turner, "The Cosmological Constant", *Annual Review of Astronomy and Astrophysics* 30, 499 (1992). [doi:10.1146/annurev.aa.30.090192.002435](https://doi.org/10.1146/annurev.aa.30.090192.002435)
+7. L. M. Krauss and M. S. Turner, "Geometry and Destiny", *General Relativity and Gravitation* 31, 1453 (1999). [doi:10.1023/A:1026757718530](https://doi.org/10.1023/A:1026757718530)
+8. G. Galanti and M. Roncadelli, [arXiv:2102.01637](https://arxiv.org/abs/2102.01637) (2021). A preprint
+9. G. F. R. Ellis et al., *General Relativity and Gravitation* 34, 1445 (2002). [doi:10.1023/A:1020087004012](https://doi.org/10.1023/A:1020087004012). The equation is numbered as in [arXiv:gr-qc/0109023](https://arxiv.org/abs/gr-qc/0109023)
+10. R. C. Thomas and R. Kantowski, *Physical Review D* 62, 103507 (2000). [doi:10.1103/PhysRevD.62.103507](https://doi.org/10.1103/PhysRevD.62.103507)
+11. A. A. Saharian et al., *Astrophysics* 65, 427 (2022). [doi:10.1007/s10511-022-09751-1](https://doi.org/10.1007/s10511-022-09751-1)
+12. DESI Collaboration, "DESI DR2 results II", *Physical Review D* 112, 083515 (2025). [doi:10.1103/tr6y-kpc6](https://doi.org/10.1103/tr6y-kpc6)
+13. B. Popovic et al., *Monthly Notices of the Royal Astronomical Society* 548, stag632 (2026). [doi:10.1093/mnras/stag632](https://doi.org/10.1093/mnras/stag632)
+14. G. Efstathiou, [arXiv:2611.37391](https://arxiv.org/abs/2611.37391) (2026). A preprint
+15. H0DN Collaboration, "The Local Distance Network: a community consensus report on the measurement of the Hubble constant at 1% precision", *Astronomy & Astrophysics* 708, A166 (2026). [doi:10.1051/0004-6361/202557993](https://doi.org/10.1051/0004-6361/202557993)

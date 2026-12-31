@@ -2,17 +2,33 @@
 
 [![checks](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml)
 
-Does the universe expand forever, or does it turn back one day? The answer depends on a few measured numbers. This project will let you move them, and its answers will come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), checks each one, and a proof checker confirms that the kernel does what it claims.
+Does a universe expand forever, or does it turn back one day? That depends on how much matter and dark energy it has. Cosmic Fate Explorer is a web page where you can move both, and its verdicts come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), has confirmed each one. AnTT, the proof checker behind Rattle, has confirmed that the kernel does what it claims, and then each verdict once more without it.
 
-**Under construction.** There is no web page yet. What exists:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/page-dark.png">
+  <img src="docs/page-light.png" alt="The page. On the left, large letters say that a model of our universe with the numbers of the satellite Planck expands forever, above a curve of its size over time. On the right is a map of all universes with two sliders, with a tile for each theorem.">
+</picture>
 
-- a kernel with three functions. Two of them can confirm that every universe in a whole range expands forever, or that every one turns back. The third gives two bounds for the age of a universe. [What they claim](docs/claims.md), with examples,
-- the proofs of these claims, for all real numbers in the range and without an axiom,
-- a small [command-line program](kernel/cli/src/main.rt) that asks the kernel,
-- a toolchain that GitHub compiles from its pinned source, and that has to come out with known hashes,
-- [checks](docs/checks.md) that refuse a build without a real proof behind it, and 17 planted fakes that they have to catch.
+**A proof here is about a model of the universe. It is never evidence about the real one.** [TRUST.md](TRUST.md) says what you have to believe all the same.
 
-A proof here is about a model of the universe. It is never evidence about the real one. [TRUST.md](TRUST.md) says what you have to believe all the same.
+- Each tile of the map is a theorem about every universe in it, for all real numbers and without an axiom. There are 1192 of them. Where nothing is proved, the map has a gap, and the page says "too close to call".
+- Each number and each verdict on the page has a label: proved, tested, an assumption, or undecided.
+- [Checks](docs/checks.md) refuse a build without a real proof behind it. For each change they also have to catch 17 planted fakes.
+
+## Look at it
+
+The page is at <https://morinelloa.github.io/cosmic-fate-explorer/>. To have it on your own computer, together with the kernel, you need Docker, 16 GB of memory for it, and about 20 GB of free space.
+
+```sh
+docker build --tag cosmic-fate .
+docker run --rm --init --publish 127.0.0.1:8080:8080 cosmic-fate
+```
+
+Then open <http://localhost:8080>. The first command takes about ten minutes, since it builds the kernel together with its proofs. The kernel's program is in the same image, so you can ask about a universe of your own. [claims.md](docs/claims.md) explains the questions.
+
+```sh
+echo "age 10000000 922 3153000 6846078 65535" | docker run --rm --interactive cosmic-fate cosmic-fate
+```
 
 ## Where to look
 
@@ -24,12 +40,16 @@ A proof here is about a model of the universe. It is never evidence about the re
 | [`kernel/lemmas/`](kernel/lemmas), [`kernel/proofs/`](kernel/proofs) | The mathematics behind it, and the proofs about the kernel |
 | [`kernel/reviewed/`](kernel/reviewed) | The statements that a person has to read and approve. A change to one of them stops the checks |
 | [`kernel/canaries/`](kernel/canaries) | The fakes |
+| [`docs/science.md`](docs/science.md) | The equations and their sources, the numbers of the satellite Planck, and what we compared |
+| [`data/`](data) | The published results: the map, and the ages of two models with the numbers of Planck's team. The kernel has confirmed each of them, and so has AnTT without the kernel |
+| [`web/`](web) | The page. In [`propose/`](web/propose) is the untrusted program that picks the questions for the kernel |
+| [`validation/`](validation) | A comparison of the results with astropy, with textbooks and with the motion over time |
 | [`tools/guard/`](tools/guard) | The checks. [How they work](docs/checks.md) |
 | [`toolchain/`](toolchain) | How Rattle and its proof checker AnTT are compiled |
 
-## Try it
+## Check it yourself
 
-You need Docker and about 20 GB of free space. On Windows:
+On Windows:
 
 ```powershell
 .\dev.ps1 check    # tries all proofs, in seconds once the container runs
@@ -47,13 +67,23 @@ docker run --rm --network none -v "$PWD:/repo:ro" "$(cat toolchain/IMAGE)" pytho
 
 The second one needs 16 GB of memory.
 
+To make the published results again from nothing, byte for byte, to compare them with other people's software, and to try the page in three browsers:
+
+```sh
+docker build --target data --output data .
+docker build --target validation .
+docker build --target browsers .
+```
+
+To work on the page, you need Node 26. In `web/`, run `npm ci` and then `npm run dev`.
+
 ## Related work
 
 Both halves of this project have company. We know of nothing that joins them: an explorer of universes whose answers come with a machine-checked proof. That rests on a short search in December 2026. If you know of one, please [open an issue](https://github.com/MorinelloA/cosmic-fate-explorer/issues).
 
 **Proofs**
 
-- [Physlib](https://github.com/leanprover-community/physlib/tree/master/Physlib/Cosmology/FLRW), a library of physics in the proof assistant Lean, has the Friedmann equations and several exact solutions. It proves that an expanding universe keeps expanding if its curvature isn't positive, its cosmological constant isn't negative and its density is positive. It also proves that a universe of matter alone is two thirds of a Hubble time old. So cosmology in a proof assistant is not new.
+- [Physlib](https://github.com/leanprover-community/physlib/tree/cd4d4e0bf5056da7e13cb1b739535c4a08d4cb39/Physlib/Cosmology/FLRW), a library of physics in the proof assistant Lean, has the Friedmann equations and several exact solutions. It proves that an expanding universe keeps expanding if its curvature isn't positive, its cosmological constant isn't negative and its density is positive. It also proves that a universe of matter alone is two thirds of a Hubble time old. So cosmology in a proof assistant is not new.
 - [Immler's verified ODE solver](https://doi.org/10.1007/s10817-017-9448-y), in Isabelle/HOL, certifies the numerical part of Tucker's proof about the Lorenz attractor.
 
 **Explorers and calculators.** We saw no claim of a proof in any of these.

@@ -1,0 +1,96 @@
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { between, type Choice, fromLink, same, toLink } from "../model/choice.ts";
+import { type Letter, STEPS } from "../model/letters.ts";
+
+/** The size of an element in pixels, now and whenever it changes */
+export function useSize(element: RefObject<HTMLElement | null>): { width: number; height: number } {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (!element.current) return;
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    watch.observe(element.current);
+    return () => watch.disconnect();
+  }, [element]);
+  return size;
+}
+
+const TRAVEL = 700;
+
+/**
+ * The universe on the page, and the link to it in the address bar. `travel` moves to another one, so that one sees the way on
+ * the map. `invalid` says that the link had a universe that isn't on the map.
+ */
+export function useChoice(baseline: Choice) {
+  const [choice, setChoice] = useState(() => fromLink(location.search) ?? baseline);
+  const [invalid, setInvalid] = useState(() => location.search.length > 1 && !fromLink(location.search));
+  const frame = useRef(0);
+
+  const choose = (next: Choice) => {
+    cancelAnimationFrame(frame.current);
+    setInvalid(false);
+    setChoice(next);
+  };
+  const travel = (to: Choice) => {
+    choose(choice);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setChoice(to);
+    const start = performance.now();
+    const step = (now: number) => {
+      const part = Math.min(1, Math.max(0, now - start) / TRAVEL);
+      setChoice(part < 1 ? between(choice, to, part * part * (3 - 2 * part)) : to);
+      if (part < 1) frame.current = requestAnimationFrame(step);
+    };
+    frame.current = requestAnimationFrame(step);
+  };
+
+  useEffect(() => {
+    // The browser refuses too many changes in a short time.
+    const wait = setTimeout(() => {
+      const link = location.search || !same(choice, baseline) ? `?${toLink(choice)}` : location.pathname;
+      if (!invalid) history.replaceState(null, "", link + location.hash);
+    }, 300);
+    return () => clearTimeout(wait);
+  }, [choice, invalid, baseline]);
+
+  return { choice, invalid, choose, travel };
+}
+
+export const DISPLAY = '"Anybody Variable"';
+const WEIGHT = 800;
+
+/** Loads the font of the verdict and measures its letters. Until then there is nothing. */
+export function useLetters(characters: string): ReadonlyMap<string, Letter> | undefined {
+  const [letters, setLetters] = useState<ReadonlyMap<string, Letter>>();
+  useEffect(() => {
+    let wanted = true;
+    // Without the font, the page shows the verdict in another one.
+    const ready = document.fonts.load(`${WEIGHT} 100px ${DISPLAY}`, characters).catch(() => []);
+    void ready.then(() => {
+      if (!wanted) return;
+      const sheet = document.createElement("div");
+      // One property at a time, since the page's own policy forbids a `style` attribute.
+      Object.assign(sheet.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre", fontSize: "100px" });
+      sheet.className = "verdict-font";
+      const spans = [...new Set(characters)].map((character) => ({
+        character,
+        widths: STEPS.map((width) => {
+          const span = document.createElement("span");
+          span.textContent = character;
+          span.style.fontStretch = `${width}%`;
+          span.style.display = "inline-block";
+          sheet.append(span);
+          return span;
+        }),
+      }));
+      document.body.append(sheet);
+      setLetters(new Map(spans.map(({ character, widths }) =>
+        [character, widths.map((span) => span.getBoundingClientRect().width / 100)])));
+      sheet.remove();
+    });
+    return () => {
+      wanted = false;
+    };
+  }, [characters]);
+  return letters;
+}
