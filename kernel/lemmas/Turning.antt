@@ -1,6 +1,6 @@
 -- A test on whole numbers for a box of universes. If it passes, every universe of the box stops expanding and turns back.
 from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
-from Rattle.kernel.specs use TurnsBack, fraction
+from Rattle.kernel.specs use TurnsBack, TurnsBetween, fraction
 use Rattle.kernel.specs.Lemmas.Arriving as Arriving
 from Rattle.kernel.specs.Lemmas.Numbers use both, clear, clear_both, fraction_nonneg, next_whole, not_more, one_more
 from Rattle.kernel.specs.Lemmas.Rate use in_box, less, more, quartic, quartic-whole, scale_up
@@ -12,9 +12,10 @@ from reals.Dedekind.Real use ℝ_field
 from reals.Field.CompleteField use
     In, OrderedField, inv, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from reals.Field.FieldLaws use
-    <_of_<_of_≤, <_of_gap, <_trans, algebra, fold-rat, mul-inv, mul-one, mul-pos, mul_comm, rat_mono, reify, ≤_of_<,
-    ≤_trans
-from reals.Field.Size use mul_cancel, whole-add, whole-mul, whole-pos, whole_mono, whole_nonneg, ½-pos
+    <_of_<_of_≤, <_of_gap, <_trans, algebra, fold-rat, mul-inv, mul-one, mul-pos, mul_comm, not-≤_of_<, rat_mono, reify,
+    ≤_of_<, ≤_stable, ≤_trans
+from reals.Field.Size use
+    mul_cancel, whole-add, whole-mul, whole-pos, whole_mono, whole_nonneg, ½-pos, ≤_cases
 from reals.Field.Strict use
     inv-lt-inv, inv-pos, inv_anti, inv_unique, pos_of_mul-pos, sub-pos, zero-lt-one, ^-pos
 use reals.Rational.Rat as Q
@@ -86,6 +87,10 @@ mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
       go : (x y : R) → 𝟘 ≤ x → y ≤ x + y
       go = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
 
+  and_more : (x a b q : R) → a ≤ b → 𝟘 ≤ a → 𝟘 ≤ b → 𝟘 ≤ q → x ≤ x + (b - a) * (½ * (a + b) * q)
+  and_more = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h a b q. lin (h ✕ (a & b) ✕ q) unfold follows in tt
+
   nonneg_gap : (s : R) → s ≤ 𝟙 → 𝟘 ≤ 𝟙 - s
   nonneg_gap = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
 
@@ -111,6 +116,17 @@ mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
             & (q ✕ s ✕ d) ✕ (b & c) & (q ✕ s ✕ d) ✕ (s ✕ (b & c & b ✕ c)) & (q ✕ s ✕ d) ✕ s)
           unfold follows in tt
 
+  -- the least of it for radiation from r₁ to r₂, matter from m₁ to m₂ and Λ up to l₂, or a bit less
+  abbrev pub least_fall : (r₁ r₂ m₁ m₂ l₂ a : R) → R
+  least_fall r₁ r₂ m₁ m₂ l₂ a =
+      rat (4 // 1) * r₁ + rat (3 // 1) * (m₁ * a) + rat (2 // 1) * ((𝟙 - r₂ - m₂ - l₂) * a ^ 2)
+
+  falls_at_least : (r₁ r₂ m₁ m₂ l₂ a r m l : R)
+      → 𝟘 ≤ a → r₁ ≤ r → r ≤ r₂ → m₁ ≤ m → m ≤ m₂ → l ≤ l₂ → least_fall r₁ r₂ m₁ m₂ l₂ a ≤ fall r m l a
+  falls_at_least = over (algebra R) 9 _ λ ρ.
+      simp (reify, fold-rat ρ) λ a r r' m m' l.
+        lin (r & m ✕ a & (r' & m' & l) ✕ square (var 5)) unfold follows in tt
+
   fall_in_box : (r m l r' m' l' w : R)
       → r ≤ r' → m ≤ m' → l ≤ l' → rat (3 // 2) ≤ w → fall r' m' l' w ≤ fall r m l w
   fall_in_box = over (algebra R) 7 _ λ ρ.
@@ -118,10 +134,13 @@ mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
         let b = var 6 ⊕ ⊖ (con (3 // 2)) in
         lin (r ✕ (h & square b) & r & m ✕ (h & square b) & l ✕ square (var 6)) unfold follows in tt
 
--- The size w ≥ 1 can't be reached, and E² still falls there.
-pub turns : (r m l w : ℝ)
-    → 𝟘 ≤ r → 𝟘 ≤ m → 𝟙 ≤ w → quartic r m l w ≤ 𝟘 → 𝟘 < fall r m l w → TurnsBack r m l
-turns r m l w hr hm hw halts falls =
+-- The size w ≥ 1 can't be reached, and E² still falls there. So the turnaround isn't larger than w, and any size below w where E²
+-- is above zero is on the way to it.
+turns_before : (r m l w : ℝ)
+    → 𝟘 ≤ r → 𝟘 ≤ m → 𝟙 ≤ w → quartic r m l w ≤ 𝟘 → 𝟘 < fall r m l w
+    → (back : TurnsBack r m l) × (back.turnaround ≤ w)
+    × ((v : ℝ) → 𝟙 ≤ v → v ≤ w → 𝟘 < quartic r m l v → v ≤ back.turnaround)
+turns_before r m l w hr hm hw halts falls =
     let w-pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) hw in
     let u : ℝ = inv w (inr w-pos) in
     let u-pos : 𝟘 < u = inv-pos w (inr w-pos) w-pos in
@@ -173,7 +192,26 @@ turns r m l w hr hm hw halts falls =
           (rises r m k l u s i hr hm (≤_of_< _ _ u-pos) inside.0 s≤i))
         (back_down a i (quartic r m l a) (f i) (mul-inv a (inr pos)) (scale_up r m l a i (mul-inv a (inr pos)))) h
         before (≤_of_< _ _ s-pos) (≤_of_< _ _ q-pos) in
-    record {
+    let soon : t ≤ w =
+      subst (λ z. t ≤ z) (inv_unique u w (inr u-pos) (mul_comm u w ∙ uw))
+        (inv_anti u s (inr u-pos) (inr s-pos) u-pos inside.0) in
+    let passed : (v : ℝ) → 𝟙 ≤ v → v ≤ w → 𝟘 < quartic r m l v → v ≤ t = λ v h below alive.
+      ≤_cases v t (≤_stable v t) (λ k. k) λ beyond.
+        let pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) h in
+        let i : ℝ = inv v (inr pos) in
+        let i≤s : i ≤ s = subst (λ z. i ≤ z) (back-again t-pos) (inv_anti t v (inr t-pos) (inr pos) t-pos beyond) in
+        let u≤i : u ≤ i = inv_anti v w (inr pos) (inr w-pos) pos below in
+        let i₀ : 𝟘 ≤ i = ≤_of_< _ _ (inv-pos v (inr pos) pos) in
+        let nothing : f i ≤ 𝟘 =
+          subst (λ z. f i ≤ z) root
+            (≤_trans _ _ _ (and_more (f i) i s q i≤s i₀ (≤_of_< _ _ s-pos) (≤_of_< _ _ q-pos))
+              (rises r m k l u i s hr hm (≤_of_< _ _ u-pos) u≤i i≤s)) in
+        absurd
+          (not-≤_of_< _ _ alive
+            (subst (λ z. z ≤ 𝟘)
+              (back_down v i (quartic r m l v) (f i) (mul-inv v (inr pos)) (scale_up r m l v i (mul-inv v (inr pos))))
+              (not_above _ _ (≤_of_< _ _ (^-pos v 4 pos)) nothing))) in
+    (record {
       turnaround = t;
       larger = late;
       limit = Arriving.limit r m l t C late C-pos near;
@@ -183,7 +221,11 @@ turns r m l w hr hm hw halts falls =
         subst (λ z. l - ½ * (m * z ^ 3) - r * z ^ 4 < 𝟘) (sym (back-again pos))
           (<_of_gap _ _ _ (mul-pos _ _ (mul-pos ½ _ (½-pos ℝ) (mul-pos s s s-pos s-pos)) q-pos)
             (pulled_back r m k l u s hr hm (≤_of_< _ _ u-pos) inside.0 root))
-    }
+    }, soon, passed)
+
+pub turns : (r m l w : ℝ)
+    → 𝟘 ≤ r → 𝟘 ≤ m → 𝟙 ≤ w → quartic r m l w ≤ 𝟘 → 𝟘 < fall r m l w → TurnsBack r m l
+turns r m l w hr hm hw halts falls = (turns_before r m l w hr hm hw halts falls).0
 
 -- ---- a box
 -- With the least radiation, the least matter and the most Λ, the universe stops before the size w, and with the most of all
@@ -199,6 +241,23 @@ turns_in_box r₁ r₂ m₁ m₂ l₂ w hr hm hw halts falls r m l ir im hl =
     turns r m l w (≤_trans _ _ _ hr ir.0) (≤_trans _ _ _ hm im.0) w-late
       (≤_trans _ _ _ (in_box r₁ m₁ l₂ r m l w ir.0 im.0 hl w-late) halts)
       (<_of_<_of_≤ _ _ _ falls (fall_in_box r m l r₂ m₂ l₂ w ir.1 im.1 hl hw))
+
+-- If also the universe with the most radiation, the most matter and the least Λ gets past the size v, they all do.
+pub turns_between : (r₁ r₂ m₁ m₂ l₁ l₂ v w : ℝ)
+    → 𝟘 ≤ r₁ → 𝟘 ≤ m₁ → 𝟙 ≤ v → v ≤ w
+    → 𝟘 < quartic r₂ m₂ l₁ v
+    → quartic r₁ m₁ l₂ w ≤ 𝟘
+    → 𝟘 < least_fall r₁ r₂ m₁ m₂ l₂ w
+    → (r m l : ℝ) → In r₁ r₂ r → In m₁ m₂ m → l₁ ≤ l → l ≤ l₂
+    → (back : TurnsBack r m l) × In v w back.turnaround
+turns_between r₁ r₂ m₁ m₂ l₁ l₂ v w hr hm hv vw passes halts falls r m l ir im hl hh =
+    let w-late : 𝟙 ≤ w = ≤_trans _ _ _ hv vw in
+    let w₀ : 𝟘 ≤ w = ≤_trans _ _ _ (≤_of_< _ _ (zero-lt-one ℝ)) w-late in
+    let (back, soon, passed) =
+      turns_before r m l w (≤_trans _ _ _ hr ir.0) (≤_trans _ _ _ hm im.0) w-late
+        (≤_trans _ _ _ (in_box r₁ m₁ l₂ r m l w ir.0 im.0 hh w-late) halts)
+        (<_of_<_of_≤ _ _ _ falls (falls_at_least r₁ r₂ m₁ m₂ l₂ w r m l w₀ ir.0 ir.1 im.0 im.1 hh)) in
+    (back, (passed v hv vw (<_of_<_of_≤ _ _ _ passes (in_box r m l r₂ m₂ l₁ v ir.1 im.1 hl hv)), soon))
 
 -- ---- every Λ below zero, if radiation and matter are at most critical
 mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
@@ -254,7 +313,7 @@ below_zero u r m hu h r' m' l' r₀ hr m₀ hm =
             (subst (λ x. x ≤ whole u) (whole-add r m) (whole_mono ℝ _ _ h)))))
 
 -- ---- the test: Λ is at most (x - y)/u, and the hint is the size p/q
--- u q² times `fall` is the difference of these two.
+-- u q² times `fall`, or `least_fall`, is the difference of these two.
 abbrev pub rising : (u r m y p q : ℕ) → ℕ
 rising u r m y p q = 4 *ₙ r *ₙ (q *ₙ q) +ₙ 3 *ₙ m *ₙ (p *ₙ q) +ₙ 2 *ₙ (u +ₙ y) *ₙ (p *ₙ p)
 
@@ -271,41 +330,44 @@ mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
   late : (Q a P : R) → Q * a ≡ P → rat (3 // 1) * Q ≤ rat (2 // 1) * P → Q * rat (3 // 2) ≤ Q * a
   late = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ e h. lin (of_≡ e & h) unfold follows in tt
 
-  fall-whole : (U q a P r m l A B X Y : R)
-      → q * a ≡ P → U * r ≡ A → U * m ≡ B → U * l ≡ X - Y
-      → U * (q * q) * fall r m l a
-        ≡ rat (4 // 1) * A * (q * q) + rat (3 // 1) * B * (P * q) + rat (2 // 1) * (U + Y) * (P * P)
-          - rat (2 // 1) * (A + B + X) * (P * P)
-  fall-whole = over (algebra R) 11 _ λ ρ.
-      simp (reify, fold-rat ρ) λ e f g h.
+  fall-whole : (U q a P r₁ r₂ m₁ m₂ l A₁ A₂ B₁ B₂ X Y : R)
+      → q * a ≡ P → U * r₁ ≡ A₁ → U * r₂ ≡ A₂ → U * m₁ ≡ B₁ → U * m₂ ≡ B₂ → U * l ≡ X - Y
+      → U * (q * q) * least_fall r₁ r₂ m₁ m₂ l a
+        ≡ rat (4 // 1) * A₁ * (q * q) + rat (3 // 1) * B₁ * (P * q) + rat (2 // 1) * (U + Y) * (P * P)
+          - rat (2 // 1) * (A₂ + B₂ + X) * (P * P)
+  fall-whole = over (algebra R) 15 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f f' g g' h.
         let U = var 0 in
         let q = var 1 in
         let P = var 3 in
         let qa = q ⊗ var 2 in
-        let k = U ⊗ (con Q.𝟙 ⊕ ⊖ (var 4) ⊕ ⊖ (var 5) ⊕ ⊖ (var 6)) in
+        let k = U ⊗ (con Q.𝟙 ⊕ ⊖ (var 5) ⊕ ⊖ (var 7) ⊕ ⊖ (var 8)) in
         let two = con (2 // 1) in
+        let most = ⊖ (two ⊗ (P ⊗ P)) in
         to_≡
           (lin
-            (multiple (con (3 // 1) ⊗ (U ⊗ var 5 ⊗ q) ⊕ two ⊗ (k ⊗ (qa ⊕ P))) (of_≡ e)
-              & multiple (con (4 // 1) ⊗ (q ⊗ q) ⊕ ⊖ (two ⊗ (P ⊗ P))) (of_≡ f)
-              & multiple (con (3 // 1) ⊗ (P ⊗ q) ⊕ ⊖ (two ⊗ (P ⊗ P))) (of_≡ g)
-              & multiple (⊖ (two ⊗ (P ⊗ P))) (of_≡ h))
+            (multiple (con (3 // 1) ⊗ (U ⊗ var 6 ⊗ q) ⊕ two ⊗ (k ⊗ (qa ⊕ P))) (of_≡ e)
+              & multiple (con (4 // 1) ⊗ (q ⊗ q)) (of_≡ f) & multiple most (of_≡ f')
+              & multiple (con (3 // 1) ⊗ (P ⊗ q)) (of_≡ g) & multiple most (of_≡ g') & multiple most (of_≡ h))
             unfold follows in tt)
 
-mod _ (u r m x y p q : ℕ) (hu : 0 <ₙ u) (hq : 0 <ₙ q) where
-  fall_is : whole (u *ₙ (q *ₙ q)) * fall (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q)
-      ≡ whole (rising u r m y p q) - whole (sinking r m x p)
-  fall_is =
+pub falling : (u r₁ r₂ m₁ m₂ x y p q : ℕ) → 0 <ₙ u → 0 <ₙ q
+    → sinking r₂ m₂ x p <ₙ rising u r₁ m₁ y p q
+    → 𝟘 < least_fall (fraction r₁ u) (fraction r₂ u) (fraction m₁ u) (fraction m₂ u) (fraction x u - fraction y u)
+          (fraction p q)
+falling u r₁ r₂ m₁ m₂ x y p q hu hq h =
+    let is : whole (u *ₙ (q *ₙ q))
+          * least_fall (fraction r₁ u) (fraction r₂ u) (fraction m₁ u) (fraction m₂ u) (fraction x u - fraction y u)
+            (fraction p q)
+        ≡ whole (rising u r₁ m₁ y p q) - whole (sinking r₂ m₂ x p) =
       simp (whole-mul, whole-add)
-        (fall-whole (whole u) (whole q) (fraction p q) (whole p) (fraction r u) (fraction m u)
-          (fraction x u - fraction y u) (whole r) (whole m) (whole x) (whole y) (clear p q hq) (clear r u hu)
-          (clear m u hu) (clear_both x y u hu))
+        (fall-whole (whole u) (whole q) (fraction p q) (whole p) (fraction r₁ u) (fraction r₂ u) (fraction m₁ u)
+          (fraction m₂ u) (fraction x u - fraction y u) (whole r₁) (whole r₂) (whole m₁) (whole m₂) (whole x) (whole y)
+          (clear p q hq) (clear r₁ u hu) (clear r₂ u hu) (clear m₁ u hu) (clear m₂ u hu) (clear_both x y u hu)) in
+    pos_of_mul-pos (whole (u *ₙ (q *ₙ q))) _ (whole_nonneg ℝ _)
+      (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more _ _ _ _ is (next_whole _ _ h)))
 
-  falling : sinking r m x p <ₙ rising u r m y p q
-      → 𝟘 < fall (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q)
-  falling h =
-      pos_of_mul-pos (whole (u *ₙ (q *ₙ q))) _ (whole_nonneg ℝ _)
-        (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more _ _ _ _ fall_is (next_whole _ _ h)))
+mod _ (u r m x y p q : ℕ) (hu : 0 <ₙ u) (hq : 0 <ₙ q) where
 
   halted : more u r m x y q p ≤ₙ less r m x y q p
       → quartic (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q) ≤ 𝟘
@@ -313,6 +375,12 @@ mod _ (u r m x y p q : ℕ) (hu : 0 <ₙ u) (hq : 0 <ₙ q) where
       mul_cancel (whole (u *ₙ (q *ₙ q *ₙ (q *ₙ q)))) _ 𝟘
         (whole-pos ℝ _ (both u _ hu (both _ _ (both q q hq hq) (both q q hq hq))))
         (not_more _ _ _ _ (quartic-whole u r m x y q p hu hq) (whole_mono ℝ _ _ h))
+
+  passing : less r m x y q p <ₙ more u r m x y q p
+      → 𝟘 < quartic (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q)
+  passing h =
+      pos_of_mul-pos (whole (u *ₙ (q *ₙ q *ₙ (q *ₙ q)))) _ (whole_nonneg ℝ _)
+        (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more _ _ _ _ (quartic-whole u r m x y q p hu hq) (next_whole _ _ h)))
 
 pub stops : (u r₁ r₂ m₁ m₂ x y p q : ℕ) → 0 <ₙ u → 0 <ₙ q → Stops u r₁ r₂ m₁ m₂ x y p q
     → (r m l : ℝ)
@@ -325,4 +393,37 @@ stops u r₁ r₂ m₁ m₂ x y p q hu hq h =
       (mul_cancel (whole q) _ _ (whole-pos ℝ q hq)
         (late (whole q) (fraction p q) (whole p) (clear p q hq)
           (subst₂ (λ x y. x ≤ y) (whole-mul 3 q) (whole-mul 2 p) (whole_mono ℝ _ _ h.0))))
-      (halted u r₁ m₁ x y p q hu hq h.1) (falling u r₂ m₂ x y p q hu hq h.2)
+      (halted u r₁ m₁ x y p q hu hq h.1) (falling u r₂ r₂ m₂ m₂ x y p q hu hq h.2)
+
+-- ---- the test for two bounds, in thousandths: every universe gets to the size `low`, and none beyond the size `high`. Λ is
+-- between (x₀ - y₀)/u and (x₁ - y₁)/u.
+abbrev pub Between : (u r₁ r₂ m₁ m₂ x₀ y₀ x₁ y₁ low high : ℕ) → Type 0
+Between u r₁ r₂ m₁ m₂ x₀ y₀ x₁ y₁ low high =
+    (1000 ≤ₙ low) × (low ≤ₙ high)
+    × (less r₂ m₂ x₀ y₀ 1000 low <ₙ more u r₂ m₂ x₀ y₀ 1000 low)
+    × (more u r₁ m₁ x₁ y₁ 1000 high ≤ₙ less r₁ m₁ x₁ y₁ 1000 high)
+    × (sinking r₂ m₂ x₁ high <ₙ rising u r₁ m₁ y₁ high 1000)
+
+pub stops_between : (u r₁ r₂ m₁ m₂ x₀ y₀ x₁ y₁ low high : ℕ) → 0 <ₙ u
+    → Between u r₁ r₂ m₁ m₂ x₀ y₀ x₁ y₁ low high
+    → (r m l : ℝ)
+    → In (fraction r₁ u) (fraction r₂ u) r
+    → In (fraction m₁ u) (fraction m₂ u) m
+    → fraction x₀ u - fraction y₀ u ≤ l → l ≤ fraction x₁ u - fraction y₁ u
+    → TurnsBetween low high r m l
+stops_between u r₁ r₂ m₁ m₂ x₀ y₀ x₁ y₁ low high hu h r m l ir im from until =
+    let some : 0 <ₙ 1000 = omega in
+    let S : ℝ = whole 1000 in
+    let S-pos = whole-pos ℝ 1000 some in
+    let thousandths : (a b : ℕ) → a ≤ₙ b → fraction a 1000 ≤ fraction b 1000 = λ a b h.
+      mul_cancel S _ _ S-pos
+        (subst₂ (λ x y. x ≤ y) (sym (clear a 1000 some)) (sym (clear b 1000 some)) (whole_mono ℝ a b h)) in
+    let today : 𝟙 ≤ fraction low 1000 =
+      mul_cancel S _ _ S-pos
+        (subst₂ (λ x y. x ≤ y) (sym (mul-one S)) (sym (clear low 1000 some)) (whole_mono ℝ 1000 low h.0)) in
+    let (back, between) =
+      turns_between _ _ _ _ _ _ (fraction low 1000) (fraction high 1000) (fraction_nonneg r₁ u) (fraction_nonneg m₁ u)
+        today (thousandths low high h.1) (passing u r₂ m₂ x₀ y₀ low 1000 hu some h.2)
+        (halted u r₁ m₁ x₁ y₁ high 1000 hu some h.3) (falling u r₁ r₂ m₁ m₂ x₁ y₁ high 1000 hu some h.4) r m l ir im from
+        until in
+    record { back = back; between = between; }

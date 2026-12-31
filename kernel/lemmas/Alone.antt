@@ -1,0 +1,298 @@
+-- A universe has no two histories. Two of them start with the same size and speed, and as long as they are close together, how
+-- much their speedups differ is at most proportional to how far they are apart. So they never get apart: this is the usual
+-- argument for the uniqueness of solutions. It goes in short steps, which makes a straight line do for the exponential
+-- function.
+from Prim.Native.Nat use suc, zero, ℕ
+from native.Rat use unit_fraction-pos
+from Rattle.kernel.specs use History
+from Rattle.kernel.specs.Lemmas.Slopes use greatest
+from reals.Analysis.Continuous use HasDeriv, HasDeriv-narrow
+from reals.Analysis.Deriv use constant, identity, plus, scaled
+from reals.Analysis.Derivative use HasDeriv-of_Deriv, mean_value_inequality
+from reals.Analysis.Rules use HasDeriv-add, HasDeriv-mul, HasDeriv-neg, Uniform-of_HasDeriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, abs, inv, min, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    algebra, fold-rat, mul-inv, rat-pos, reify, ≤_antisymm, ≤_of_<, ≤_refl, ≤_stable, ≤_trans
+from reals.Field.Size use below_whole, mul_mono, part, whole-suc, whole_nonneg, ½_nonneg, ≤_cases, ≤±-abs, ≤±_more
+from reals.Field.Strict use <-min, inv-pos, positive_below
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr, ∥∥₁_elim
+from std.Path use ap₂, subst, sym, ◌∙◌, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- e is how far the two are apart, f how fast that changes, and g how fast f does. h is the time since the step began.
+  abbrev apart : R → R → R
+  apart e f = e * e + f * f
+
+  line : (K s e f h g : R)
+      → 𝟘 ≤ K → s ≤± K → g ≡ e * s → 𝟘 ≤ h → (𝟙 + K) * h ≤ ½
+      → 𝟘 ≤ (f * e + e * f + (g * f + f * g)) * ((𝟙 + K) * h + neg 𝟙) + apart e f * ((𝟙 + K) * (𝟙 + 𝟘) + 𝟘)
+  line = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ k s q h c.
+        let e = var 2 in
+        let f = var 3 in
+        let less = square (e ⊕ ⊖ f) & s.1 ✕ square (e ⊕ f) & s.0 ✕ square (e ⊕ ⊖ f) in
+        let more = (h & k ✕ h & k ✕ (k ✕ h)) ✕ (square e & square f) in
+        let pace = (con Q.𝟙 ⊕ var 0) ⊗ var 4 ⊕ ⊖ (con Q.𝟙) in
+        lin (less ✕ c & less & more & multiple (con (2 // 1) ⊗ (f ⊗ pace)) (of_≡ (sym q))) unfold follows in tt
+
+  -- the end of a step
+  none_left : (C D h : R) → 𝟘 ≤ D → C * h ≤ ½ → 𝟘 * h ≤ D * (C * h + neg 𝟙) - 𝟘 → D ≤ 𝟘
+  none_left = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ d c q. lin (d ✕ c & q) unfold follows in tt
+
+  from_start : (D x : R) → D ≤ 𝟘 → 𝟘 ≤ D → D * x ≡ 𝟘
+  from_start D x h k =
+      subst (λ z. z * x ≡ 𝟘) (≤_antisymm _ _ k h) (go x)
+    where
+      go : (x : R) → 𝟘 * x ≡ 𝟘
+      go = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  apart_nonneg : (e f : R) → 𝟘 ≤ apart e f
+  apart_nonneg = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) (lin (square (var 0) & square (var 1)) unfold follows in tt)
+
+  not_apart : (e f : R) → e ≡ 𝟘 → f ≡ 𝟘 → apart e f ≤ 𝟘
+  not_apart = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f.
+        lin (multiple (var 0) (of_≡ e) & multiple (var 1) (of_≡ f)) unfold follows in tt
+
+  square_of : (e f : R) → apart e f ≤ 𝟘 → e * e ≤ 𝟘 * 𝟘
+  square_of = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h. lin (h & square (var 1)) unfold follows in tt
+
+  square_of' : (e f : R) → apart e f ≤ 𝟘 → neg e * neg e ≤ 𝟘 * 𝟘
+  square_of' = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h. lin (h & square (var 1)) unfold follows in tt
+
+  back_again : (e : R) → neg e ≤ 𝟘 → 𝟘 ≤ e
+  back_again = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  together : (e f : R) → apart e f ≤ 𝟘 → e ≡ 𝟘
+  together e f h =
+      ≤_antisymm e 𝟘 (Order.≤_of_squares (algebra R) _ _ (≤_refl 𝟘) (square_of e f h))
+        (back_again e (Order.≤_of_squares (algebra R) _ _ (≤_refl 𝟘) (square_of' e f h)))
+
+  no_time : (x : R) → x + neg x ≡ 𝟘
+  no_time = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  since : (a t : R) → a ≤ t → 𝟘 ≤ t + neg a
+  since = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  sooner : (C a t b : R) → 𝟘 ≤ C → t ≤ b → C * (b - a) ≤ ½ → C * (t + neg a) ≤ ½
+  sooner = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ c h k. lin (c ✕ h & k) unfold follows in tt
+
+  one_plus : (K : R) → 𝟘 ≤ K → 𝟘 ≤ 𝟙 + K
+  one_plus = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- the steps: w of them, each h long
+  pub no_steps : (t h : R) → t ≤ 𝟘 * h → t ≤ 𝟘
+  no_steps = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ k. lin k unfold follows in tt
+
+  pub product_nonneg : (w h : R) → 𝟘 ≤ w → 𝟘 ≤ h → 𝟘 ≤ w * h
+  product_nonneg = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ k h. lin (k ✕ h) unfold follows in tt
+
+  pub one_step : (w w' h t : R) → w' ≡ w + 𝟙 → t ≤ w' * h → t - w * h ≤ h
+  one_step = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e k. lin (multiple (var 2) (of_≡ e) & k) unfold follows in tt
+
+  short_enough : (C d h u : R) → 𝟘 ≤ C → d ≤ h → h ≤ u → C * u ≤ ½ → C * d ≤ ½
+  short_enough = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ c d h u. lin (c ✕ (d & h) & u) unfold follows in tt
+
+  pub close_by : (x a t h u : R) → a ≤ x → x ≤ t → t - a ≤ h → h ≤ u → x - a ≤± u
+  close_by = over (algebra R) 5 _ λ ρ.
+      simp reify λ i j h k. (lin (i & j & h & k) unfold follows in tt, lin (i & j & h & k) unfold follows in tt)
+
+  still_small : (x a u d : R) → a ≡ 𝟘 → x - a ≤± u → u ≤ d → x ≤± d
+  still_small = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h k.
+        (lin (h.0 & of_≡ (sym e) & k) unfold follows in tt, lin (h.1 & of_≡ e & k) unfold follows in tt)
+
+  pub covered : (T h i w : R) → h * i ≡ 𝟙 → 𝟘 ≤ h → T * i ≤ w → T ≤ w * h
+  covered = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h k. lin (h ✕ k & multiple (⊖ (var 0)) (of_≡ e)) unfold follows in tt
+
+-- ---- e is how far they are apart at each time from 0 to T
+mod _ (T δ K : ℝ) (e f g : ℝ → ℝ) (T₀ : 𝟘 ≤ T) (δ₀ : 𝟘 < δ) (K₀ : 𝟘 ≤ K)
+    (de : HasDeriv 𝟘 T e f)
+    (df : HasDeriv 𝟘 T f g)
+    (near : (t : ℝ) → In 𝟘 T t → e t ≤± δ → (s : ℝ) × (s ≤± K) × (g t ≡ e t * s))
+    (start : (e 𝟘 ≡ 𝟘) × (f 𝟘 ≡ 𝟘)) where
+  D : ℝ → ℝ
+  D t = apart (e t) (f t)
+
+  step : (a b : ℝ) → 𝟘 ≤ a → a ≤ b → b ≤ T
+      → (𝟙 + K) * (b - a) ≤ ½ → ((t : ℝ) → In a b t → e t ≤± δ) → D a ≤ 𝟘 → D b ≤ 𝟘
+  unfolding D
+  step a b a₀ a≤b b≤T short small none =
+      let C = 𝟙 + K in
+      let C₀ = one_plus K K₀ in
+      let d-e = HasDeriv-narrow 𝟘 T a b _ _ a₀ b≤T de in
+      let d-f = HasDeriv-narrow 𝟘 T a b _ _ a₀ b≤T df in
+      let d-D =
+        HasDeriv-add a b _ _ _ _ (HasDeriv-mul a b _ _ _ _ a≤b d-e d-e) (HasDeriv-mul a b _ _ _ _ a≤b d-f d-f) in
+      let d-line : HasDeriv a b (λ t. C * (t + neg a) + neg 𝟙) (λ t. C * (𝟙 + 𝟘) + 𝟘) =
+        HasDeriv-of_Deriv a b _ _ (plus (scaled C (plus identity (constant (neg a)))) (constant (neg 𝟙))) in
+      let risen =
+        mean_value_inequality a b (λ t. apart (e t) (f t) * (C * (t + neg a) + neg 𝟙)) _ 𝟘 a≤b
+          (HasDeriv-mul a b _ _ _ _ a≤b d-D d-line)
+          λ t i.
+            let (s, less, is) = near t (≤_trans _ _ _ a₀ i.0, ≤_trans _ _ _ i.1 b≤T) (small t i) in
+            line K s (e t) (f t) (t + neg a) (g t) K₀ less is (since a t i.0) (sooner C a t b C₀ i.1 short) in
+      none_left C _ (b - a) (apart_nonneg (e b) (f b)) short
+        (subst (λ z. 𝟘 * (b - a) ≤ apart (e b) (f b) * (C * (b + neg a) + neg 𝟙) - z)
+          (from_start _ _ none (apart_nonneg (e a) (f a))) risen)
+
+  -- steps of the length h, in each of which e changes by at most δ
+  climb : (h u : ℝ) → 𝟘 ≤ h → h ≤ u → (𝟙 + K) * h ≤ ½
+      → ((x y : ℝ) → In 𝟘 T x → In 𝟘 T y → x - y ≤± u → e x - e y ≤± δ)
+      → (n : ℕ) (x : ℝ) → In 𝟘 T x → x ≤ whole n * h → D x ≤ 𝟘
+  unfolding D
+  climb h u h₀ h≤u short close zero x i k =
+      subst (λ y. apart (e y) (f y) ≤ 𝟘) (≤_antisymm _ _ i.0 (no_steps x h k)) (not_apart _ _ start.0 start.1)
+  climb h u h₀ h≤u short close (suc n) x i k =
+      let a = whole n * h in
+      ≤_cases x a (≤_stable _ _) (climb h u h₀ h≤u short close n x i) λ later.
+        let a₀ : 𝟘 ≤ a = product_nonneg _ _ (whole_nonneg ℝ n) h₀ in
+        let a-in : In 𝟘 T a = (a₀, ≤_trans _ _ _ later i.1) in
+        let before = climb h u h₀ h≤u short close n a a-in (≤_refl a) in
+        let far : x - a ≤ h = one_step (whole n) _ h x (whole-suc n) k in
+        step a x a₀ later i.1 (≤_trans _ _ _ (mul_mono (𝟙 + K) _ _ (one_plus K K₀) far) short)
+          (λ t j.
+            still_small (e t) (e a) δ δ (together (e a) (f a) before)
+              (close t a (≤_trans _ _ _ a₀ j.0, ≤_trans _ _ _ j.1 i.1) a-in (close_by t a x h u j.0 j.1 far h≤u)) (≤_refl δ))
+          before
+
+  pub never_apart : (t : ℝ) → In 𝟘 T t → e t ≡ 𝟘
+  unfolding D
+  never_apart t i =
+      ∥∥₁_elim (positive_below δ δ₀) (ℝ_field.is_set _ _) λ (ε, ε₀, below).
+        ∥∥₁_elim (Uniform-of_HasDeriv 𝟘 T e f T₀ de ε ε₀) (ℝ_field.is_set _ _) λ (η, η₀, close).
+          ∥∥₁_elim (part (𝟙 + K) (1 // 2) (unit_fraction-pos 1)) (ℝ_field.is_set _ _) λ (θ, θ₀, short).
+            let h = min (rat η) (rat θ) in
+            let h₀ : 𝟘 < h = <-min _ _ _ (rat-pos ℝ η η₀) (rat-pos ℝ θ θ₀) in
+            let h₁ = ≤_of_< _ _ h₀ in
+            ∥∥₁_elim (below_whole (T * inv h (inr h₀))) (ℝ_field.is_set _ _) λ (n, enough).
+              together (e t) (f t)
+                (climb h (rat η) h₁ (Order.min-≤_left (algebra ℝ) _ _)
+                  (≤_trans _ _ _ (mul_mono (𝟙 + K) _ _ (one_plus K K₀) (Order.min-≤_right (algebra ℝ) (rat η) (rat θ))) short)
+                  (λ x y j k around. ≤±_more _ _ _ (close x y j k around) (≤_of_< _ _ below)) n t i
+                  (≤_trans _ _ _ i.1 (covered T h _ (whole n) (mul-inv h (inr h₀)) h₁ enough)))
+
+-- ---- two histories
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- a and c are the two sizes, i is 1/a and k is 1/c
+  abbrev ratio : (r m l i k : R) → R
+  ratio r m l i k = l + (½ * (m * (i * k * (i + k))) + r * (i * k * (i * i + i * k + k * k)))
+
+  speedups : (r m l a c i k : R)
+      → a * i ≡ 𝟙 → c * k ≡ 𝟙
+      → c * (l - ½ * (m * k ^ 3) - r * k ^ 4) + neg (a * (l - ½ * (m * i ^ 3) - r * i ^ 4)) ≡ (c + neg a) * ratio r m l i k
+  speedups = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f.
+        let r = var 0 in
+        let m = con (1 // 2) ⊗ var 1 in
+        let i = var 5 in
+        let k = var 6 in
+        let q = i ⊗ i ⊕ i ⊗ k ⊕ k ⊗ k in
+        to_≡
+          (lin
+            (multiple (m ⊗ q ⊕ r ⊗ (i ⊗ i ⊗ i ⊕ k ⊗ q)) (of_≡ e) & multiple (⊖ (m ⊗ q ⊕ r ⊗ (k ⊗ k ⊗ k ⊕ i ⊗ q))) (of_≡ f))
+            unfold follows in tt)
+
+  products : (x X y Y : R) → In 𝟘 X x → In 𝟘 Y y → In 𝟘 (X * Y) (x * y)
+  products = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ i j.
+        (lin (i.0 ✕ j.0) unfold follows in tt, lin (i.1 ✕ (j.0 & j.1) & i.0 ✕ j.1) unfold follows in tt)
+
+  sums : (x X y Y : R) → In 𝟘 X x → In 𝟘 Y y → In 𝟘 (X + Y) (x + y)
+  sums = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ i j.
+        (lin (i.0 & j.0) unfold follows in tt, lin (i.1 & j.1) unfold follows in tt)
+
+  with_sign : (l L x X : R) → l ≤± L → In 𝟘 X x → l + x ≤± L + X
+  with_sign = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h i.
+        (lin (h.0 & i.0 & i.1) unfold follows in tt, lin (h.1 & i.1) unfold follows in tt)
+
+  not_below_zero : (x X : R) → x ≤± X → 𝟘 ≤ X
+  not_below_zero = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin (h.0 & h.1) unfold follows in tt
+
+  half_room : (δ a c : R) → δ + δ ≤ a → c + neg a ≤± δ → δ ≤ c
+  half_room = over (algebra R) 3 _ λ ρ. simp reify λ h k. lin (h & k.0) unfold follows in tt
+
+  half_less : (δ a : R) → 𝟘 ≤ δ → δ + δ ≤ a → δ ≤ a
+  half_less = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h k. lin (h & k) unfold follows in tt
+
+  same : (x y : R) → y + neg x ≡ 𝟘 → y ≡ x
+  same = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  no_difference : (x y o : R) → x ≡ o → y ≡ o → y + neg x ≡ 𝟘
+  no_difference = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f. to_≡ (lin (of_≡ (sym e) & of_≡ f) unfold follows in tt)
+
+abbrev most : (r m l I : ℝ) → ℝ
+most r m l I = abs l + (½ * (m * (I * I * (I + I))) + r * (I * I * (I * I + I * I + I * I)))
+
+ratio-in : (r m l I i k : ℝ) → 𝟘 ≤ r → 𝟘 ≤ m → In 𝟘 I i → In 𝟘 I k → ratio r m l i k ≤± most r m l I
+ratio-in r m l I i k r₀ m₀ i-in k-in =
+    let ik = products i I k I i-in k-in in
+    with_sign l (abs l) _ _ (≤±-abs l)
+      (sums _ _ _ _
+        (products ½ ½ _ _ (½_nonneg ℝ, ≤_refl ½)
+          (products m m _ _ (m₀, ≤_refl m) (products _ _ _ _ ik (sums i I k I i-in k-in))))
+        (products r r _ _ (r₀, ≤_refl r)
+          (products _ _ _ _ ik
+            (sums _ _ _ _ (sums _ _ _ _ (products i I i I i-in i-in) ik) (products k I k I k-in k-in)))))
+
+-- A history up to some time is one up to each earlier time.
+pub shorter : (r m l T t : ℝ) (size : ℝ → ℝ) → t ≤ T → History r m l T size → History r m l t size
+shorter r m l T t size h past = record {
+  speed = past.speed;
+  speedup = past.speedup;
+  moves = HasDeriv-narrow 𝟘 T 𝟘 t _ _ (≤_refl 𝟘) h past.moves;
+  speeds_up = HasDeriv-narrow 𝟘 T 𝟘 t _ _ (≤_refl 𝟘) h past.speeds_up;
+  today = past.today;
+  alive = λ x i. past.alive x (i.0, ≤_trans _ _ _ i.1 h);
+  first = λ x i. past.first x (i.0, ≤_trans _ _ _ i.1 h);
+  second = λ x i. past.second x (i.0, ≤_trans _ _ _ i.1 h);
+}
+
+-- One history that stays above 2δ, and another one.
+pub one_history : (r m l T δ : ℝ) (x y : ℝ → ℝ)
+    → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ T → 𝟘 < δ
+    → History r m l T x → History r m l T y
+    → ((t : ℝ) → In 𝟘 T t → δ + δ ≤ x t)
+    → (t : ℝ) → In 𝟘 T t → y t ≡ x t
+one_history r m l T δ x y r₀ m₀ T₀ δ₀ X Y above t i =
+    let I = inv δ (inr δ₀) in
+    let I₀ : 𝟘 ≤ I = ≤_of_< _ _ (inv-pos δ (inr δ₀) δ₀) in
+    let inverse : (a : ℝ) (pos : 𝟘 < a) → δ ≤ a → In 𝟘 I (inv a (inr pos)) =
+      λ a pos more.
+        let k = ≤_of_< _ _ (inv-pos a (inr pos) pos) in
+        (k, greatest δ I a _ (mul-inv δ (inr δ₀)) (mul-inv a (inr pos)) more k I₀) in
+    let δ₁ = ≤_of_< _ _ δ₀ in
+    same (x t) (y t)
+      (never_apart T δ (most r m l I) (λ t. y t + neg (x t)) (λ t. Y.speed t + neg (X.speed t))
+        (λ t. Y.speedup t + neg (X.speedup t)) T₀ δ₀ (not_below_zero _ _ (ratio-in r m l I I I r₀ m₀ (I₀, ≤_refl I) (I₀, ≤_refl I)))
+        (HasDeriv-add 𝟘 T _ _ _ _ Y.moves (HasDeriv-neg 𝟘 T _ _ X.moves))
+        (HasDeriv-add 𝟘 T _ _ _ _ Y.speeds_up (HasDeriv-neg 𝟘 T _ _ X.speeds_up))
+        (λ t now small.
+          let a₀ = X.alive t now in
+          let c₀ = Y.alive t now in
+          let i = inv (x t) (inr a₀) in
+          let k = inv (y t) (inr c₀) in
+          (ratio r m l i k,
+            ratio-in r m l I i k r₀ m₀ (inverse (x t) a₀ (half_less δ (x t) δ₁ (above t now)))
+              (inverse (y t) c₀ (half_room δ (x t) (y t) (above t now) small)),
+            ap₂ (λ u v. u + neg v) (Y.second t now) (X.second t now)
+              ∙ speedups r m l (x t) (y t) i k (mul-inv (x t) (inr a₀)) (mul-inv (y t) (inr c₀))))
+        (no_difference _ _ 𝟙 X.today.0 Y.today.0, no_difference _ _ 𝟙 X.today.1 Y.today.1) t i)

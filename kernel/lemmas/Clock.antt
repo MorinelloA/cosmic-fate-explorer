@@ -1,0 +1,461 @@
+-- A quantity s rises from p towards 1, and it is known how much time each part of its way takes: g(s) for each unit of s.
+-- Up to each place b before 1, g is steady and stays away from 0. Close to 1 it may be wild, but nowhere more than G. Then
+-- the time has an end, s is a function of the time, and before the end s comes as close to 1 as you like.
+from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ₙ◌
+from native.Nat use le_refl
+from Rattle.kernel.specs.Lemmas.Slopes use deriv_inverse, greatest
+from reals.Analysis.Continuous use
+    HasDeriv, HasDeriv-narrow, Pointwise-of_Uniform, Uniform, Uniform-add, Uniform-const
+from reals.Analysis.Deriv use constant
+from reals.Analysis.Derivative use
+    HasDeriv-of_Deriv, antiderivative, antiderivative_deriv, mean_value_inequality, ∫_of_deriv
+from reals.Analysis.Integral use halves_anti
+from reals.Analysis.Root use root
+from reals.Analysis.Rules use HasDeriv-add, HasDeriv-neg, HasDeriv-same, Uniform-of_HasDeriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    Cauchy, In, OrderedField, abs, inv, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, <_of_gap, <_prop, algebra, fold-rat, mul-inv, mul-pos, mul_nonneg, not-≤_of_<, reify, ≤_antisymm, ≤_of_<, ≤_prop,
+    ≤_refl, ≤_stable, ≤_trans
+from reals.Field.Sequence use Converges-lim, Converges-within, lim, lim_between
+from reals.Field.Size use
+    ^-le-one, ^_nonneg, below_whole, halves_pass, mul_cancel, ½-pos, ½_nonneg, ≤_cases,
+    ≤±_more, ≤±_stable
+from reals.Field.Strict use
+    In-clamp, clamp, clamp-≤, clamp_inside, inv-pos, pos_of_mul-pos, positive_below, sub-pos, zero-lt-one, ^-pos, ≤-clamp
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use follows, var
+from std.HLevel use ×_prop
+from std.Logic use inr, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  none : (x : R) → x - x ≡ 𝟘
+  none = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  drop_zero : (x : R) → x + 𝟘 ≡ x
+  drop_zero = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  less_nothing : (x y : R) → y ≡ 𝟘 → x - y ≡ x
+  less_nothing = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ (sym e)) unfold follows in tt)
+
+  settled : (x t : R) → x - t ≡ 𝟘 → x ≡ t
+  settled = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  negated : (x y : R) → x ≤ y → neg y ≤ neg x
+  negated = over (algebra R) 2 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  not_negated : (G d x y : R) → neg G * d ≤ neg y - neg x → y - x ≤ G * d
+  not_negated = over (algebra R) 4 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  higher : (l x y u v : R) → 𝟘 ≤ l → x ≤ y → l * (y - x) ≤ v - u → u ≤ v
+  higher = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ l h k. lin (l ✕ h & k) unfold follows in tt
+
+  not_later : (l x y u v : R) → l * (x - y) ≤ u - v → u ≤ v → l * x ≤ l * y
+  not_later = over (algebra R) 5 _ λ ρ. simp reify λ h k. lin (h & k) unfold follows in tt
+
+  -- two rises from 0, of which the first is not less
+  first_most : (u v u₀ v₀ d : R) → u₀ ≡ 𝟘 → v₀ ≡ 𝟘 → 𝟘 * d ≤ u + neg v - (u₀ + neg v₀) → v ≤ u
+  first_most = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f h. lin (of_≡ e & of_≡ (sym f) & h) unfold follows in tt
+
+  strict : (x y c d : R) → d ≤ y - x → x - c + d ≤ y - c
+  strict = over (algebra R) 4 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  below_zero : (x c : R) → x ≡ 𝟘 → 𝟘 ≤ c → x - c ≤ 𝟘
+  below_zero = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e h. lin (of_≡ e & h) unfold follows in tt
+
+  gap_nonneg : (x y : R) → x ≤ y → 𝟘 ≤ y - x
+  gap_nonneg = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- the places 1 - (1 - q) h
+  not_before : (q h : R) → 𝟘 ≤ 𝟙 - q → h ≤ 𝟙 → q ≤ 𝟙 - (𝟙 - q) * h
+  not_before = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ q h. lin (q ✕ h) unfold follows in tt
+
+  still_before : (q h : R) → 𝟙 - (𝟙 - q) * h + (𝟙 - q) * h ≤ 𝟙
+  still_before = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+  in_order : (q h k : R) → 𝟘 ≤ 𝟙 - q → k ≤ h → 𝟙 - (𝟙 - q) * h ≤ 𝟙 - (𝟙 - q) * k
+  in_order = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ q h. lin (q ✕ h) unfold follows in tt
+
+  close_to_one : (q h B e x : R)
+      → 𝟘 ≤ h → 𝟙 - q ≤ B → B * h ≤ e → e ≤ 𝟙 - x → x ≤ 𝟙 - (𝟙 - q) * h
+  close_to_one = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h b e x. lin (h ✕ b & e & x) unfold follows in tt
+
+  half_most : (x : R) → x ≤ x → ½ {R = R} ≤ 𝟙
+  half_most = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ _. (decide unfold follows in tt)
+
+  nothing : (x y z d : R) → x ≡ z → y ≡ z → 𝟘 ≤ d → x - y ≤± d
+  nothing = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f h.
+        (lin (of_≡ (sym e) & of_≡ f & h) unfold follows in tt, lin (of_≡ e & of_≡ (sym f) & h) unfold follows in tt)
+
+  both_close : (q h x y : R) → In (𝟙 - (𝟙 - q) * h) 𝟙 x → In (𝟙 - (𝟙 - q) * h) 𝟙 y → x - y ≤± (𝟙 - q) * h
+  both_close = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ i j. (lin (i.0 & j.1) unfold follows in tt, lin (i.1 & j.0) unfold follows in tt)
+
+  small_enough : (q h B e : R) → 𝟘 ≤ h → 𝟙 - q ≤ B → B * h ≤ e → (𝟙 - q) * h ≤ e
+  small_enough = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ h b e. lin (h ✕ b & e) unfold follows in tt
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- times: T for the place N, and U for a later place b
+  little_more : (G q h b T U : R) → 𝟘 ≤ G → b ≤ 𝟙 → U - T ≤ G * (b - (𝟙 - (𝟙 - q) * h)) → U ≤ T + G * ((𝟙 - q) * h)
+  little_more = over (algebra R) 6 _ λ ρ. simp (reify, fold-rat ρ) λ g b h. lin (g ✕ b & h) unfold follows in tt
+
+  both_between : (x y T d : R) → In T (T + d) x → In T (T + d) y → x - y ≤± d
+  both_between = over (algebra R) 4 _ λ ρ.
+      simp reify λ i j. (lin (i.0 & j.1) unfold follows in tt, lin (i.1 & j.0) unfold follows in tt)
+
+  scaled_small : (G c h B e : R) → 𝟘 ≤ h → G * c ≤ B → B * h ≤ e → G * (c * h) ≤ e
+  scaled_small = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ h b e. lin (h ✕ b & e) unfold follows in tt
+
+  in_time : (T E t : R) → T - E ≤± E - t → t ≤ T
+  in_time = over (algebra R) 3 _ λ ρ. simp reify λ h. lin h.0 unfold follows in tt
+
+  -- halfway to 1
+  halfway : (b : R) → b + ½ * (𝟙 - b) ≤ ½ * (b + 𝟙)
+  halfway = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+  halfway' : (b : R) → ½ * (b + 𝟙) + ½ * (𝟙 - b) ≤ 𝟙
+  halfway' = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+  there : (x y : R) → x + (y - x) ≤ y
+  there = over (algebra R) 2 _ λ ρ. simp reify (decide unfold follows in tt)
+
+  -- L is the least pace and K = 1/L; u and v are two places and f how far apart in time they are
+  apart_up : (L K u v d f : R)
+      → L * K ≡ 𝟙 → 𝟘 ≤ K → u ≤ v → L * (v - u) ≤ d → d ≤ f → 𝟘 ≤ f → v - u ≤± K * f
+  apart_up = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e k h l m f.
+        (lin (h & k ✕ f) unfold follows in tt,
+          lin (k ✕ l & k ✕ m & multiple (var 2) (of_≡ e) & multiple (var 3) (of_≡ (sym e))) unfold follows in tt)
+
+  from_gap : (x y d : R) → d ≤ y - x → x + d ≤ y
+  from_gap = over (algebra R) 3 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  minus_most : (K : R) → 𝟘 ≤ K → neg K ≤ 𝟘
+  minus_most = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  turned_size : (x y a : R) → neg (y - x) ≤ a → x - y ≤ a
+  turned_size = over (algebra R) 3 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  other_way : (x y c : R) → x - y ≤± c → y - x ≤± c
+  other_way = over (algebra R) 3 _ λ ρ. simp reify λ h. (lin h.1 unfold follows in tt, lin h.0 unfold follows in tt)
+
+-- a place before 1, and not before q
+abbrev pub Place : ℝ → Type 1
+Place q = (b : ℝ) × (q ≤ b) × (b < 𝟙)
+
+mod _ (p q G : ℝ) (p≤q : p ≤ q) (q<1 : q < 𝟙) (g : Place q → ℝ → ℝ) (least : Place q → ℝ)
+    (some : (b : Place q) → 𝟘 < least b)
+    (steady : (b : Place q) → Uniform p b.0 (g b))
+    (paced : (b : Place q) (s : ℝ) → In p b.0 s → In (least b) G (g b s))
+    (agree : (b c : Place q) (s : ℝ) → In p b.0 s → In p c.0 s → g b s ≡ g c s) where
+  p≤ : (b : Place q) → p ≤ b.0
+  p≤ b = ≤_trans _ _ _ p≤q b.1
+
+  first : (b : Place q) → In p b.0 p
+  first b = (≤_refl p, p≤ b)
+
+  last : (b : Place q) → In p b.0 b.0
+  last b = (p≤ b, ≤_refl b.0)
+
+  area : Place q → ℝ → ℝ
+  area b = antiderivative p b.0 (g b) (p≤ b) (steady b)
+
+  -- the time from p to s
+  passed : Place q → ℝ → ℝ
+  passed b s = area b s - area b p
+
+  passed-first : (b : Place q) → passed b p ≡ 𝟘
+  unfolding passed
+  passed-first b = none (area b p)
+
+  passed-deriv : (b : Place q) → HasDeriv p b.0 (passed b) (g b)
+  unfolding passed area
+  passed-deriv b =
+      HasDeriv-same p b.0 _ _ _ _ (λ s i. refl) (λ s i. drop_zero (g b s))
+        (HasDeriv-add p b.0 (area b) (g b) (λ _. neg (area b p)) (λ _. 𝟘)
+          (antiderivative_deriv p b.0 (g b) (p≤ b) (steady b))
+          (HasDeriv-of_Deriv p b.0 _ _ (constant (neg (area b p)))))
+
+  part-deriv : (b : Place q) (x y : ℝ) → In p b.0 x → In p b.0 y → HasDeriv x y (passed b) (g b)
+  part-deriv b x y i j = HasDeriv-narrow p b.0 x y _ _ i.0 j.1 (passed-deriv b)
+
+  between : (b : Place q) (x y t : ℝ) → In p b.0 x → In p b.0 y → In x y t → In p b.0 t
+  between b x y t i j k = (≤_trans _ _ _ i.0 k.0, ≤_trans _ _ _ k.1 j.1)
+
+  rises : (b : Place q) (x y : ℝ)
+      → In p b.0 x → In p b.0 y → x ≤ y → least b * (y - x) ≤ passed b y - passed b x
+  rises b x y i j h =
+      mean_value_inequality x y (passed b) (g b) (least b) h (part-deriv b x y i j)
+        λ t k. (paced b t (between b x y t i j k)).0
+
+  slowly : (b : Place q) (x y : ℝ) → In p b.0 x → In p b.0 y → x ≤ y → passed b y - passed b x ≤ G * (y - x)
+  slowly b x y i j h =
+      not_negated G (y - x) _ _
+        (mean_value_inequality x y (λ s. neg (passed b s)) (λ s. neg (g b s)) (neg G) h
+          (HasDeriv-neg x y _ _ (part-deriv b x y i j))
+          λ t k. negated _ _ (paced b t (between b x y t i j k)).1)
+
+  grows : (b : Place q) (x y : ℝ) → In p b.0 x → In p b.0 y → x ≤ y → passed b x ≤ passed b y
+  grows b x y i j h = higher (least b) x y _ _ (≤_of_< _ _ (some b)) h (rises b x y i j h)
+
+  reflects : (b : Place q) (x y : ℝ) → In p b.0 x → In p b.0 y → passed b x ≤ passed b y → x ≤ y
+  reflects b x y i j h =
+      ≤_cases x y (≤_stable _ _) (λ k. k)
+        λ k. mul_cancel (least b) x y (not-≤_of_< _ _ (some b)) (not_later (least b) x y _ _ (rises b y x j i k) h)
+
+  same_place : (b : Place q) (x y : ℝ) → In p b.0 x → In p b.0 y → passed b x ≡ passed b y → x ≡ y
+  same_place b x y i j e =
+      ≤_antisymm x y (reflects b x y i j (subst (λ z. passed b x ≤ z) e (≤_refl _)))
+        (reflects b y x j i (subst (λ z. z ≤ passed b x) e (≤_refl _)))
+
+  -- ---- it doesn't matter which place b the time is counted for
+  not_less : (b c : Place q) (x : ℝ) → In p b.0 x → In p c.0 x → passed b x ≤ passed c x
+  not_less b c x i j =
+      first_most _ _ _ _ (x - p) (passed-first c) (passed-first b)
+        (mean_value_inequality p x (λ s. passed c s + neg (passed b s)) (λ s. g c s + neg (g b s)) 𝟘 i.0
+          (HasDeriv-add p x _ _ _ _ (part-deriv c p x (first c) j)
+            (HasDeriv-neg p x _ _ (part-deriv b p x (first b) i)))
+          λ t k.
+            subst (λ z. 𝟘 ≤ g c t + neg z)
+              (agree c b t (between c p x t (first c) j k) (between b p x t (first b) i k))
+              (gap_nonneg _ _ (≤_refl (g c t))))
+
+  common : (b c : Place q) (x : ℝ) → In p b.0 x → In p c.0 x → passed b x ≡ passed c x
+  common b c x i j = ≤_antisymm _ _ (not_less b c x i j) (not_less c b x j i)
+
+  -- the time from p to b
+  pub total : Place q → ℝ
+  total b = passed b b.0
+
+  pub total_nonneg : (b : Place q) → 𝟘 ≤ total b
+  unfolding total
+  total_nonneg b = subst (λ z. z ≤ passed b b.0) (passed-first b) (grows b p b.0 (first b) (last b) (p≤ b))
+
+  -- any other way to add up the time gives the same
+  pub total-is : (b : Place q) (F : ℝ → ℝ) → HasDeriv p b.0 F (g b) → total b ≡ F b.0 - F p
+  unfolding total
+  total-is b F d =
+      sym (less_nothing (passed b b.0) _ (passed-first b))
+        ∙ sym (∫_of_deriv p b.0 (passed b) (g b) (p≤ b) (steady b) (passed-deriv b))
+        ∙ ∫_of_deriv p b.0 F (g b) (p≤ b) (steady b) d
+
+  inside : (b c : Place q) → b.0 ≤ c.0 → In p c.0 b.0
+  inside b c h = (p≤ b, h)
+
+  total-later : (b c : Place q) → b.0 ≤ c.0 → total b ≤ total c
+  unfolding total
+  total-later b c h =
+      subst (λ z. z ≤ passed c c.0) (common c b b.0 (inside b c h) (last b)) (grows c b.0 c.0 (inside b c h) (last c) h)
+
+  total-little : (b c : Place q) → b.0 ≤ c.0 → total c - total b ≤ G * (c.0 - b.0)
+  unfolding total
+  total-little b c h =
+      subst (λ z. passed c c.0 - z ≤ G * (c.0 - b.0)) (common c b b.0 (inside b c h) (last b))
+        (slowly c b.0 c.0 (inside b c h) (last c) h)
+
+  total-strictly : (b c : Place q) → b.0 < c.0 → total b < total c
+  unfolding total
+  total-strictly b c h =
+      let k = ≤_of_< _ _ h in
+      let i = inside b c k in
+      subst (λ z. z < passed c c.0) (common c b b.0 i (last b))
+        (<_of_gap _ _ _ (mul-pos _ _ (some c) (sub-pos _ _ h)) (from_gap _ _ _ (rises c b.0 c.0 i (last c) k)))
+
+  -- ---- how far s is at the time t, on its way to b
+  found : (b : Place q) (t : ℝ) → (x : ℝ) × In p b.0 x × (passed b x - clamp 𝟘 (total b) t ≡ 𝟘)
+  unfolding total
+  found b t =
+      let c = clamp 𝟘 (total b) t in
+      let within : In 𝟘 (total b) c = In-clamp 𝟘 (total b) t (total_nonneg b) in
+      root p b.0 (λ x. passed b x - c)
+        (Pointwise-of_Uniform p b.0 _
+          (Uniform-add p b.0 (passed b) (λ _. neg c)
+            (Uniform-of_HasDeriv p b.0 (passed b) (g b) (p≤ b) (passed-deriv b)) (Uniform-const p b.0 (neg c))))
+        (λ x y i j h.
+          <_of_gap _ _ _ (mul-pos _ _ (some b) (sub-pos x y h))
+            (strict (passed b x) (passed b y) c _ (rises b x y i j (≤_of_< _ _ h))))
+        (p≤ b) (below_zero _ c (passed-first b) within.0) (gap_nonneg c _ within.1)
+
+  at : Place q → ℝ → ℝ
+  at b t = (found b t).0
+
+  at-in : (b : Place q) (t : ℝ) → In p b.0 (at b t)
+  unfolding at
+  at-in b t = (found b t).1
+
+  at-is : (b : Place q) (t : ℝ) → passed b (at b t) ≡ clamp 𝟘 (total b) t
+  unfolding at
+  at-is b t = settled _ _ (found b t).2
+
+  clamps : (U V t : ℝ) → 𝟘 ≤ V → t ≤ V → clamp 𝟘 U t ≤ clamp 𝟘 V t
+  clamps U V t h k = clamp-≤ 𝟘 U t _ (In-clamp 𝟘 V t h).0 (≤-clamp 𝟘 V t t k (≤_refl t))
+
+  at-same : (b c : Place q) (t : ℝ) → b.0 ≤ c.0 → t ≤ total b → at c t ≡ at b t
+  at-same b c t h k =
+      let i = at-in b t in
+      let j : In p c.0 (at b t) = (i.0, ≤_trans _ _ _ i.1 h) in
+      let k' = ≤_trans _ _ _ k (total-later b c h) in
+      same_place c _ _ (at-in c t) j
+        (at-is c t
+          ∙ ≤_antisymm _ _ (clamps _ _ t (total_nonneg b) k) (clamps _ _ t (total_nonneg c) k')
+          ∙ sym (at-is b t) ∙ common b c (at b t) i j)
+
+  at-late : (b c : Place q) (t : ℝ) → b.0 ≤ c.0 → total b ≤ t → b.0 ≤ at c t
+  unfolding total
+  at-late b c t h k =
+      reflects c b.0 (at c t) (inside b c h) (at-in c t)
+        (subst₂ (λ x y. x ≤ y) (common b c b.0 (last b) (inside b c h)) (sym (at-is c t))
+          (≤-clamp 𝟘 (total c) t (total b) (total-later b c h) k))
+
+  -- ---- places that come as close to 1 as you like
+  gap₀ : 𝟘 ≤ 𝟙 - q
+  gap₀ = ≤_of_< _ _ (sub-pos q 𝟙 q<1)
+
+  half^ : (n : ℕ) → 𝟘 ≤ ½ {R = ℝ} ^ n
+  half^ n = ^_nonneg ½ n (½_nonneg ℝ)
+
+  place : ℕ → Place q
+  place n =
+      (𝟙 - (𝟙 - q) * ½ ^ n, not_before q (½ ^ n) gap₀ (^-le-one ½ n (½_nonneg ℝ) (half_most 𝟙 (≤_refl 𝟙))),
+        <_of_gap _ _ _ (mul-pos _ _ (sub-pos q 𝟙 q<1) (^-pos ½ n (½-pos ℝ))) (still_before q (½ ^ n)))
+
+  place-later : (m n : ℕ) → m ≤ₙ n → (place m).0 ≤ (place n).0
+  unfolding place
+  place-later m n h = in_order q (½ ^ m) (½ ^ n) gap₀ (halves_anti ℝ m n h)
+
+  close : (x : ℝ) → x < 𝟙 → ∥ ((n : ℕ) × (x ≤ (place n).0)) ∥₁
+  unfolding place
+  close x h = ∥∥₁_elim (positive_below (𝟙 - x) (sub-pos x 𝟙 h)) ∥∥₁_prop λ (ε, some_ε, less).
+      ∥∥₁_map (below_whole (𝟙 - q)) λ (B, big).
+        let (n, short) = halves_pass ℝ B ε some_ε in
+        (n, close_to_one q (½ ^ n) (whole B) (rat ε) x (half^ n) big short (≤_of_< _ _ less))
+
+  -- ---- how far s is at each time
+  at-near : (t : ℝ) (N m n : ℕ) → N ≤ₙ m → N ≤ₙ n → at (place m) t - at (place n) t ≤± (𝟙 - q) * ½ ^ N
+  unfolding place
+  at-near t N m n i j =
+      let up : (k : ℕ) → N ≤ₙ k → (place N).0 ≤ (place k).0 = place-later N in
+      ≤_cases t (total (place N)) (≤±_stable _ _)
+        (λ early.
+          nothing _ _ (at (place N) t) _ (at-same (place N) (place m) t (up m i) early)
+            (at-same (place N) (place n) t (up n j) early) (mul_nonneg _ _ gap₀ (half^ N)))
+        λ late.
+          both_close q (½ ^ N) _ _
+            (at-late (place N) (place m) t (up m i) late,
+              ≤_trans _ _ _ (at-in (place m) t).1 (≤_of_< _ _ (place m).2))
+            (at-late (place N) (place n) t (up n j) late,
+              ≤_trans _ _ _ (at-in (place n) t).1 (≤_of_< _ _ (place n).2))
+
+  at-cauchy : (t : ℝ) → Cauchy (λ n. at (place n) t)
+  at-cauchy t ε some_ε = ∥∥₁_map (below_whole (𝟙 - q)) λ (B, big).
+      let (N, short) = halves_pass ℝ B ε some_ε in
+      (N, λ m n i j. ≤±_more _ _ _ (at-near t N m n i j) (small_enough q (½ ^ N) (whole B) (rat ε) (half^ N) big short))
+
+  pub reached : ℝ → ℝ
+  reached t = lim (λ n. at (place n) t) (at-cauchy t)
+
+  reached-early : (b : Place q) (t : ℝ) → t ≤ total b → reached t ≡ at b t
+  unfolding reached
+  reached-early b t h =
+      let there : In (at b t) (at b t) (lim (λ n. at (place n) t) (at-cauchy t)) =
+        ∥∥₁_elim (close b.0 b.2) (×_prop (≤_prop _ _) (≤_prop _ _)) λ (N, far).
+          lim_between (λ n. at (place n) t) (at-cauchy t) N _ _ λ n k.
+            let e = at-same b (place n) t (≤_trans _ _ _ far (place-later N n k)) h in
+            (subst (λ z. z ≤ at (place n) t) e (≤_refl _), subst (λ z. at (place n) t ≤ z) e (≤_refl _)) in
+      ≤_antisymm _ _ there.1 there.0
+
+  pub reached-in : (b : Place q) (t : ℝ) → t ≤ total b → In p b.0 (reached t)
+  reached-in b t h = subst (λ z. In p b.0 z) (sym (reached-early b t h)) (at-in b t)
+
+  pub reached-late : (b : Place q) (t : ℝ) → total b ≤ t → In b.0 𝟙 (reached t)
+  unfolding reached
+  reached-late b t h =
+      ∥∥₁_elim (close b.0 b.2) (×_prop (≤_prop _ _) (≤_prop _ _)) λ (N, far).
+        lim_between (λ n. at (place n) t) (at-cauchy t) N b.0 𝟙 λ n k.
+          (at-late b (place n) t (≤_trans _ _ _ far (place-later N n k)) h,
+            ≤_trans _ _ _ (at-in (place n) t).1 (≤_of_< _ _ (place n).2))
+
+  pub reached-first : reached 𝟘 ≡ p
+  reached-first =
+      let b : Place q = (q, ≤_refl q, q<1) in
+      reached-early b 𝟘 (total_nonneg b)
+        ∙ same_place b _ p (at-in b 𝟘) (first b)
+            (at-is b 𝟘 ∙ clamp_inside 𝟘 (total b) 𝟘 (≤_refl 𝟘, total_nonneg b) ∙ sym (passed-first b))
+
+  -- ---- the end
+  G₀ : 𝟘 ≤ G
+  G₀ =
+      let b : Place q = (q, ≤_refl q, q<1) in
+      let i = paced b p (first b) in
+      ≤_trans _ _ _ (≤_of_< _ _ (some b)) (≤_trans _ _ _ i.0 i.1)
+
+  total-in : (N n : ℕ) → N ≤ₙ n → In (total (place N)) (total (place N) + G * ((𝟙 - q) * ½ ^ N)) (total (place n))
+  unfolding place
+  total-in N n h =
+      let k = place-later N n h in
+      (total-later (place N) (place n) k,
+        little_more G q (½ ^ N) (place n).0 _ _ G₀ (≤_of_< _ _ (place n).2) (total-little (place N) (place n) k))
+
+  total-cauchy : Cauchy (λ n. total (place n))
+  total-cauchy ε some_ε = ∥∥₁_map (below_whole (G * (𝟙 - q))) λ (B, big).
+      let (N, short) = halves_pass ℝ B ε some_ε in
+      (N, λ m n i j.
+        ≤±_more _ _ _ (both_between _ _ (total (place N)) _ (total-in N m i) (total-in N n j))
+          (scaled_small G (𝟙 - q) (½ ^ N) (whole B) (rat ε) (half^ N) big short))
+
+  pub end : ℝ
+  end = lim (λ n. total (place n)) total-cauchy
+
+  pub before_end : (b : Place q) → total b < end
+  unfolding end
+  before_end b =
+      let half-gap : 𝟘 < ½ * (𝟙 - b.0) = mul-pos _ _ (½-pos ℝ) (sub-pos b.0 𝟙 b.2) in
+      let later : b.0 < ½ * (b.0 + 𝟙) = <_of_gap _ _ _ half-gap (halfway b.0) in
+      let c : Place q =
+        (½ * (b.0 + 𝟙), ≤_trans _ _ _ b.1 (≤_of_< _ _ later), <_of_gap _ _ _ half-gap (halfway' b.0)) in
+      ∥∥₁_elim (close c.0 c.2) (<_prop _ _) λ (n, far).
+        <_of_<_of_≤ _ _ _ (total-strictly b c later)
+          (≤_trans _ _ _ (total-later c (place n) far)
+            (lim_between (λ n. total (place n)) total-cauchy n _ _ (total-in n)).0)
+
+  pub soon : (t : ℝ) → t < end → ∥ ((b : Place q) × (t ≤ total b)) ∥₁
+  unfolding end
+  soon t h =
+      ∥∥₁_map
+        (Converges-within (λ n. total (place n)) end (Converges-lim (λ n. total (place n)) total-cauchy) (end - t)
+          (sub-pos t end h))
+        λ (N, near). (place N, in_time _ end t (near N (le_refl N)))
+
+  -- ---- s as a function of the time has the derivative 1/g
+  pub moves : (b : Place q) (h : ℝ → ℝ)
+      → ((s : ℝ) → In p b.0 s → g b s * h s ≡ 𝟙) → HasDeriv 𝟘 (total b) reached (λ t. h (reached t))
+  moves b h unit =
+      let L = least b in
+      let K = inv L (inr (some b)) in
+      let K₀ : 𝟘 ≤ K = ≤_of_< _ _ (inv-pos L (inr (some b)) (some b)) in
+      let is : L * K ≡ 𝟙 = mul-inv L (inr (some b)) in
+      deriv_inverse 𝟘 (total b) p b.0 K (passed b) (g b) reached h K₀ (passed-deriv b)
+        (λ t i. reached-in b t i.1)
+        (λ t i. ap (passed b) (reached-early b t i.1) ∙ at-is b t ∙ clamp_inside 𝟘 (total b) t i) unit
+        (λ s i.
+          let k = paced b s i in
+          let g₀ = ≤_trans _ _ _ (≤_of_< _ _ (some b)) k.0 in
+          let h₀ : 𝟘 ≤ h s =
+            ≤_of_< _ _ (pos_of_mul-pos (g b s) (h s) g₀ (subst (λ z. 𝟘 < z) (sym (unit s i)) (zero-lt-one ℝ))) in
+          (≤_trans _ _ _ (minus_most K K₀) h₀, greatest L K (g b s) (h s) is (unit s i) k.0 h₀ K₀))
+        λ u v i j.
+          let d = passed b v - passed b u in
+          let size₀ = Order.abs_nonneg (algebra ℝ) d in
+          ≤_cases u v (≤±_stable _ _)
+            (λ k. apart_up L K u v d (abs d) is K₀ k (rises b u v i j k) (Order.≤-abs (algebra ℝ) d) size₀)
+            λ k.
+              other_way u v _
+                (apart_up L K v u _ (abs d) is K₀ k (rises b v u j i k)
+                  (turned_size (passed b u) (passed b v) (abs d) (Order.neg-≤-abs (algebra ℝ) d)) size₀)

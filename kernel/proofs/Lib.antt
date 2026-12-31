@@ -4,19 +4,26 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 pub mod Strips
+pub mod Tiles
 
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.kernel.crate.needs use
     age-cast-result-2-goal, age-cast-result-goal, age-loop-k-init-goal, age-loop-k-preserved-goal,
     age-overflow_add-high-goal, age-overflow_add-low-goal, age-overflow_add-result-goal,
-    age-returns-clause-claim-goal, expands_forever-returns-clause-claim-goal, strip-overflow_mul-s-goal,
-    strip-returns-goal, turns_back-returns-clause-claim-goal
+    age-returns-clause-claim-goal, ages-loop-k-init-goal, ages-loop-k-preserved-goal, ages-returns-clause-claim-goal,
+    expands_forever-returns-clause-claim-goal, strip-overflow_mul-s-goal, strip-returns-goal, tiles-first-returns-goal,
+    tiles-strip-returns-goal, turns_back-returns-clause-claim-goal, turns_between-returns-clause-claim-goal
 from Rattle.kernel.crate.proofs.Strips use
-    age_between, bounded, fits, gave, grain_is, high_is, low_is, one_more_strip, quotient, same_pair
-from Rattle.kernel.specs use AgeBetween
+    age_between, bounded, fits, gave, high_is, one_more_strip, quotient, same_pair
+use Rattle.kernel.crate.proofs.Strips as Strips
+from Rattle.kernel.crate.proofs.Tiles use between_planes, further, grain_is, low_is, opening, same
+from Rattle.kernel.specs use AgeBetween, AgeNear, Everywhere
 from Rattle.kernel.specs.Lemmas.Age use InStrip, none, small
-from Rattle.kernel.specs.Lemmas.Box use sinking_below_zero, speeding, squared, stopping
+from Rattle.kernel.specs.Lemmas.Planes use Added
+from Rattle.kernel.specs.Lemmas.Rate use less, more
+from Rattle.kernel.specs.Lemmas.Box use sinking_below_zero, speeding, squared, stopping, turning_between
 from std.Logic use inl, inr
-from std.Path use sym, ◌∙◌, ◌≡◌
+from std.Path use subst, subst₂, sym, ◌∙◌, ◌≡◌
 
 -- ---- it expands forever
 pub expands_forever-returns-clause-claim {𝓁} : expands_forever-returns-clause-claim-goal {𝓁}
@@ -55,6 +62,19 @@ turns_back-returns-clause-claim known said =
             stopping args.unit args.radiation args.matter args.lambda box _ _ args.hint.0 args.hint.1 x_is y_is
               (second.stops.ensures.value second.if-stops.is)
         ]
+      | inr way ↦ let bad : ⊥ = cc only (said, way.value-is) in absurd bad
+    ]
+
+pub turns_between-returns-clause-claim {𝓁} : turns_between-returns-clause-claim-goal {𝓁}
+turns_between-returns-clause-claim known said =
+    let args = known.args in
+    let from = known.parts-from.ensures.value in
+    let until = known.parts-until.ensures.value in
+    elim known.after-if-is_box.branch [
+      | inl way ↦
+        let box = known.is_box.ensures.value way.if-is_box.is in
+        turning_between args.unit args.radiation args.matter args.lambda box _ _ _ _ _ _ from.0 from.1 until.0 until.1
+          (way.between.ensures.value way.if-between.is)
       | inr way ↦ let bad : ⊥ = cc only (said, way.value-is) in absurd bad
     ]
 
@@ -122,11 +142,83 @@ strip-returns known s t same =
     let s-root = known.root-s.ensures.value _ known.in_ok-s.is in
     let t-root = known.root.ensures.value _ known.in_ok-root.is in
     let grain =
-      grain_is args.u args.n _ _ _ _ known.by16.ensures.value known.by32.ensures.value known.by32-2.ensures.value
+      Strips.grain_is args.u args.n _ _ _ _ known.by16.ensures.value known.by32.ensures.value known.by32-2.ensures.value
         known.grain.is in
     same_pair (InStrip args.u args.r args.m args.x args.y args.n 262144 args.k) _ _ _ _ same
-      (low_is args.u args.r args.m args.x args.y args.n 262144 args.k _ _ _ _ _ _ _ next known.more.ensures.value.0
+      (Strips.low_is args.u args.r args.m args.x args.y args.n 262144 args.k _ _ _ _ _ _ _ next known.more.ensures.value.0
           known.less.ensures.value.0 fast known.by16-2.ensures.value grain s-root.0,
         high_is args.u args.r args.m args.x args.y args.n 262144 args.k _ _ _ _ _ _ _ _ next known.more-2.ensures.value.0
           known.less-2.ensures.value.0 slow known.by16-3.ensures.value grain known.t.is t-root.1,
         s-root.2, omega only (known.t.is, t-root.2))
+
+-- ---- the ages of a box
+pub tiles-first-returns {𝓁} : tiles-first-returns-goal {𝓁}
+tiles-first-returns known s said r' m' x y =
+    let args = known.args in
+    let c = gave _ _ _ _ known.checked_sub-c.ensures.value known.in_ok-c.is in
+    let root = known.root.ensures.value _ known.in_ok-root.is in
+    same (λ s. Added args.u args.r r' args.m m' x y args.until.0 args.until.1 args.d 1000 1 (0, 0, 0, 0, 0) (s, 0, 0, 0, 0))
+      _ _ said
+      (opening args.u args.r r' args.m m' x y args.until.0 args.until.1 args.d known.in_ok-c.field-0 known.h.result _ _ _ _
+        known.against.is known.by32.ensures.value c known.by64.ensures.value.0
+        (subst (λ z. known.by64.result < z * z * known.in_ok-c.field-0) (sym known.h.is) root.1)
+        known.by64-2.ensures.value.0)
+
+pub tiles-strip-returns {𝓁} : tiles-strip-returns-goal {𝓁}
+tiles-strip-returns known low' high' said sums =
+    let args = known.args in
+    let ends = known.ends-a.ensures.value in
+    let bottom = known.below-bottom.ensures.value _ known.in_ok-bottom.is in
+    let top = known.above-top.ensures.value _ known.in_ok-top.is in
+    let is_less : (s more more' less less' : ℕ) → less ≡ less' → more ≡ more' → s + less ≤ more → s + less' ≤ more' =
+      λ s _ _ _ _ e f h. subst₂ (λ x y. s + x ≤ y) e f h in
+    let is_more : (s hump more more' less less' : ℕ)
+        → more ≡ more' → less ≡ less' → more + hump ≤ s + less → more' + hump ≤ s + less' =
+      λ s hump _ _ _ _ e f h. subst₂ (λ x y. x + hump ≤ s + y) e f h in
+    same (λ sums. Added args.u args.r.0 args.r.1 args.m.0 args.m.1 args.from.0 args.from.1 args.until.0 args.until.1 args.d 1000
+        (args.k + 1) sums.0 sums.1) _ _ said
+      (further args.u args.r.0 args.r.1 args.m.0 args.m.1 args.from.0 args.from.1 args.until.0 args.until.1 args.d args.k
+        _ _ _ _ _ _ _ _ _ known.in_ok-sag.field-0 known.in_ok-bottom.field-0 known.in_ok-hump.field-0
+        known.in_ok-top.field-0 known.in_ok-slow.field-0 known.fast.result _ _ known.mid.result known.in_ok-grain.field-0
+        (args.k + 1) args.low args.high known.in_ok-more_low.field-0 known.in_ok-more_high.field-0 ends.0 ends.1 ends.2
+        known.saturating_sub-up.ensures.value known.saturating_sub-down.ensures.value
+        (known.widths-d2.ensures.value _ _ _ _ known.in_ok-d2.is, known.bend-sag.ensures.value _ known.in_ok-sag.is,
+          is_less _ _ _ _ _ known.less.ensures.value.0 known.more-least_a.ensures.value.0 bottom.0,
+          is_less _ _ _ _ _ known.less-2.ensures.value.0 known.more-least_b.ensures.value.0 bottom.1,
+          known.bend-hump.ensures.value _ known.in_ok-hump.is,
+          is_more _ _ _ _ _ _ known.more-most_a.ensures.value.0 known.less-3.ensures.value.0 top.0,
+          is_more _ _ _ _ _ _ known.more-most_b.ensures.value.0 known.less-4.ensures.value.0 top.1)
+        (grain_is args.u args.d _ _ _ _ _ known.by16.ensures.value known.by16-2.ensures.value known.by32.ensures.value
+          known.by64.ensures.value.0 (gave _ _ _ _ known.checked_mul-grain.ensures.value known.in_ok-grain.is).1)
+        (known.root-slow.ensures.value _ known.in_ok-slow.is).0
+        (subst (λ z. known.in_ok-grain.field-0 ≤ z * z * known.in_ok-bottom.field-0) (sym known.fast.is)
+          (omega only (known.root.ensures.value _ known.in_ok-root.is)))
+        (known.line-one.ensures.value _ _ known.in_ok-one.is)
+        (low_is args.low known.mid.result _ _ _ _ _ _ _ _ known.by64-2.ensures.value.0 known.by32-2.ensures.value
+          known.by64-3.ensures.value.0 (known.add-more_low.ensures.value _ known.in_ok-more_low.is))
+        (known.add-more_high.ensures.value _ known.in_ok-more_high.is) omega sums)
+
+pub ages-loop-k-init {𝓁} : ages-loop-k-init-goal {𝓁}
+ages-loop-k-init known = known.first-opening.ensures.value _ known.in_ok-opening.is _ _ _ _
+
+pub ages-loop-k-preserved {𝓁} : ages-loop-k-preserved-goal {𝓁}
+ages-loop-k-preserved known =
+    subst
+      (λ k. Added known.args.unit known.args.radiation.0 known.args.radiation.1 known.args.matter.0 known.args.matter.1
+        known.parts-from.result.0 known.parts-from.result.1 known.parts-until.result.0 known.parts-until.result.1
+        known.by8-grid.result 1000 k known.in_ok-more_low.field-0.0 known.in_ok-more_low.field-0.1)
+      omega (known.strip-more_low.ensures.value _ _ known.in_ok-more_low.is known.loop-k.invariant)
+
+pub ages-returns-clause-claim {𝓁} : ages-returns-clause-claim-goal {𝓁}
+ages-returns-clause-claim known low high said =
+    let args = known.args in
+    let from = known.parts-from.ensures.value in
+    let until = known.parts-until.ensures.value in
+    same (λ planes. Everywhere (AgeNear planes.0 planes.1) args.unit args.radiation args.matter args.lambda) _ _ said
+      (between_planes args.unit args.radiation args.matter args.lambda _ _ _ _ known.by8-grid.result args.strips known.loop-k.k
+        known.deepest.result known.loop-k.low known.loop-k.high _ _ _ _
+        (known.is_box.ensures.value known.if-not-is_box.is) known.if-strips-eq0.is
+        (grind only (known.loop-k.is-between, known.loop-k-test.is, known.if-strips-eq0.is)) known.by8-grid.ensures.value
+        known.deepest.is from.0 from.1 until.0 until.1 known.loop-k.invariant
+        (known.shares.ensures.value _ known.in_ok-shares.is) (known.shares-2.ensures.value _ known.in_ok-shares-2.is)
+        (known.beneath-below.ensures.value _ known.in_ok-below.is) (known.beyond-above.ensures.value _ known.in_ok-above.is))

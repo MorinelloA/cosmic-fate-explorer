@@ -2,16 +2,17 @@
 
     python validation/check.py KERNEL [OPTION ...]
 
-KERNEL and its options start the kernel's command-line program. The numbers V2 to V9 are those in docs/science.md.
+KERNEL and its options start the kernel's command-line program. The numbers of the checks are those in docs/science.md.
 Nothing here is proved, and nothing here comes from the code of the page.
 """
 import json
 import random
 import subprocess
 import sys
-from math import acos, cos, pi, sqrt
+from math import acos, cos, pi
 from pathlib import Path
 
+import numpy
 from astropy import units
 from astropy.cosmology import LambdaCDM
 from scipy.integrate import solve_ivp
@@ -58,6 +59,25 @@ def ages_of(universes: list[tuple[int, int, int]]) -> list[tuple[float, float] |
     return [None if answer == "none" else tuple(int(n) / 1e9 for n in answer.split()) for answer in answers]
 
 
+def published(name: str) -> dict:
+    return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def tiles_with(m: float, l: float, drawn: dict, tiles: str = "tiles") -> list[dict]:
+    """The published tiles that have this universe. Next to an edge of matter there can be two."""
+    m, l = m * drawn["unit"], l * drawn["unit"]
+    return [tile for tile in drawn[tiles] if tile["matter"][0] <= m <= tile["matter"][1] and tile["lambda"][0] <= l < tile["lambda"][1]]
+
+
+def in_tiles(drawn: dict, number: int) -> list[tuple[float, float, float, dict]]:
+    """Random universes that are in the tiles, each with its tile"""
+    found = []
+    while len(found) < number:
+        r, m, l = random.uniform(0, 1e-4), random.uniform(0, 3), random.uniform(-1, 3)
+        found += [(r, m, l, tile) for tile in tiles_with(m, l, drawn)]
+    return found
+
+
 # ---- Ages
 
 textbook = {(UNIT, 0, 0): 1 / 2, (7 * UNIT // 10, 3 * UNIT // 10, 0): 0.528326201094, (UNIT // 2, 2 * UNIT, 0): 0.482249643765}
@@ -78,8 +98,15 @@ report("V3", [(universe, bound, age) for universe, bound, age in zip(universes, 
               if bound is None or not bound[0] <= age <= bound[1]],
        f"the bounds of {len(universes)} random universes enclose astropy's ages")
 
-presets = json.loads((DATA / "presets.json").read_text(encoding="utf-8"))["presets"]
-ages = {age["name"]: age for age in json.loads((DATA / "ages.json").read_text(encoding="utf-8"))["ages"]}
+wrong = []
+for r, m, l, tile in in_tiles(published("age-map"), 300):
+    low, high = ((one + of_r * r + of_m * m + of_l * l) / 1e6 for one, of_r, of_m, of_l in (tile["low"], tile["high"]))
+    if not low <= in_hubble_times(astropy_model(r, m, l)) <= high:
+        wrong.append((r, m, l, low, high))
+report("V3", wrong, "so do the published sums at 300 random points of the tiles with ages")
+
+presets = published("presets")["presets"]
+ages = {age["name"]: age for age in published("ages")["ages"]}
 wrong, far = [], []
 for preset in presets:
     name, h0 = preset["name"], float(preset["hubble_constant"])
@@ -95,14 +122,12 @@ report("V9", far, "and both ends are within 5 million years of what Planck's tea
 
 # ---- Fates
 
-fates = json.loads((DATA / "map.json").read_text(encoding="utf-8"))
+fates = published("map")
 
 
 def published_fate(m: float, l: float) -> str:
-    m, l = m * fates["unit"], l * fates["unit"]
-    [fate] = [box["fate"] for box in fates["boxes"]
-              if box["matter"][0] <= m < box["matter"][1] and box["lambda"][0] <= l < box["lambda"][1]]
-    return fate
+    [box] = tiles_with(m, l, fates, "boxes")
+    return box["fate"]
 
 
 def edge(m: float) -> float:
@@ -110,16 +135,23 @@ def edge(m: float) -> float:
     return 4 * m * cos(acos((1 - m) / m) / 3 + 4 * pi / 3) ** 3 if m > 1 else 0
 
 
-def fate_in_time(r: float, m: float, l: float) -> str:
-    """Follows the second Friedmann equation in time, until the growth stops or speeds up. Then with Λ it does so forever."""
+def follow(r: float, m: float, l: float, *ends) -> list[bool]:
+    """Follows the second Friedmann equation in time from today on, until one of these is 0. Says which one."""
     motion = lambda _, y: (y[1], y[0] * (l - m / (2 * y[0] ** 3) - r / y[0] ** 4))
+    for end in ends:
+        end.terminal = True
+    run = solve_ivp(motion, (0, 1e5), (1, 1), method="DOP853", rtol=1e-11, atol=1e-13, events=ends)
+    return [len(times) > 0 for times in run.t_events]
+
+
+def fate_in_time(r: float, m: float, l: float) -> str:
+    """Waits until the growth stops or speeds up. Then with Λ it does so forever."""
     stops = lambda _, y: y[1]
     speeds_up = lambda _, y: l - m / (2 * y[0] ** 3) - r / y[0] ** 4 - 1e-12
-    stops.terminal = speeds_up.terminal = True
     if speeds_up(0, (1, 1)) > 0:
         return "expands_forever"
-    run = solve_ivp(motion, (0, 1e5), (1, 1), method="DOP853", rtol=1e-11, atol=1e-13, events=(stops, speeds_up))
-    return "turns_back" if len(run.t_events[0]) else "expands_forever" if len(run.t_events[1]) else "neither"
+    stopped, sped_up = follow(r, m, l, stops, speeds_up)
+    return "turns_back" if stopped else "expands_forever" if sped_up else "neither"
 
 
 points = [(random.uniform(0, 3), random.uniform(-1, 3)) for _ in range(300)]
@@ -135,6 +167,23 @@ for m, l in points:
     if (fate := published_fate(m, l)) not in ("undecided", fate_in_time(r, m, l)):
         wrong.append((r, m, l, fate))
 report("V6", wrong, "and with the motion over time at the same points with radiation")
+
+wrong = []
+for r, m, l, tile in in_tiles(published("turnaround-map"), 300):
+    # E² times a⁴ is a polynomial in the size a. The expansion stops at the first size above today's where it is 0.
+    stops = min(root.real for root in numpy.roots([l, 0, 1 - r - m - l, m, r]) if abs(root.imag) < 1e-9 and root.real > 1)
+    if not tile["low"] <= 1000 * stops <= tile["high"]:
+        wrong.append((r, m, l, stops, tile))
+report("V11", wrong, "the bounds of the tiles with turnarounds enclose the zero of the expansion rate at 300 random points")
+
+wrong, crunches = [], 0
+for m, l in points:
+    r = random.uniform(0, 1e-4)
+    if published_fate(m, l) == "turns_back":
+        crunches += 1
+        if follow(r, m, l, lambda _, y: y[0] - 1e-3) != [True]:
+            wrong.append((r, m, l))
+report("V12", wrong, f"followed through time, {crunches} random universes that turn back shrink to a thousandth of today's size")
 
 undecided = sum((box["matter"][1] - box["matter"][0]) * (box["lambda"][1] - box["lambda"][0]) for box in fates["boxes"]
                 if box["fate"] == "undecided") / (fates["matter"][1] * (fates["lambda"][1] - fates["lambda"][0]))

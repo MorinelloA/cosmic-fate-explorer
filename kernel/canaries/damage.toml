@@ -22,8 +22,16 @@ stops = "//:kernel"
 check = "C15"
 what = "`turns_back` tests the least Λ in a box instead of the greatest"
 file = "src/lib.rt"
-old = "parts(lambda.1)"
-new = "parts(lambda.0)"
+old = "let (x, y) = parts(lambda.1)"
+new = "let (x, y) = parts(lambda.0)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`turns_between` mixes up the two sizes"
+file = "src/lib.rt"
+old = "until, sizes.0, sizes.1)"
+new = "until, sizes.1, sizes.0)"
 stops = "//:kernel"
 
 [[damage]]
@@ -32,6 +40,14 @@ what = "`age` rounds its upper bound down"
 file = "src/lib.rt"
 old = "as u64 + 1))"
 new = "as u64 + 0))"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`ages` makes the lower plane from the upper sums"
+file = "src/lib.rt"
+old = "beneath(deepest, shares(grid, low)?)?"
+new = "beneath(deepest, shares(grid, high)?)?"
 stops = "//:kernel"
 
 [[damage]]
@@ -48,6 +64,14 @@ what = "`parts` forgets the sign"
 file = "src/lib.rt"
 old = "else { (0, n.unsigned_abs()) }"
 new = "else { (n.unsigned_abs(), 0) }"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`by8` multiplies in 8 bits, where a product may not fit"
+file = "src/lib.rt"
+old = "a as u16 * b as u16"
+new = "a.wrapping_mul(b) as u16"
 stops = "//:kernel"
 
 [[damage]]
@@ -108,6 +132,14 @@ stops = "//:kernel"
 
 [[damage]]
 check = "C15"
+what = "`between` tests the lower size for the least matter instead of the most"
+file = "src/lib.rt"
+old = "less(r.1, m.1, from.0, from.1, 1000, low)"
+new = "less(r.1, m.0, from.0, from.1, 1000, low)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
 what = "`more` leaves out a part of the curvature"
 file = "src/lib.rt"
 old = "(by64(u, qqpp) + by64(y, qqpp))"
@@ -155,6 +187,126 @@ new = "Some((quotient as u64).isqrt() + 1)"
 stops = "//:kernel"
 
 [[damage]]
+check = "C15"
+what = "`first` rounds the pace down"
+file = "src/tiles.rt"
+old = "c as u128)? + 1;"
+new = "c as u128)? + 0;"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`strip` takes the slowest expansion for both ends of the pace"
+file = "src/tiles.rt"
+old = "root(grain, top)?"
+new = "root(grain, bottom)?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`ends` puts the upper end of a strip too low"
+file = "src/tiles.rt"
+old = "next as u16 * next as u16"
+new = "k as u16 * next as u16"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`widths` has a wrong power of the size"
+file = "src/tiles.rt"
+old = "checked_sub(by32(a2, a2))?"
+new = "checked_sub(by32(a2, b2))?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`bend` rounds down"
+file = "src/tiles.rt"
+old = ".checked_add(3)?"
+new = ".checked_add(0)?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`below` takes the larger of two numbers"
+file = "src/tiles.rt"
+old = "(if a < b { a } else { b })"
+new = "(if a < b { b } else { a })"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`above` takes the smaller of two numbers"
+file = "src/tiles.rt"
+old = "(if a < b { b } else { a })"
+new = "(if a < b { a } else { b })"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`line` rounds down"
+file = "src/tiles.rt"
+old = ".checked_mul(2_000_000)?.checked_div(sum)? + 1;"
+new = ".checked_mul(2_000_000)?.checked_div(sum)? + 0;"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`add` takes the wrong width for Λ"
+file = "src/tiles.rt"
+old = "plus(s.4, by, d6)?"
+new = "plus(s.4, by, d4)?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`plus` forgets what it adds to"
+file = "src/tiles.rt"
+old = ".checked_add(s)"
+new = ".checked_add(a)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`shares` has a wrong factor"
+file = "src/tiles.rt"
+old = "by64(8000, "
+new = "by64(6000, "
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`share` is only half as large"
+file = "src/tiles.rt"
+old = "Some(a as u64)"
+new = "Some(a as u64 / 2)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`beneath` forgets that a share is rounded"
+file = "src/tiles.rt"
+old = "one + 1 + more)?"
+new = "one + more)?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`beyond` forgets that a share is rounded"
+file = "src/tiles.rt"
+old = "a.0 as u128 + 1 + more, one)?"
+new = "a.0 as u128 + more, one)?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`minus` forgets the sign"
+file = "src/tiles.rt"
+old = "Some(-(c as i64))"
+new = "Some(c as i64)"
+stops = "//:kernel"
+
+[[damage]]
 check = "C10"
 what = "`expands_forever` says nothing about a box with radiation"
 file = "src/lib.rt"
@@ -174,11 +326,29 @@ stops = "//probe"
 
 [[damage]]
 check = "C10"
+what = "`turns_between` says nothing about a box with radiation"
+file = "src/lib.rt"
+old = "result ≡ true → specs.Everywhere (specs.TurnsBetween"
+new = "result ≡ true → radiation.1 ≡ 0 → specs.Everywhere (specs.TurnsBetween"
+proof = ["proofs/Lib.antt", "turns_between-returns-clause-claim known said =", "turns_between-returns-clause-claim known said _ ="]
+stops = "//probe"
+
+[[damage]]
+check = "C10"
 what = "`age` says something about its bounds only if the lower one is 0"
 file = "src/lib.rt"
 old = "Some (low, high) → specs.AgeBetween"
 new = "Some (low, high) → low ≡ 0 → specs.AgeBetween"
 proof = ["proofs/Lib.antt", "age-returns-clause-claim known low high same =", "age-returns-clause-claim known low high same _ ="]
+stops = "//probe"
+
+[[damage]]
+check = "C10"
+what = "`ages` says nothing about a box with radiation"
+file = "src/lib.rt"
+old = "→ specs.Everywhere (specs.AgeNear"
+new = "→ radiation.1 ≡ 0 → specs.Everywhere (specs.AgeNear"
+proof = ["proofs/Lib.antt", "ages-returns-clause-claim known low high said =", "ages-returns-clause-claim known low high said _ ="]
 stops = "//probe"
 
 [[damage]]

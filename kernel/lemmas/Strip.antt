@@ -1,0 +1,503 @@
+-- One strip of sizes, for all universes of a tile at once: q = a⁴E² stays between two whole numbers in it. So one line in q is
+-- below the pace there, and another one is above it. A line in q is a plane over the universes, since q itself is
+-- r + m a + (1 - r - m - l) a² + l a⁴.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌-◌ as ◌-ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs.Lemmas.Dawn use Dawn
+from Rattle.kernel.specs.Lemmas.Numbers use both
+from Rattle.kernel.specs.Lemmas.Rate use down, less, less-down, more, more-up, quartic, up, up_and_down
+from reals.Analysis.Continuous use HasDeriv, HasDeriv-narrow
+from reals.Analysis.Deriv use constant, identity, plus, power, scaled
+from reals.Analysis.Derivative use HasDeriv-of_Deriv, mean_value_inequality
+from reals.Analysis.Rules use HasDeriv-add, HasDeriv-mul, HasDeriv-neg
+from reals.Analysis.Sqrt use sqrt, sqrt-mul-sqrt_of_nonneg, sqrt_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use In, OrderedField, neg, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, fold-rat, mul_nonneg, reify, ≤_trans
+from reals.Field.Size use
+    mul_cancel, square_nonneg, whole-add, whole-mul, whole-pos, whole_mono, whole_nonneg, ◌≺◌
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from std.Path use refl, subst, subst₂, sym, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  abbrev curve : (c₀ c₁ c₂ c₄ p : R) → R
+  curve c₀ c₁ c₂ c₄ p = c₀ + c₁ * p + c₂ * (p * p) + c₄ * (p * p * (p * p))
+
+  -- ---- a curve between a and a + w, from its values there and from how strongly it bends
+  abbrev spread : (a w p : R) → R
+  spread a w p = p * p + p * (a + (a + w)) + (a * a + a * (a + w) + (a + w) * (a + w))
+
+  spread-in : (a w p : R) → 𝟘 ≤ a → a ≤ p → p ≤ a + w → In 𝟘 (whole 6 * ((a + w) * (a + w))) (spread a w p)
+  spread-in = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ a i j.
+        let g = a & i & j in
+        (lin (g ✕ g) unfold follows in tt, lin (g ✕ g) unfold follows in tt)
+
+  bowl : (c₀ c₁ c₂ c₄ k₂ k₄ a w p s low : R)
+      → 𝟘 ≤ k₂ → 𝟘 ≤ k₄ → c₂ ≤ k₂ → c₄ ≤ k₄
+      → a ≤ p → p ≤ a + w → In 𝟘 (whole 6 * ((a + w) * (a + w))) (spread a w p)
+      → w * w * (k₂ + whole 6 * (k₄ * ((a + w) * (a + w)))) ≤ whole 4 * s
+      → low + s ≤ curve c₀ c₁ c₂ c₄ a
+      → low + s ≤ curve c₀ c₁ c₂ c₄ (a + w)
+      → w * low ≤ w * curve c₀ c₁ c₂ c₄ p
+  bowl = over (algebra R) 11 _ λ ρ.
+      simp (reify, fold-rat ρ) λ k₂ k₄ h₂ h₄ i j sp hs ha hb.
+        let b = var 6 ⊕ var 7 in
+        let off = square (var 8 ⊕ var 8 ⊕ ⊖ (var 6) ⊕ ⊖ b) in
+        lin
+          (j ✕ ha & i ✕ hb & (i & j) ✕ (hs & off ✕ (k₂ & k₄ ✕ square b))
+            & (i & j) ✕ i ✕ j ✕ (h₂ & h₄ ✕ sp.0 & k₄ ✕ sp.1))
+          unfold follows in tt
+
+  dome : (c₀ c₁ c₂ c₄ k₂ k₄ a w p s high : R)
+      → 𝟘 ≤ k₂ → 𝟘 ≤ k₄ → 𝟘 - c₂ ≤ k₂ → 𝟘 - c₄ ≤ k₄
+      → a ≤ p → p ≤ a + w → In 𝟘 (whole 6 * ((a + w) * (a + w))) (spread a w p)
+      → w * w * (k₂ + whole 6 * (k₄ * ((a + w) * (a + w)))) ≤ whole 4 * s
+      → curve c₀ c₁ c₂ c₄ a + s ≤ high
+      → curve c₀ c₁ c₂ c₄ (a + w) + s ≤ high
+      → w * curve c₀ c₁ c₂ c₄ p ≤ w * high
+  dome = over (algebra R) 11 _ λ ρ.
+      simp (reify, fold-rat ρ) λ k₂ k₄ h₂ h₄ i j sp hs ha hb.
+        let b = var 6 ⊕ var 7 in
+        let off = square (var 8 ⊕ var 8 ⊕ ⊖ (var 6) ⊕ ⊖ b) in
+        lin
+          (j ✕ ha & i ✕ hb & (i & j) ✕ (hs & off ✕ (k₂ & k₄ ✕ square b))
+            & (i & j) ✕ i ✕ j ✕ (h₂ & h₄ ✕ sp.0 & k₄ ✕ sp.1))
+          unfold follows in tt
+
+  as_curve : (U A B X Y D p : R)
+      → up U A B X Y D p - down A B X Y D p
+        ≡ curve (A * (D * D * (D * D))) (B * (D * D * D)) ((U + Y - (A + B + X)) * (D * D)) (X - Y) p
+  as_curve = over (algebra R) 7 _ λ ρ. simp reify (to_≡ (lin (square (con Q.𝟙)) unfold follows in tt))
+
+  -- ---- less radiation, less matter and more Λ make it smaller, up to today's size
+  pub smallest : (U D p A B X Y r m l : R)
+      → 𝟘 ≤ p → p ≤ D → A ≤ r → B ≤ m → l ≤ X - Y
+      → up U A B X Y D p - down A B X Y D p ≤ up U r m l 𝟘 D p - down r m l 𝟘 D p
+  smallest = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ p d a b x.
+        let D² = square (var 1) in
+        lin (a ✕ D² ✕ d ✕ (d & p) & b ✕ D² ✕ p ✕ d & x ✕ square (var 2) ✕ d ✕ (d & p)) unfold follows in tt
+
+  largest : (U D p A B X Y r m l : R)
+      → 𝟘 ≤ p → p ≤ D → r ≤ A → m ≤ B → X - Y ≤ l
+      → up U r m l 𝟘 D p - down r m l 𝟘 D p ≤ up U A B X Y D p - down A B X Y D p
+  largest = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ p d a b x.
+        let D² = square (var 1) in
+        lin (a ✕ D² ✕ d ✕ (d & p) & b ✕ D² ✕ p ✕ d & x ✕ square (var 2) ✕ d ✕ (d & p)) unfold follows in tt
+
+  -- ---- from q to 1/√q, in units of 1/F
+  slow_enough : (F W q s top : R) → 𝟘 ≤ s * s → W * q ≤ top → s * s * top ≤ F * F * W → W * (s * s * q) ≤ W * (F * F)
+  slow_enough = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ s h k. lin (s ✕ h & k) unfold follows in tt
+
+  fast_enough : (F W q s bottom : R)
+      → 𝟘 ≤ s * s → bottom ≤ W * q → F * F * W ≤ s * s * bottom → W * (F * F) ≤ W * (s * s * q)
+  fast_enough = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ s h k. lin (s ✕ h & k) unfold follows in tt
+
+  squared : (s z q : R) → z * z ≡ q → s * s * q ≡ s * z * (s * z)
+  squared = over (algebra R) 3 _ λ ρ.
+      simp reify λ e. to_≡ (lin (multiple (var 0 ⊗ var 0) (of_≡ e)) unfold follows in tt)
+
+  -- ---- the pace f = t/z, where z = √q. Any tangent to 1/√q is below it.
+  tangent : (F s f z q t : R)
+      → 𝟘 ≤ F → 𝟘 ≤ s → 𝟘 ≤ f → 𝟘 ≤ z → f * z ≡ t → z * z ≡ q
+      → t * (whole 3 * (F * F * s) - s * s * s * q) ≤ whole 2 * (F * F * F) * f
+  tangent = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ F s f z e h.
+        let S = var 1 in
+        let S³ = S ⊗ S ⊗ S in
+        lin
+          (f ✕ square (var 0 ⊕ ⊖ (S ⊗ var 3)) ✕ (F & s ✕ z)
+            & multiple (con (3 // 1) ⊗ (var 0 ⊗ var 0 ⊗ S) ⊕ ⊖ (S³ ⊗ var 4)) (of_≡ e)
+            & multiple (S³ ⊗ var 2 ⊗ var 3) (of_≡ h))
+          unfold follows in tt
+
+  -- The chord between two values of 1/√q is above it, in between.
+  chord : (F s g α β f z q t : R)
+      → 𝟘 ≤ F → 𝟘 ≤ s → 𝟘 ≤ g → 𝟘 ≤ f → 𝟘 ≤ z → f * z ≡ t → z * z ≡ q
+      → s * z ≤ F → F ≤ g * z
+      → whole 2 * (F * F * (s * s + s * g + g * g)) ≤ α * (s + g)
+      → β * (s + g) ≤ whole 2 * (s * s * (g * g))
+      → (s + g) * (whole 2 * (F * F * F) * f) ≤ (s + g) * (t * (α - β * q))
+  chord = over (algebra R) 9 _ λ ρ.
+      simp (reify, fold-rat ρ) λ F s g f z e h below above a b.
+        let sum = var 1 ⊕ var 2 in
+        lin
+          (f ✕ z ✕ a & f ✕ z ✕ z ✕ z ✕ b & f ✕ below ✕ above ✕ (F ✕ (s & g) & s ✕ g ✕ z)
+            & multiple (sum ⊗ (var 3 ⊕ ⊖ (var 4 ⊗ var 7))) (of_≡ e)
+            & multiple (sum ⊗ (var 4 ⊗ (var 5 ⊗ var 6))) (of_≡ h))
+          unfold follows in tt
+
+  -- ---- from whole numbers to curves
+  apart : (x s d t : R) → x + s + d ≤ t → x + s ≤ t - d
+  apart = over (algebra R) 4 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  apart' : (x s d t : R) → t + s ≤ x + d → t - d + s ≤ x
+  apart' = over (algebra R) 4 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  bend : (U S Y K D : R) → U + Y ≤ K + S → (U + Y - S) * (D * D) ≤ K * (D * D)
+  bend = over (algebra R) 5 _ λ ρ. simp reify λ h. lin (h ✕ square (var 4)) unfold follows in tt
+
+  bend' : (U S Y K D : R) → S ≤ K + (U + Y) → 𝟘 - (U + Y - S) * (D * D) ≤ K * (D * D)
+  bend' = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin (h ✕ square (var 4)) unfold follows in tt
+
+  no_more : (x y : R) → 𝟘 ≤ y → x - y ≤ x
+  no_more = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  no_less : (x y : R) → 𝟘 ≤ x → 𝟘 - (x - y) ≤ y
+  no_less = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  less_nothing : (x : R) → x ≡ x - 𝟘
+  less_nothing = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (lin (square (con Q.𝟙)) unfold follows in tt))
+
+  pub scaled_in : (D t : R) → 𝟘 ≤ D → In 𝟘 𝟙 t → In 𝟘 D (D * t)
+  scaled_in = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ d i. (lin (d ✕ i.0) unfold follows in tt, lin (d ✕ i.1) unfold follows in tt)
+
+  -- ---- the integral of t (α - β q(t)), times 12
+  abbrev pub area : (r m l α β t : R) → R
+  area r m l α β t =
+      whole 6 * (α - β * r) * t ^ 2 + whole 4 * ((𝟘 - β) * m) * t ^ 3 + whole 3 * ((𝟘 - β) * (𝟙 - r - m - l)) * t ^ 4
+        + whole 2 * ((𝟘 - β) * l) * t ^ 6
+
+  abbrev slope : (r m l α β t : R) → R
+  slope r m l α β t =
+      whole 6 * (α - β * r) * (whole 2 * t ^ 1) + whole 4 * ((𝟘 - β) * m) * (whole 3 * t ^ 2)
+        + whole 3 * ((𝟘 - β) * (𝟙 - r - m - l)) * (whole 4 * t ^ 3) + whole 2 * ((𝟘 - β) * l) * (whole 6 * t ^ 5)
+
+  upward : (r m l α β t T f κ : R)
+      → t * (α - β * quartic r m l t) ≤ κ * f
+      → 𝟘 ≤ 𝟘 * T + whole 12 * κ * f + neg (slope r m l α β t)
+  upward = over (algebra R) 9 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  downward : (r m l α β t T f κ : R)
+      → κ * f ≤ t * (α - β * quartic r m l t)
+      → 𝟘 ≤ slope r m l α β t + neg (𝟘 * T + whole 12 * κ * f)
+  downward = over (algebra R) 9 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  more_than : (w p q x y : R) → 𝟘 * w ≤ p + neg y - (q + neg x) → y - x ≤ p - q
+  more_than = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  less_than : (w p q x y : R) → 𝟘 * w ≤ y + neg p - (x + neg q) → p - q ≤ y - x
+  less_than = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  not_upward : (c t T f κ : R) → κ * f ≤ c → 𝟘 ≤ whole 12 * c * 𝟙 + neg (𝟘 * T + whole 12 * κ * f)
+  not_upward = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- ---- the same at the size a/N, times N⁶
+  abbrev pub flat : (N r m l α β a : R) → R
+  flat N r m l α β a =
+      whole 6 * (N * N * (N * N)) * ((α - β * r) * (a * a))
+        - β * (whole 4 * (N * N * N) * m * (a * a * a) + whole 3 * (N * N) * (𝟙 - r - m - l) * (a * a * (a * a))
+          + whole 2 * l * (a * a * a * (a * a * a)))
+
+  pub flattened : (N r m l α β t a : R)
+      → N * t ≡ a → N * N * N * (N * N * N) * area r m l α β t ≡ flat N r m l α β a
+  flattened = over (algebra R) 8 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let N = var 0 in
+        let β = var 5 in
+        let p = N ⊗ var 6 in
+        let a = var 7 in
+        let n² = N ⊗ N in
+        let pa = p ⊕ a in
+        let square-sum = p ⊗ p ⊕ p ⊗ a ⊕ a ⊗ a in
+        to_≡
+          (lin
+            (multiple
+              (con (6 // 1) ⊗ (n² ⊗ n²) ⊗ (var 4 ⊕ ⊖ (β ⊗ var 1)) ⊗ pa
+                ⊕ ⊖ (con (4 // 1) ⊗ (n² ⊗ N) ⊗ (β ⊗ var 2) ⊗ square-sum)
+                ⊕ ⊖ (con (3 // 1) ⊗ n² ⊗ (β ⊗ (con Q.𝟙 ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) ⊕ ⊖ (var 3))) ⊗ (pa ⊗ (p ⊗ p ⊕ a ⊗ a)))
+                ⊕ ⊖ (con (2 // 1) ⊗ (β ⊗ var 3) ⊗ ((p ⊗ p ⊗ p ⊕ a ⊗ a ⊗ a) ⊗ square-sum)))
+              (of_≡ e))
+            unfold follows in tt)
+
+  -- What five sums over strips stand for: that of α (b² - a²), and those of β (bⁿ - aⁿ) for n = 2, 3, 4 and 6.
+  abbrev pub worth : (N r m l s₂ t₂ t₃ t₄ t₆ : R) → R
+  worth N r m l s₂ t₂ t₃ t₄ t₆ =
+      whole 6 * (N * N * (N * N)) * (s₂ - r * t₂)
+        - (whole 4 * (N * N * N) * (m * t₃) + whole 3 * (N * N) * ((𝟙 - r - m - l) * t₄) + whole 2 * (l * t₆))
+
+  pub grown : (N r m l s₂ t₂ t₃ t₄ t₆ α β a b d₂ d₃ d₄ d₆ : R)
+      → d₂ + a * a ≡ b * b
+      → d₃ + a * a * a ≡ b * b * b
+      → d₄ + a * a * (a * a) ≡ b * b * (b * b)
+      → d₆ + a * a * a * (a * a * a) ≡ b * b * b * (b * b * b)
+      → worth N r m l (s₂ + α * d₂) (t₂ + β * d₂) (t₃ + β * d₃) (t₄ + β * d₄) (t₆ + β * d₆)
+        ≡ worth N r m l s₂ t₂ t₃ t₄ t₆ + (flat N r m l α β b - flat N r m l α β a)
+  grown = over (algebra R) 17 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e₂ e₃ e₄ e₆.
+        let N = var 0 in
+        let β = var 10 in
+        let n² = N ⊗ N in
+        to_≡
+          (lin
+            (multiple (n² ⊗ n² ⊗ (var 9 ⊕ ⊖ (β ⊗ var 1))) (of_≡ e₂) & multiple (n² ⊗ N ⊗ (β ⊗ var 2)) (of_≡ e₃)
+              & multiple (n² ⊗ (β ⊗ (con Q.𝟙 ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) ⊕ ⊖ (var 3)))) (of_≡ e₄)
+              & multiple (β ⊗ var 3) (of_≡ e₆))
+            unfold follows in tt)
+
+-- ---- a tile: radiation from r₀/u to r₁/u, matter from m₀/u to m₁/u, and Λ from (x₀ - y₀)/u to (x₁ - y₁)/u. Sizes are in units
+-- of 1/D, and paces in units of 1/F.
+mod _ (u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F : ℕ) where
+  abbrev pub W : ℕ
+  W = u *ₙ (D *ₙ D *ₙ (D *ₙ D))
+
+  abbrev pub grain : ℕ
+  grain = F *ₙ F *ₙ W
+
+  pub W-pos : 0 <ₙ u → 0 <ₙ D → 0 <ₙ W
+  W-pos hu hD = both _ _ hu (both _ _ (both _ _ hD hD) (both _ _ hD hD))
+
+  -- W q at the size p/D is the first less the second. This is for the universe of the tile with the smallest q,
+  abbrev pub small-more : ℕ → ℕ
+  small-more p = more u r₀ m₀ x₁ y₁ D p
+
+  abbrev pub small-less : ℕ → ℕ
+  small-less p = less r₀ m₀ x₁ y₁ D p
+
+  -- and this for the one with the largest.
+  abbrev pub large-more : ℕ → ℕ
+  large-more p = more u r₁ m₁ x₀ y₀ D p
+
+  abbrev pub large-less : ℕ → ℕ
+  large-less p = less r₁ m₁ x₀ y₀ D p
+
+  -- how strongly the square in q may bend them up or down
+  abbrev pub bends-up : ℕ
+  bends-up = u +ₙ y₁ -ₙ (r₀ +ₙ m₀ +ₙ x₁)
+
+  abbrev pub bends-down : ℕ
+  bends-down = r₁ +ₙ m₁ +ₙ x₀ -ₙ (u +ₙ y₀)
+
+  -- W q is at least `bottom` between the sizes a and a + w, and at most `top`
+  abbrev pub Floor : (a w sag bottom : ℕ) → Type 0
+  Floor a w sag bottom =
+      (w *ₙ w *ₙ (bends-up *ₙ (D *ₙ D) +ₙ 6 *ₙ (x₁ *ₙ ((a +ₙ w) *ₙ (a +ₙ w)))) ≤ₙ 4 *ₙ sag)
+      × (bottom +ₙ sag +ₙ small-less a ≤ₙ small-more a)
+      × (bottom +ₙ sag +ₙ small-less (a +ₙ w) ≤ₙ small-more (a +ₙ w))
+
+  abbrev pub Ceiling : (a w hump top : ℕ) → Type 0
+  Ceiling a w hump top =
+      (w *ₙ w *ₙ (bends-down *ₙ (D *ₙ D) +ₙ 6 *ₙ (y₀ *ₙ ((a +ₙ w) *ₙ (a +ₙ w)))) ≤ₙ 4 *ₙ hump)
+      × (large-more a +ₙ hump ≤ₙ top +ₙ large-less a)
+      × (large-more (a +ₙ w) +ₙ hump ≤ₙ top +ₙ large-less (a +ₙ w))
+
+  abbrev pub InTile : (r m l : ℝ) → Type 0
+  InTile r m l =
+      In (whole r₀) (whole r₁) (whole u * r)
+      × In (whole m₀) (whole m₁) (whole u * m)
+      × In (whole x₀ - whole y₀) (whole x₁ - whole y₁) (whole u * l)
+
+  mod _ (r m l : ℝ) (tile : InTile r m l) where
+    abbrev U : ℝ
+    U = whole u
+
+    abbrev N : ℝ
+    N = whole D
+
+    -- W q, from p = D t
+    abbrev pub here : ℝ → ℝ
+    here p = up U (U * r) (U * m) (U * l) 𝟘 N p - down (U * r) (U * m) (U * l) 𝟘 N p
+
+    pub here-is : (t : ℝ) → whole W * quartic r m l t ≡ here (N * t)
+    here-is t =
+        let e : whole {R = ℝ} W ≡ U * (N * N * (N * N)) = simp whole-mul refl in
+        subst (λ z. z * quartic r m l t ≡ here (N * t)) (sym e)
+          (up_and_down U N t (N * t) r m l (U * r) (U * m) (U * l) 𝟘 refl refl refl (less_nothing (U * l)))
+
+    pub floor : (a w sag bottom : ℕ) → 0 <ₙ w → a +ₙ w ≤ₙ D → Floor a w sag bottom
+        → (t : ℝ) → In 𝟘 𝟙 t → In (whole a) (whole a + whole w) (N * t)
+        → whole bottom ≤ whole W * quartic r m l t
+    floor a w sag bottom some fits (hs, ha, hb) t it i =
+        let p = N * t in
+        let A = whole r₀ in
+        let B = whole m₀ in
+        let X = whole x₁ in
+        let Y = whole y₁ in
+        let c₂ = (U + Y - (A + B + X)) * (N * N) in
+        let curve-at : ℝ → ℝ = λ z. curve (A * (N * N * (N * N))) (B * (N * N * N)) c₂ (X - Y) z in
+        let at-a : whole bottom + whole sag ≤ curve-at (whole a) =
+          subst (λ z. whole bottom + whole sag ≤ z) (as_curve U A B X Y N (whole a))
+            (subst₂ (λ y z. whole bottom + whole sag ≤ y - z) (more-up u r₀ m₀ x₁ y₁ D a) (less-down r₀ m₀ x₁ y₁ D a)
+              (apart _ _ _ _
+                (subst (λ z. z ≤ whole (small-more a)) (simp whole-add refl) (whole_mono ℝ _ _ ha)))) in
+        let at-b : whole bottom + whole sag ≤ curve-at (whole a + whole w) =
+          subst (λ z. whole bottom + whole sag ≤ curve-at z) (whole-add a w)
+            (subst (λ z. whole bottom + whole sag ≤ z) (as_curve U A B X Y N (whole (a +ₙ w)))
+              (subst₂ (λ y z. whole bottom + whole sag ≤ y - z) (more-up u r₀ m₀ x₁ y₁ D (a +ₙ w))
+                (less-down r₀ m₀ x₁ y₁ D (a +ₙ w))
+                (apart _ _ _ _
+                  (subst (λ z. z ≤ whole (small-more (a +ₙ w))) (simp whole-add refl) (whole_mono ℝ _ _ hb))))) in
+        let bent :
+          whole w * whole w * (whole bends-up * (N * N) + whole 6 * (X * ((whole a + whole w) * (whole a + whole w))))
+          ≤ whole 4 * whole sag =
+          subst₂ (λ y z. y ≤ z) (simp (whole-mul, whole-add) refl) (whole-mul 4 sag) (whole_mono ℝ _ _ hs) in
+        let up-most : U + Y ≤ whole bends-up + (A + B + X) =
+          subst₂ (λ y z. y ≤ z) (simp whole-add refl) (simp whole-add refl)
+            (whole_mono ℝ (u +ₙ y₁) (bends-up +ₙ (r₀ +ₙ m₀ +ₙ x₁)) omega) in
+        let inner : whole bottom ≤ curve-at p =
+          mul_cancel (whole w) _ _ (whole-pos ℝ w some)
+            (bowl (A * (N * N * (N * N))) (B * (N * N * N)) c₂ (X - Y) (whole bends-up * (N * N)) X (whole a) (whole w) p
+              (whole sag) (whole bottom) (mul_nonneg _ _ (whole_nonneg ℝ bends-up) (square_nonneg N)) (whole_nonneg ℝ x₁)
+              (bend U (A + B + X) Y (whole bends-up) N up-most) (no_more X Y (whole_nonneg ℝ y₁)) i.0 i.1
+              (spread-in (whole a) (whole w) p (whole_nonneg ℝ a) i.0 i.1) bent at-a at-b) in
+        let j = scaled_in N t (whole_nonneg ℝ D) it in
+        subst (λ z. whole bottom ≤ z) (sym (here-is t))
+          (≤_trans _ _ _ (subst (λ z. whole bottom ≤ z) (sym (as_curve U A B X Y N p)) inner)
+            (smallest U N p A B X Y (U * r) (U * m) (U * l) j.0 j.1 tile.0.0 tile.1.0 tile.2.1))
+
+    ceiling : (a w hump top : ℕ) → 0 <ₙ w → a +ₙ w ≤ₙ D → Ceiling a w hump top
+        → (t : ℝ) → In 𝟘 𝟙 t → In (whole a) (whole a + whole w) (N * t)
+        → whole W * quartic r m l t ≤ whole top
+    ceiling a w hump top some fits (hs, ha, hb) t it i =
+        let p = N * t in
+        let A = whole r₁ in
+        let B = whole m₁ in
+        let X = whole x₀ in
+        let Y = whole y₀ in
+        let c₂ = (U + Y - (A + B + X)) * (N * N) in
+        let curve-at : ℝ → ℝ = λ z. curve (A * (N * N * (N * N))) (B * (N * N * N)) c₂ (X - Y) z in
+        let at-a : curve-at (whole a) + whole hump ≤ whole top =
+          subst (λ z. z + whole hump ≤ whole top) (as_curve U A B X Y N (whole a))
+            (subst₂ (λ y z. y - z + whole hump ≤ whole top) (more-up u r₁ m₁ x₀ y₀ D a) (less-down r₁ m₁ x₀ y₀ D a)
+              (apart' _ _ _ _
+                (subst₂ (λ y z. y ≤ z) (whole-add _ _) (whole-add _ _) (whole_mono ℝ _ _ ha)))) in
+        let at-b : curve-at (whole a + whole w) + whole hump ≤ whole top =
+          subst (λ z. curve-at z + whole hump ≤ whole top) (whole-add a w)
+            (subst (λ z. z + whole hump ≤ whole top) (as_curve U A B X Y N (whole (a +ₙ w)))
+              (subst₂ (λ y z. y - z + whole hump ≤ whole top) (more-up u r₁ m₁ x₀ y₀ D (a +ₙ w))
+                (less-down r₁ m₁ x₀ y₀ D (a +ₙ w))
+                (apart' _ _ _ _
+                  (subst₂ (λ y z. y ≤ z) (whole-add _ _) (whole-add _ _) (whole_mono ℝ _ _ hb))))) in
+        let bent :
+          whole w * whole w * (whole bends-down * (N * N) + whole 6 * (Y * ((whole a + whole w) * (whole a + whole w))))
+          ≤ whole 4 * whole hump =
+          subst₂ (λ y z. y ≤ z) (simp (whole-mul, whole-add) refl) (whole-mul 4 hump) (whole_mono ℝ _ _ hs) in
+        let down-most : A + B + X ≤ whole bends-down + (U + Y) =
+          subst₂ (λ y z. y ≤ z) (simp whole-add refl) (simp whole-add refl)
+            (whole_mono ℝ (r₁ +ₙ m₁ +ₙ x₀) (bends-down +ₙ (u +ₙ y₀)) omega) in
+        let inner : curve-at p ≤ whole top =
+          mul_cancel (whole w) _ _ (whole-pos ℝ w some)
+            (dome (A * (N * N * (N * N))) (B * (N * N * N)) c₂ (X - Y) (whole bends-down * (N * N)) Y (whole a) (whole w)
+              p (whole hump) (whole top) (mul_nonneg _ _ (whole_nonneg ℝ bends-down) (square_nonneg N))
+              (whole_nonneg ℝ y₀) (bend' U (A + B + X) Y (whole bends-down) N down-most) (no_less X Y (whole_nonneg ℝ x₀))
+              i.0 i.1 (spread-in (whole a) (whole w) p (whole_nonneg ℝ a) i.0 i.1) bent at-a at-b) in
+        let j = scaled_in N t (whole_nonneg ℝ D) it in
+        subst (λ z. z ≤ whole top) (sym (here-is t))
+          (≤_trans _ _ _
+            (largest U N p A B X Y (U * r) (U * m) (U * l) j.0 j.1 tile.0.1 tile.1.1 tile.2.0)
+            (subst (λ z. z ≤ whole top) (sym (as_curve U A B X Y N p)) inner))
+
+    -- ---- the pace f of such a universe, with κ = 2 F³
+    mod _ (hu : 0 <ₙ u) (hD : 0 <ₙ D) (hF : 0 <ₙ F) (d : Dawn r m l)
+        (q₀ : (t : ℝ) → In 𝟘 𝟙 t → 𝟘 ≤ quartic r m l t) where
+      abbrev Fine : ℝ
+      Fine = whole F
+
+      abbrev pub κ : ℝ
+      κ = whole 2 * (Fine * Fine * Fine)
+
+      pub below_pace : (s : ℕ) (t : ℝ) → In 𝟘 𝟙 t
+          → t * (whole (3 *ₙ (F *ₙ F *ₙ s)) - whole (s *ₙ s *ₙ s) * quartic r m l t) ≤ κ * d.rate t
+      below_pace s t i =
+          let line : t * (whole 3 * (Fine * Fine * whole s) - whole s * whole s * whole s * quartic r m l t) ≤ κ * d.rate t =
+            tangent Fine (whole s) (d.rate t) (sqrt (quartic r m l t)) (quartic r m l t) t (whole_nonneg ℝ F)
+              (whole_nonneg ℝ s) (d.nonneg t i) (sqrt_nonneg _) (d.balanced t i) (sqrt-mul-sqrt_of_nonneg _ (q₀ t i)) in
+          subst₂ (λ y z. t * (y - z * quartic r m l t) ≤ κ * d.rate t) (sym (simp whole-mul refl))
+            (sym (simp whole-mul refl)) line
+
+      pub above_pace : (a w sag bottom hump top slow fast one by : ℕ) → 0 <ₙ w → a +ₙ w ≤ₙ D
+          → Floor a w sag bottom
+          → Ceiling a w hump top
+          → slow *ₙ slow *ₙ top ≤ₙ grain
+          → grain ≤ₙ fast *ₙ fast *ₙ bottom
+          → 2 *ₙ (F *ₙ F *ₙ (slow *ₙ slow +ₙ slow *ₙ fast +ₙ fast *ₙ fast)) ≤ₙ one *ₙ (slow +ₙ fast)
+          → by *ₙ (slow +ₙ fast) ≤ₙ 2 *ₙ (slow *ₙ slow *ₙ (fast *ₙ fast))
+          → (t : ℝ) → In 𝟘 𝟙 t → In (whole a) (whole a + whole w) (N * t)
+          → κ * d.rate t ≤ t * (whole one - whole by * quartic r m l t)
+      above_pace a w sag bottom hump top slow fast one by some fits low high hs hf h₁ h₂ t i j =
+          let q = quartic r m l t in
+          let z = sqrt q in
+          let zz : z * z ≡ q = sqrt-mul-sqrt_of_nonneg q (q₀ t i) in
+          let σ = whole {R = ℝ} slow in
+          let φ = whole {R = ℝ} fast in
+          let W₀ = whole-pos ℝ W (W-pos hu hD) in
+          let grain-is : whole grain ≡ Fine * Fine * whole W = simp whole-mul refl in
+          let slowly : σ * z ≤ Fine =
+            Order.≤_of_squares (algebra ℝ) _ _ (whole_nonneg ℝ F)
+              (subst (λ y. y ≤ Fine * Fine) (squared σ z q zz)
+                (mul_cancel (whole W) _ _ W₀
+                  (slow_enough Fine (whole W) q σ (whole top) (square_nonneg σ) (ceiling a w hump top some fits high t i j)
+                    (subst₂ (λ x y. x ≤ y) (simp whole-mul refl) grain-is (whole_mono ℝ _ _ hs))))) in
+          let quickly : Fine ≤ φ * z =
+            Order.≤_of_squares (algebra ℝ) _ _ (mul_nonneg _ _ (whole_nonneg ℝ fast) (sqrt_nonneg q))
+              (subst (λ y. Fine * Fine ≤ y) (squared φ z q zz)
+                (mul_cancel (whole W) _ _ W₀
+                  (fast_enough Fine (whole W) q φ (whole bottom) (square_nonneg φ) (floor a w sag bottom some fits low t i j)
+                    (subst₂ (λ x y. x ≤ y) grain-is (simp whole-mul refl) (whole_mono ℝ _ _ hf))))) in
+          let both-pos : 𝟘 ≺ σ + φ =
+            subst (λ y. 𝟘 ≺ y) (whole-add slow fast)
+              (whole-pos ℝ (slow +ₙ fast) (one_of fast slow bottom grain (both _ _ (both _ _ hF hF) (W-pos hu hD)) hf)) in
+          mul_cancel (σ + φ) _ _ both-pos
+            (chord Fine σ φ (whole one) (whole by) (d.rate t) z q t (whole_nonneg ℝ F) (whole_nonneg ℝ slow)
+              (whole_nonneg ℝ fast) (d.nonneg t i) (sqrt_nonneg q) (d.balanced t i) zz slowly quickly
+              (subst₂ (λ x y. x ≤ y) (simp (whole-mul, whole-add) refl) (simp (whole-mul, whole-add) refl)
+                (whole_mono ℝ _ _ h₁))
+              (subst₂ (λ x y. x ≤ y) (simp (whole-mul, whole-add) refl) (simp whole-mul refl) (whole_mono ℝ _ _ h₂)))
+        where
+          one_of : (f s b g : ℕ) → 0 <ₙ g → g ≤ₙ f *ₙ f *ₙ b → 0 <ₙ s +ₙ f
+          one_of zero s b g h k = absurd (let no : ⊥ = omega in no)
+          one_of (suc f) s b g h k = omega
+
+      -- ---- T is the time since size 0, up to a constant
+      mod _ (T : ℝ → ℝ) (moves : HasDeriv 𝟘 𝟙 T d.rate) where
+        area-deriv : (α β X Y : ℝ) → HasDeriv X Y (λ t. area r m l α β t) λ t. slope r m l α β t
+        area-deriv α β X Y =
+            HasDeriv-of_Deriv X Y _ _
+              (plus (plus (plus (scaled _ (power 1)) (scaled _ (power 2))) (scaled _ (power 3))) (scaled _ (power 5)))
+
+        time-deriv : (X Y : ℝ) → 𝟘 ≤ X → X ≤ Y → Y ≤ 𝟙
+            → HasDeriv X Y (λ t. whole 12 * κ * T t) λ t. 𝟘 * T t + whole 12 * κ * d.rate t
+        time-deriv X Y h k j =
+            HasDeriv-mul X Y (λ _. whole 12 * κ) (λ _. 𝟘) T d.rate k
+              (HasDeriv-of_Deriv X Y _ _ (constant (whole 12 * κ))) (HasDeriv-narrow 𝟘 𝟙 X Y T d.rate h j moves)
+
+        pub climbs : (α β X Y : ℝ) → 𝟘 ≤ X → X ≤ Y → Y ≤ 𝟙
+            → ((t : ℝ) → In X Y t → t * (α - β * quartic r m l t) ≤ κ * d.rate t)
+            → area r m l α β Y - area r m l α β X ≤ whole 12 * κ * T Y - whole 12 * κ * T X
+        climbs α β X Y h k j line =
+            more_than (Y - X) _ _ _ _
+              (mean_value_inequality X Y (λ t. whole 12 * κ * T t + neg (area r m l α β t))
+                (λ t. 𝟘 * T t + whole 12 * κ * d.rate t + neg (slope r m l α β t)) 𝟘 k
+                (HasDeriv-add X Y _ _ _ _ (time-deriv X Y h k j) (HasDeriv-neg X Y _ _ (area-deriv α β X Y)))
+                λ t i. upward r m l α β t (T t) (d.rate t) κ (line t i))
+
+        pub falls : (α β X Y : ℝ) → 𝟘 ≤ X → X ≤ Y → Y ≤ 𝟙
+            → ((t : ℝ) → In X Y t → κ * d.rate t ≤ t * (α - β * quartic r m l t))
+            → whole 12 * κ * T Y - whole 12 * κ * T X ≤ area r m l α β Y - area r m l α β X
+        falls α β X Y h k j line =
+            less_than (Y - X) _ _ _ _
+              (mean_value_inequality X Y (λ t. area r m l α β t + neg (whole 12 * κ * T t))
+                (λ t. slope r m l α β t + neg (𝟘 * T t + whole 12 * κ * d.rate t)) 𝟘 k
+                (HasDeriv-add X Y _ _ _ _ (area-deriv α β X Y) (HasDeriv-neg X Y _ _ (time-deriv X Y h k j)))
+                λ t i. downward r m l α β t (T t) (d.rate t) κ (line t i))
+
+        -- where the pace is at most c/κ
+        pub level : (c X Y : ℝ) → 𝟘 ≤ X → X ≤ Y → Y ≤ 𝟙
+            → ((t : ℝ) → In X Y t → κ * d.rate t ≤ c)
+            → whole 12 * κ * T Y - whole 12 * κ * T X ≤ whole 12 * c * Y - whole 12 * c * X
+        level c X Y h k j line =
+            less_than (Y - X) _ _ _ _
+              (mean_value_inequality X Y (λ t. whole 12 * c * t + neg (whole 12 * κ * T t))
+                (λ t. whole 12 * c * 𝟙 + neg (𝟘 * T t + whole 12 * κ * d.rate t)) 𝟘 k
+                (HasDeriv-add X Y _ _ _ _ (HasDeriv-of_Deriv X Y _ _ (scaled (whole 12 * c) identity))
+                  (HasDeriv-neg X Y _ _ (time-deriv X Y h k j)))
+                λ t i. not_upward c t (T t) (d.rate t) κ (line t i))

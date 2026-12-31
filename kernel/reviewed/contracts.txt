@@ -1,4 +1,4 @@
-The contracts of the kernel's public functions (age, expands_forever, turns_back) and the claims of the programs (//probe, //cli),
+The contracts of the kernel's public functions (age, ages, expands_forever, turns_back, turns_between) and the claims of the programs (//probe, //cli),
 as AnTT's second kernel reads them. Definitions that aren't ours are left out.
 
 "Rattle-probe-crate-proofs.Guarantee.its_claim" {𝓁} : (this_target : ThisTarget) → ◌≡◌ {1} (Inputs → Claim {0, 0}) ("Rattle-probe-contracts.piece'100001.main-guarantee" {1 ⊔ 𝓁} this_target) (λ unnamed-variable. record {always = NoIo {0}; ensures = λ status x. ◌≡◌ {0} ℕ status (\nat 42); may_panic = false; total = some usual_assumptions; detaches = false; limit = none})
@@ -8,11 +8,17 @@ as AnTT's second kernel reads them. Definitions that aren't ours are left out.
 age-contract {𝓁} : ThisTarget → FunctionContract {1 ⊔ 𝓁}
 age-contract = λ this_target. record {id = \nat 5933274683902295897; is_confined = true; Generics = age-Generics {1 ⊔ 𝓁} this_target; at_generics = λ this-declarations unnamed-variable. record {generic_args = nil {0} Concrete; constraints = nil {2 ⊔ (𝓁 + 1)} (Constraint {1 ⊔ 𝓁}); callable = "RattleDescriptions.Callable.callable" {1 ⊔ 𝓁} as_a_value (\nat 0) (λ κ. nil {0} (Lifetime × Lifetime)) (λ κ. cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (λ κ. option-Option-source {1 ⊔ 𝓁} this_target this-declarations (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u64) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁})))))) (age-Ghosts {1 ⊔ 𝓁}) (λ κ ghosts. record {requires = age-requires {1 ⊔ 𝓁} ghosts; ensures = age-ensures {1 ⊔ 𝓁} ghosts; total_if = age-total_if {1 ⊔ 𝓁}; allows = age-allows {1 ⊔ 𝓁}})}}
 
+ages-contract {𝓁} : ThisTarget → FunctionContract {1 ⊔ 𝓁}
+ages-contract = λ this_target. record {id = \nat 13343325438177073062; is_confined = true; Generics = ages-Generics {1 ⊔ 𝓁} this_target; at_generics = λ this-declarations unnamed-variable. record {generic_args = nil {0} Concrete; constraints = nil {2 ⊔ (𝓁 + 1)} (Constraint {1 ⊔ 𝓁}); callable = "RattleDescriptions.Callable.callable" {1 ⊔ 𝓁} as_a_value (\nat 0) (λ κ. nil {0} (Lifetime × Lifetime)) (λ κ. cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u8) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (λ κ. option-Option-source {1 ⊔ 𝓁} this_target this-declarations (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 8057822791792020444) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 8057822791792020444) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i64) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁})))))) (ages-Ghosts {1 ⊔ 𝓁}) (λ κ ghosts. record {requires = ages-requires {1 ⊔ 𝓁} ghosts; ensures = ages-ensures {1 ⊔ 𝓁} ghosts; total_if = ages-total_if {1 ⊔ 𝓁}; allows = ages-allows {1 ⊔ 𝓁}})}}
+
 expands_forever-contract {𝓁} : ThisTarget → FunctionContract {1 ⊔ 𝓁}
 expands_forever-contract = λ this_target. record {id = \nat 8813844513939480267; is_confined = true; Generics = expands_forever-Generics {1 ⊔ 𝓁} this_target; at_generics = λ this-declarations unnamed-variable. record {generic_args = nil {0} Concrete; constraints = nil {2 ⊔ (𝓁 + 1)} (Constraint {1 ⊔ 𝓁}); callable = "RattleDescriptions.Callable.callable" {1 ⊔ 𝓁} as_a_value (\nat 0) (λ κ. nil {0} (Lifetime × Lifetime)) (λ κ. cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 3305559096602154326) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁})))))) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (λ κ. bool_source {1 ⊔ 𝓁}) (expands_forever-Ghosts {1 ⊔ 𝓁}) (λ κ ghosts. record {requires = expands_forever-requires {1 ⊔ 𝓁} ghosts; ensures = expands_forever-ensures {1 ⊔ 𝓁} ghosts; total_if = expands_forever-total_if {1 ⊔ 𝓁}; allows = expands_forever-allows {1 ⊔ 𝓁}})}}
 
 turns_back-contract {𝓁} : ThisTarget → FunctionContract {1 ⊔ 𝓁}
 turns_back-contract = λ this_target. record {id = \nat 5962154319809523160; is_confined = true; Generics = turns_back-Generics {1 ⊔ 𝓁} this_target; at_generics = λ this-declarations unnamed-variable. record {generic_args = nil {0} Concrete; constraints = nil {2 ⊔ (𝓁 + 1)} (Constraint {1 ⊔ 𝓁}); callable = "RattleDescriptions.Callable.callable" {1 ⊔ 𝓁} as_a_value (\nat 0) (λ κ. nil {0} (Lifetime × Lifetime)) (λ κ. cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (λ κ. bool_source {1 ⊔ 𝓁}) (turns_back-Ghosts {1 ⊔ 𝓁}) (λ κ ghosts. record {requires = turns_back-requires {1 ⊔ 𝓁} ghosts; ensures = turns_back-ensures {1 ⊔ 𝓁} ghosts; total_if = turns_back-total_if {1 ⊔ 𝓁}; allows = turns_back-allows {1 ⊔ 𝓁}})}}
+
+turns_between-contract {𝓁} : ThisTarget → FunctionContract {1 ⊔ 𝓁}
+turns_between-contract = λ this_target. record {id = \nat 14404988018548827521; is_confined = true; Generics = turns_between-Generics {1 ⊔ 𝓁} this_target; at_generics = λ this-declarations unnamed-variable. record {generic_args = nil {0} Concrete; constraints = nil {2 ⊔ (𝓁 + 1)} (Constraint {1 ⊔ 𝓁}); callable = "RattleDescriptions.Callable.callable" {1 ⊔ 𝓁} as_a_value (\nat 0) (λ κ. nil {0} (Lifetime × Lifetime)) (λ κ. cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (signed_source {1 ⊔ 𝓁} i32) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (tuple_source {1 ⊔ 𝓁} (\nat 6131031293254680128) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (cons {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}) (unsigned_source {1 ⊔ 𝓁} u16) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))) (nil {2 ⊔ (𝓁 + 1)} (SourceType {1 ⊔ 𝓁}))))))) (λ κ. bool_source {1 ⊔ 𝓁}) (turns_between-Ghosts {1 ⊔ 𝓁}) (λ κ ghosts. record {requires = turns_between-requires {1 ⊔ 𝓁} ghosts; ensures = turns_between-ensures {1 ⊔ 𝓁} ghosts; total_if = turns_between-total_if {1 ⊔ 𝓁}; allows = turns_between-allows {1 ⊔ 𝓁}})}}
 
 "Rattle-probe-contracts.piece'100001.main-guarantee" {𝓁} : ThisTarget → Inputs → Claim {0, 0}
 "Rattle-probe-contracts.piece'100001.main-guarantee" = λ this_target unnamed-variable. apart_from_reports {0, 0} record {always = NoIo {0}; ensures = λ unnamed-variable' unnamed-variable''. main-ensures-as-written {1 ⊔ 𝓁} this_target (no_ghosts {1 ⊔ 𝓁}) (first_call {1 ⊔ 𝓁} (started_with unnamed-variable)) unnamed-variable'; may_panic = false; total = some usual_assumptions; detaches = false; limit = none}
@@ -36,6 +42,23 @@ age-total_if = λ this-call unit radiation matter lambda strips. AllOf {1 ⊔ �
 
 age-allows {𝓁} : ThisCall → ℕ → ℕ → ℕ → ℤ → ℕ → Effects {1 ⊔ 𝓁}
 age-allows = λ this-call unit radiation matter lambda strips. keeping_to {1 ⊔ 𝓁} no_more (any_among {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Effects {1 ⊔ 𝓁}))) (age-panics_only_if {1 ⊔ 𝓁} this-call unit radiation matter lambda strips)
+
+record ages-Generics {𝓁} (this_target : ThisTarget) : Type (2 ⊔ (𝓁 + 1)) where
+
+ages-Ghosts {𝓁} : Type (1 ⊔ 𝓁)
+ages-Ghosts = Trivial {1 ⊔ 𝓁}
+
+ages-requires {𝓁} : ages-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → Type (1 ⊔ 𝓁)
+ages-requires = λ these-ghosts this-call unit radiation matter lambda strips. Trivial {1 ⊔ 𝓁}
+
+ages-ensures {𝓁} : ages-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → option-Option-Value (TupleOf (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (nil {1} (Type 0))))) → Type (1 ⊔ 𝓁)
+ages-ensures = λ these-ghosts this-call unit radiation matter lambda strips result. Raised {1, 1 ⊔ 𝓁} (ages-ensures-as-written {1 ⊔ 𝓁} these-ghosts this-call unit radiation matter lambda strips result)
+
+ages-total_if {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → Type (1 ⊔ 𝓁)
+ages-total_if = λ this-call unit radiation matter lambda strips. AllOf {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Type (1 ⊔ 𝓁)))
+
+ages-allows {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → Effects {1 ⊔ 𝓁}
+ages-allows = λ this-call unit radiation matter lambda strips. keeping_to {1 ⊔ 𝓁} no_more (any_among {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Effects {1 ⊔ 𝓁}))) (ages-panics_only_if {1 ⊔ 𝓁} this-call unit radiation matter lambda strips)
 
 record expands_forever-Generics {𝓁} (this_target : ThisTarget) : Type (2 ⊔ (𝓁 + 1)) where
 
@@ -71,6 +94,23 @@ turns_back-total_if = λ this-call unit radiation matter lambda hint. AllOf {1 �
 turns_back-allows {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Effects {1 ⊔ 𝓁}
 turns_back-allows = λ this-call unit radiation matter lambda hint. keeping_to {1 ⊔ 𝓁} no_more (any_among {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Effects {1 ⊔ 𝓁}))) (turns_back-panics_only_if {1 ⊔ 𝓁} this-call unit radiation matter lambda hint)
 
+record turns_between-Generics {𝓁} (this_target : ThisTarget) : Type (2 ⊔ (𝓁 + 1)) where
+
+turns_between-Ghosts {𝓁} : Type (1 ⊔ 𝓁)
+turns_between-Ghosts = Trivial {1 ⊔ 𝓁}
+
+turns_between-requires {𝓁} : turns_between-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Type (1 ⊔ 𝓁)
+turns_between-requires = λ these-ghosts this-call unit radiation matter lambda sizes. Trivial {1 ⊔ 𝓁}
+
+turns_between-ensures {𝓁} : turns_between-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Bool → Type (1 ⊔ 𝓁)
+turns_between-ensures = λ these-ghosts this-call unit radiation matter lambda sizes result. Raised {1, 1 ⊔ 𝓁} (turns_between-ensures-as-written {1 ⊔ 𝓁} these-ghosts this-call unit radiation matter lambda sizes result)
+
+turns_between-total_if {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Type (1 ⊔ 𝓁)
+turns_between-total_if = λ this-call unit radiation matter lambda sizes. AllOf {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Type (1 ⊔ 𝓁)))
+
+turns_between-allows {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Effects {1 ⊔ 𝓁}
+turns_between-allows = λ this-call unit radiation matter lambda sizes. keeping_to {1 ⊔ 𝓁} no_more (any_among {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Effects {1 ⊔ 𝓁}))) (turns_between-panics_only_if {1 ⊔ 𝓁} this-call unit radiation matter lambda sizes)
+
 main-ensures-as-written {𝓁} : ThisTarget → main-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → Type 0
 main-ensures-as-written = λ this_target these-ghosts unnamed-variable result. let this-call : MainCall {1 ⊔ 𝓁} = only_inputs {1 ⊔ 𝓁} unnamed-variable.ends in ◌≡◌ {0} ℕ result (\nat 42)
 
@@ -82,6 +122,12 @@ age-ensures-as-written = λ these-ghosts this-call unit radiation matter lambda 
 
 age-panics_only_if {𝓁} : ThisCall → ℕ → ℕ → ℕ → ℤ → ℕ → Type (1 ⊔ 𝓁)
 age-panics_only_if = λ this-call unit radiation matter lambda strips. AnyOf {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Type (1 ⊔ 𝓁)))
+
+ages-ensures-as-written {𝓁} : ages-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → option-Option-Value (TupleOf (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (nil {1} (Type 0))))) → Type 1
+ages-ensures-as-written = λ these-ghosts this-call unit radiation matter lambda strips result. {claim : ages-ensures-claim {1 ⊔ 𝓁} these-ghosts this-call unit radiation matter lambda strips result}
+
+ages-panics_only_if {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → Type (1 ⊔ 𝓁)
+ages-panics_only_if = λ this-call unit radiation matter lambda strips. AnyOf {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Type (1 ⊔ 𝓁)))
 
 expands_forever-ensures-as-written {𝓁} : expands_forever-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0))))) → Bool → Type 1
 expands_forever-ensures-as-written = λ these-ghosts this-call unit radiation matter lambda hint result. {claim : expands_forever-ensures-claim {1 ⊔ 𝓁} these-ghosts this-call unit radiation matter lambda hint result}
@@ -95,6 +141,12 @@ turns_back-ensures-as-written = λ these-ghosts this-call unit radiation matter 
 turns_back-panics_only_if {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Type (1 ⊔ 𝓁)
 turns_back-panics_only_if = λ this-call unit radiation matter lambda hint. AnyOf {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Type (1 ⊔ 𝓁)))
 
+turns_between-ensures-as-written {𝓁} : turns_between-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Bool → Type 1
+turns_between-ensures-as-written = λ these-ghosts this-call unit radiation matter lambda sizes result. {claim : turns_between-ensures-claim {1 ⊔ 𝓁} these-ghosts this-call unit radiation matter lambda sizes result}
+
+turns_between-panics_only_if {𝓁} : ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Type (1 ⊔ 𝓁)
+turns_between-panics_only_if = λ this-call unit radiation matter lambda sizes. AnyOf {1 ⊔ 𝓁} (nil {2 ⊔ (𝓁 + 1)} (Type (1 ⊔ 𝓁)))
+
 main-Ghosts {𝓁} : Type (1 ⊔ 𝓁)
 main-Ghosts = Trivial {1 ⊔ 𝓁}
 
@@ -104,17 +156,28 @@ main-limit = limit_of_main {𝓁} (λ unnamed-variable unnamed-variable' unnamed
 age-ensures-claim {𝓁} : age-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → ℕ → ℕ → ℤ → ℕ → option-Option-Value (TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0))))) → Type 1
 age-ensures-claim = λ these-ghosts this-call unit radiation matter lambda strips result. (low : ℕ) → (high : ℕ) → ◌≡◌ {0} (option-Option-Value (TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))))) result (some record {0 = low; 1 = high}) → AgeBetween unit radiation matter lambda low high
 
+ages-ensures-claim {𝓁} : ages-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → ℕ → option-Option-Value (TupleOf (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (nil {1} (Type 0))))) → Type 1
+ages-ensures-claim = λ these-ghosts this-call unit radiation matter lambda strips result. (low : ℤ × ℤ × ℤ × ℤ) → (high : ℤ × ℤ × ℤ × ℤ) → ◌≡◌ {0} (option-Option-Value (TupleOf (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (cons {1} (Type 0) (TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0))))))) (nil {1} (Type 0)))))) result (some record {0 = low; 1 = high}) → Everywhere (AgeNear low high) unit radiation matter lambda
+
 expands_forever-ensures-claim {𝓁} : expands_forever-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0))))) → Bool → Type 1
 expands_forever-ensures-claim = λ these-ghosts this-call unit radiation matter lambda hint result. ◌≡◌ {0} Bool result true → Everywhere ExpandsForever unit radiation matter lambda
 
 turns_back-ensures-claim {𝓁} : turns_back-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Bool → Type 1
 turns_back-ensures-claim = λ these-ghosts this-call unit radiation matter lambda hint result. ◌≡◌ {0} Bool result true → Everywhere TurnsBack unit radiation matter lambda
 
+turns_between-ensures-claim {𝓁} : turns_between-Ghosts {1 ⊔ 𝓁} → ThisCall → ℕ → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℤ (cons {1} (Type 0) ℤ (nil {1} (Type 0)))) → TupleOf (cons {1} (Type 0) ℕ (cons {1} (Type 0) ℕ (nil {1} (Type 0)))) → Bool → Type 1
+turns_between-ensures-claim = λ these-ghosts this-call unit radiation matter lambda sizes result. ◌≡◌ {0} Bool result true → Everywhere (TurnsBetween sizes.0 sizes.1) unit radiation matter lambda
+
 AgeBetween : ℕ → ℕ → ℕ → ℤ → ℕ → ℕ → Type 1
 AgeBetween = λ unit radiation matter lambda low high. "Prim.Native.Nat.◌<◌" (\nat 0) unit × (x : ℝ) × Takes (fraction radiation unit) (fraction matter unit) (signed lambda unit) (𝟘 {1} ℝ ℝ_field) (𝟙 {1} ℝ ℝ_field) x × In {1} ℝ ℝ_field (fraction low (\nat 1000000000)) (fraction high (\nat 1000000000)) x
 
 Everywhere : (ℝ → ℝ → ℝ → Type 1) → ℕ → (ℕ × ℕ) → (ℕ × ℕ) → (ℤ × ℤ) → Type 1
 Everywhere = λ fate unit radiation matter lambda. "Prim.Native.Nat.◌<◌" (\nat 0) unit × ◌≤◌ {1} ℝ ℝ_field (fraction radiation.0 unit) (fraction radiation.1 unit) × ◌≤◌ {1} ℝ ℝ_field (fraction matter.0 unit) (fraction matter.1 unit) × "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field (signed lambda.0 unit) (signed lambda.1 unit) × ((r : ℝ) → (m : ℝ) → (l : ℝ) → In {1} ℝ ℝ_field (fraction radiation.0 unit) (fraction radiation.1 unit) r → In {1} ℝ ℝ_field (fraction matter.0 unit) (fraction matter.1 unit) m → ◌≤◌ {1} ℝ ℝ_field (signed lambda.0 unit) l → "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field l (signed lambda.1 unit) → fate r m l)
+
+record AgeNear (low : ℤ × ℤ × ℤ × ℤ) (high : ℤ × ℤ × ℤ × ℤ) (r : ℝ) (m : ℝ) (l : ℝ) : Type 1 where
+  age : ℝ
+  is : Takes r m l (𝟘 {1} ℝ ℝ_field) (𝟙 {1} ℝ ℝ_field) age
+  between : In {1} ℝ ℝ_field (height low r m l) (height high r m l) age
 
 record ExpandsForever (r : ℝ) (m : ℝ) (l : ℝ) : Type 1 where
   reaches : (size : ℝ) → ◌≤◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) size → (x : ℝ) × Takes r m l (𝟙 {1} ℝ ℝ_field) size x
@@ -127,6 +190,10 @@ record TurnsBack (r : ℝ) (m : ℝ) (l : ℝ) : Type 1 where
   reaches : (size : ℝ) → ◌≤◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) size → "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field size turnaround → (x : ℝ) × Takes r m l (𝟙 {1} ℝ ℝ_field) size x × ◌≤◌ {1} ℝ ℝ_field x limit
   stops : (pos : "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) turnaround) → ◌≡◌ {1} ℝ (E² r m l turnaround pos) (𝟘 {1} ℝ ℝ_field)
   slows_down : (pos : "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) turnaround) → "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field (acceleration r m l turnaround pos) (𝟘 {1} ℝ ℝ_field)
+
+record TurnsBetween (low : ℕ) (high : ℕ) (r : ℝ) (m : ℝ) (l : ℝ) : Type 1 where
+  back : TurnsBack r m l
+  between : In {1} ℝ ℝ_field (fraction low (\nat 1000)) (fraction high (\nat 1000)) back.turnaround
 
 record Takes (r : ℝ) (m : ℝ) (l : ℝ) (from : ℝ) (to : ℝ) (time : ℝ) : Type 1 where
   pace : ℝ → ℝ
@@ -141,6 +208,9 @@ fraction = λ n unit. rat {1} ℝ ℝ_field (◌//◌ n unit)
 signed : ℤ → ℕ → ℝ
 signed = λ n unit. ◌-◌ {1} ℝ ℝ_field (fraction (positive_part n) unit) (fraction (negative_part n) unit)
 
+height : (ℤ × ℤ × ℤ × ℤ) → ℝ → ℝ → ℝ → ℝ
+height = λ plane r m l. ◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (signed plane.0 (\nat 1000000)) (◌*◌ {1} ℝ ℝ_field (signed plane.1 (\nat 1000000)) r)) (◌*◌ {1} ℝ ℝ_field (signed plane.2 (\nat 1000000)) m)) (◌*◌ {1} ℝ ℝ_field (signed plane.3 (\nat 1000000)) l)
+
 E² : ℝ → ℝ → ℝ → (a : ℝ) → "reals.Field.CompleteField.◌<◌" {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
 E² = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4))) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3)))) (◌*◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) r) m) l) (◌^◌ {1} ℝ ℝ_field i (\nat 2)))) l
 
@@ -150,6 +220,7 @@ acceleration = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) i
 These names in full:
 
 AgeBetween is Rattle-kernel-specs.AgeBetween
+AgeNear is Rattle-kernel-specs.AgeNear
 AllOf is RattleGenerated.Logic.Claims.AllOf
 AnyIo is RattleGuarantees.Guarantee.AnyIo
 AnyOf is RattleGenerated.Logic.Claims.AnyOf
@@ -178,6 +249,7 @@ ThisTarget is RattleSpecs.ThisTarget.ThisTarget
 Trivial is RattleOwnership.Formula.Forms.Trivial
 TupleOf is RattleGenerated.Logic.Types.Values.TupleOf
 TurnsBack is Rattle-kernel-specs.TurnsBack
+TurnsBetween is Rattle-kernel-specs.TurnsBetween
 Uniform is reals.Analysis.Continuous.Uniform
 Unit is Prim.Unit
 acceleration is Rattle-kernel-specs.acceleration
@@ -191,6 +263,16 @@ age-ensures-claim is Rattle-kernel-contracts.piece'100001.age-ensures-claim.@abb
 age-panics_only_if is Rattle-kernel-contracts.piece'100001.age-panics_only_if.@abbrev
 age-requires is Rattle-kernel-contracts.piece'100001.age-requires.@abbrev
 age-total_if is Rattle-kernel-contracts.piece'100001.age-total_if.@abbrev
+ages-Generics is Rattle-kernel-contracts.piece'100001.ages-Generics
+ages-Ghosts is Rattle-kernel-contracts.piece'100001.ages-Ghosts.@abbrev
+ages-allows is Rattle-kernel-contracts.piece'100001.ages-allows.@abbrev
+ages-contract is Rattle-kernel-contracts.piece'100001.ages-contract
+ages-ensures is Rattle-kernel-contracts.piece'100001.ages-ensures.@abbrev
+ages-ensures-as-written is Rattle-kernel-contracts.piece'100001.ages-ensures-as-written.@abbrev
+ages-ensures-claim is Rattle-kernel-contracts.piece'100001.ages-ensures-claim.@abbrev
+ages-panics_only_if is Rattle-kernel-contracts.piece'100001.ages-panics_only_if.@abbrev
+ages-requires is Rattle-kernel-contracts.piece'100001.ages-requires.@abbrev
+ages-total_if is Rattle-kernel-contracts.piece'100001.ages-total_if.@abbrev
 any_among is RattleGenerated.Logic.Claims.any_among
 apart_from_reports is RattleGuarantees.Guarantee.apart_from_reports
 as_a_value is RattleDescriptions.Calls.as_a_value
@@ -211,7 +293,9 @@ expands_forever-total_if is Rattle-kernel-contracts.piece'100001.expands_forever
 false is std.Bool.false
 first_call is RattleGenerated.Logic.Special.first_call
 fraction is Rattle-kernel-specs.fraction
+height is Rattle-kernel-specs.height
 i32 is RattleLanguage.Syntax.i32
+i64 is RattleLanguage.Syntax.i64
 inr is std.Logic.inr
 inv is reals.Field.CompleteField.inv
 keeping_to is RattleDescriptions.Mode.keeping_to
@@ -247,9 +331,20 @@ turns_back-ensures-claim is Rattle-kernel-contracts.piece'100001.turns_back-ensu
 turns_back-panics_only_if is Rattle-kernel-contracts.piece'100001.turns_back-panics_only_if.@abbrev
 turns_back-requires is Rattle-kernel-contracts.piece'100001.turns_back-requires.@abbrev
 turns_back-total_if is Rattle-kernel-contracts.piece'100001.turns_back-total_if.@abbrev
+turns_between-Generics is Rattle-kernel-contracts.piece'100001.turns_between-Generics
+turns_between-Ghosts is Rattle-kernel-contracts.piece'100001.turns_between-Ghosts.@abbrev
+turns_between-allows is Rattle-kernel-contracts.piece'100001.turns_between-allows.@abbrev
+turns_between-contract is Rattle-kernel-contracts.piece'100001.turns_between-contract
+turns_between-ensures is Rattle-kernel-contracts.piece'100001.turns_between-ensures.@abbrev
+turns_between-ensures-as-written is Rattle-kernel-contracts.piece'100001.turns_between-ensures-as-written.@abbrev
+turns_between-ensures-claim is Rattle-kernel-contracts.piece'100001.turns_between-ensures-claim.@abbrev
+turns_between-panics_only_if is Rattle-kernel-contracts.piece'100001.turns_between-panics_only_if.@abbrev
+turns_between-requires is Rattle-kernel-contracts.piece'100001.turns_between-requires.@abbrev
+turns_between-total_if is Rattle-kernel-contracts.piece'100001.turns_between-total_if.@abbrev
 u16 is RattleLanguage.Syntax.u16
 u32 is RattleLanguage.Syntax.u32
 u64 is RattleLanguage.Syntax.u64
+u8 is RattleLanguage.Syntax.u8
 unsigned_source is RattleOwnership.Source.unsigned_source
 usual_assumptions is RattleGuarantees.Guarantee.usual_assumptions
 ½ is reals.Field.CompleteField.½
@@ -272,5 +367,5 @@ usual_assumptions is RattleGuarantees.Guarantee.usual_assumptions
 𝟘 is reals.Field.CompleteField.𝟘
 𝟙 is reals.Field.CompleteField.𝟙
 
-SHA-256 of the hashes of all 11541 definitions beneath it: 18b461910341596956d0c5d8a47588ff09bda6787e1f1442a30add93a27e71b7
-SHA-256 of the interface that Rattle writes for programs that use the kernel: fa77ab38023f1394acb9046b75cbc0a8f51dd7fefc0990334db70e5b03917829
+SHA-256 of the hashes of all 19022 definitions beneath it: 70fcb264997d2700207c6b1ea23044a934ad1e9957a4dc3aa13eb016f7163b27
+SHA-256 of the interface that Rattle writes for programs that use the kernel: 48e5374ec2b0d925505a4ce68fa1c0f476e67908a07291c6cc309532f994884a

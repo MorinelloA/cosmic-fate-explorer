@@ -13,7 +13,7 @@
     .\dev.ps1 stop              stops the container that all commands but ci use, and keeps its state
     .\dev.ps1 clean             stops it and deletes its state
 
-    The first build, ask or review takes about ten minutes, and ask shows nothing meanwhile. ci takes about 25 each time.
+    The first build, ask or review takes about 15 minutes, and ask shows nothing meanwhile. ci takes about 25 each time.
 #>
 param(
     [Parameter(Mandatory, Position = 0)]

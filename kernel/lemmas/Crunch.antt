@@ -1,0 +1,659 @@
+-- A universe that turns back ends in a Big Crunch.
+--
+-- Its size a and the time are both functions of a quantity s that rises from below 0 to 1: a = A (1 - s²), where A is the
+-- size at which it turns back. At s = 0 the universe is there, and at s = 1 nothing is left of it. The speed is nothing
+-- special at s = 0, unlike in `Takes`, where the pace grows without limit on the way to the turnaround. So Clock.antt gives s
+-- as a function of the time, for the whole way.
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Crunches, Everywhere, E², History, TurnsBack, acceleration
+from Rattle.kernel.specs.Lemmas.Alone use one_history, shorter
+use Rattle.kernel.specs.Lemmas.Clock as Clock
+from Rattle.kernel.specs.Lemmas.Clock use Place
+from Rattle.kernel.specs.Lemmas.Numbers use fraction_nonneg
+from Rattle.kernel.specs.Lemmas.Slopes use greatest, inv_root, inv_root_nonneg, inv_root_steady, root_deriv, root_unit
+from RattleIntegers.Integer use ℤ
+from reals.Analysis.Continuous use HasDeriv, Uniform, Uniform-after, Uniform-scale
+from reals.Analysis.Deriv use Deriv, after, constant, identity, minus, plus, scaled, times
+from reals.Analysis.Derivative use HasDeriv-of_Deriv
+from reals.Analysis.Inverse use Deriv-inv, IsInv-inv_from, inv_from
+from reals.Analysis.Nets use Uniform-of_Deriv
+from reals.Analysis.Rules use HasDeriv-after, HasDeriv-same
+from reals.Analysis.Sqrt use sqrt, sqrt-mul-sqrt_of_nonneg, sqrt-pos, sqrt_mono, sqrt_nonneg, sqrt_unique
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, abs, inv, min, neg, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, <_of_gap, <_trans, algebra, fold-rat, mul-inv, mul-pos, reify, ≤_of_<, ≤_refl, ≤_trans
+from reals.Field.Size use mul_mono, ½-pos
+from reals.Field.Strict use <-min, inv-pos, inv_unique, pos_of_mul-pos, sub-pos, zero-lt-one
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from std.Logic use inr, ∥∥₁_elim, ∥∥₁_map
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- algebra. A is the size at which the universe turns back, B is 1/A, a is a size and i is 1/a.
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- the size at s, and how fast it changes with s
+  abbrev at : R → R → R
+  at A s = A * (𝟙 - s * s)
+
+  abbrev at' : R → R → R
+  at' A s = A * (𝟘 + neg (𝟙 * s + s * 𝟙))
+
+  -- (A - a) W is a² E², which is 0 at A. W itself is above 0 all the way.
+  abbrev W : (r m l A B a i : R) → R
+  W r m l A B a i = r * (B * B) * ((A + a) * (i * i)) + m * B * i + neg l * (A + a)
+
+  abbrev W' : (r m l A B a i a' : R) → R
+  W' r m l A B a i a' =
+      r * (B * B) * ((𝟘 + a') * (i * i) + (A + a) * (neg (i * i) * a' * i + i * (neg (i * i) * a'))) + m * B * (neg (i * i) * a')
+        + neg l * (𝟘 + a')
+
+  factored : (r m l A B a i : R)
+      → A * B ≡ 𝟙 → a * i ≡ 𝟙
+      → r * B ^ 4 + m * B ^ 3 + (𝟙 - r - m - l) * B ^ 2 + l ≡ 𝟘
+      → (A - a) * W r m l A B a i ≡ a ^ 2 * (r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l)
+  factored = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f z.
+        let r = var 0 in
+        let m = var 1 in
+        let k = con Q.𝟙 ⊕ ⊖ (var 0) ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) in
+        let A = var 3 in
+        let B = var 4 in
+        let i = var 6 in
+        let AB = A ⊗ B ⊕ con Q.𝟙 in
+        let ai = var 5 ⊗ i ⊕ con Q.𝟙 in
+        to_≡
+          (lin
+            (multiple (r ⊗ (i ⊗ i) ⊗ AB ⊕ m ⊗ i ⊕ (r ⊗ (B ⊗ B) ⊕ m ⊗ B ⊕ k) ⊗ AB) (of_≡ e)
+              & multiple (⊖ (r ⊗ (B ⊗ B) ⊗ ai ⊕ m ⊗ B ⊕ (r ⊗ (i ⊗ i) ⊕ m ⊗ i ⊕ k) ⊗ ai)) (of_≡ f)
+              & multiple (⊖ (A ⊗ A)) (of_≡ z))
+            unfold follows in tt)
+
+  -- the speed at s is -ρ s u, with ρ² = A and u² = W
+  first_equation : (r m l A B a i s ρ u : R)
+      → a ≡ at A s → ρ * ρ ≡ A → u * u ≡ W r m l A B a i
+      → (neg ρ * (s * u)) ^ 2 ≡ (A - a) * W r m l A B a i
+  first_equation = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g.
+        let r = var 0 in
+        let m = var 1 in
+        let A = var 3 in
+        let B = var 4 in
+        let a = var 5 in
+        let i = var 6 in
+        let s² = var 7 ⊗ var 7 in
+        let w = r ⊗ (B ⊗ B) ⊗ ((A ⊕ a) ⊗ (i ⊗ i)) ⊕ m ⊗ B ⊗ i ⊕ ⊖ (var 2) ⊗ (A ⊕ a) in
+        to_≡
+          (lin (multiple w (of_≡ e) & multiple (s² ⊗ (var 9 ⊗ var 9)) (of_≡ f) & multiple (A ⊗ s²) (of_≡ g))
+            unfold follows in tt)
+
+  -- how fast the speed changes: with s, times how fast s changes with the time
+  by_time : (ρ j s u w d : R)
+      → ρ * j ≡ ½ → u * w ≡ 𝟙 → neg ρ * (𝟙 * u + s * (½ * w * d)) * (j * u) ≡ neg (½ * (u * u + ½ * (s * d)))
+  by_time = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f.
+        let s = var 2 in
+        let u = var 3 in
+        let w = var 4 in
+        let half = con (1 // 2) in
+        to_≡
+          (lin
+            (multiple (⊖ (u ⊗ u ⊕ half ⊗ (s ⊗ (w ⊗ u ⊗ var 5)))) (of_≡ e) & multiple (⊖ (con (1 // 4) ⊗ (s ⊗ var 5))) (of_≡ f))
+            unfold follows in tt)
+
+  second_equation : (r m l A B a i s : R)
+      → A * B ≡ 𝟙 → a * i ≡ 𝟙 → a ≡ at A s
+      → neg (½ * (W r m l A B a i + ½ * (s * W' r m l A B a i (at' A s)))) ≡ a * (l - ½ * (m * i ^ 3) - r * i ^ 4)
+  second_equation = over (algebra R) 8 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g.
+        let r = var 0 in
+        let m = var 1 in
+        let A = var 3 in
+        let B = var 4 in
+        let a = var 5 in
+        let i = var 6 in
+        let i² = i ⊗ i in
+        let i³ = i ⊗ i² in
+        let half = con (1 // 2) in
+        let slope = r ⊗ (B ⊗ B) ⊗ i² ⊕ ⊖ (con (2 // 1) ⊗ (r ⊗ (B ⊗ B) ⊗ (A ⊕ a) ⊗ i³)) ⊕ ⊖ (m ⊗ B ⊗ i²) ⊕ ⊖ (var 2) in
+        to_≡
+          (lin
+            (multiple (⊖ (half ⊗ (m ⊗ i²)) ⊕ ⊖ (r ⊗ (A ⊗ B ⊕ con Q.𝟙) ⊗ i³)) (of_≡ e)
+              & multiple (half ⊗ (m ⊗ (B ⊗ i ⊕ i²)) ⊕ r ⊗ (B ⊗ B ⊗ (a ⊗ i²) ⊕ i³)) (of_≡ f)
+              & multiple (half ⊗ slope) (of_≡ g))
+            unfold follows in tt)
+
+  -- κ is how strongly gravity pulls at the turnaround
+  abbrev pull : (r m l A B : R) → R
+  pull r m l A B = r * B ^ 3 + ½ * (m * B ^ 2) - l * A
+
+  pull_is : (r m l A B : R) → A * B ≡ 𝟙 → A * (𝟘 - (l - ½ * (m * B ^ 3) - r * B ^ 4)) ≡ pull r m l A B
+  pull_is = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let B = var 4 in
+        to_≡
+          (lin (multiple (con (1 // 2) ⊗ (var 1 ⊗ (B ⊗ B)) ⊕ var 0 ⊗ (B ⊗ (B ⊗ B))) (of_≡ e)) unfold follows in tt)
+
+  -- W is at least κ
+  pulled : (r m l A B a i : R)
+      → A * B ≡ 𝟙 → a * i ≡ 𝟙
+      → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ B → B ≤ i → 𝟘 ≤ a → a ≤ A → 𝟘 ≤ pull r m l A B
+      → pull r m l A B ≤ W r m l A B a i
+  pulled = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f r m b h a k p.
+        let B = var 4 in
+        let half = con (1 // 2) in
+        let rest = p ✕ (a ✕ b) in
+        lin
+          (rest & r ✕ (b ✕ b ✕ ((a & a & k) ✕ (h ✕ (b & b & h)))) & m ✕ (b ✕ h) & m ✕ (b ✕ (b ✕ (k ✕ b)))
+            & multiple (var 0 ⊗ (B ⊗ B ⊗ B) ⊕ ⊖ (half ⊗ (var 1 ⊗ (B ⊗ B))) ⊕ var 2 ⊗ var 5) (of_≡ e))
+          unfold follows in tt
+
+  slope_is : (A s : R) → at' A s ≡ neg ((A + A) * s)
+  slope_is = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  size_moves : (A ρ j s u : R) → ρ * ρ ≡ A → ρ * j ≡ ½ → at' A s * (j * u) ≡ neg ρ * (s * u)
+  size_moves = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f.
+        let s = var 3 in
+        let u = var 4 in
+        to_≡
+          (lin
+            (multiple (con (2 // 1) ⊗ (s ⊗ (var 2 ⊗ u))) (of_≡ e) & multiple (⊖ (con (2 // 1) ⊗ (var 1 ⊗ (s ⊗ u)))) (of_≡ f))
+            unfold follows in tt)
+
+  one_over : (ρ j u w : R) → ρ * j ≡ ½ → u * w ≡ 𝟙 → (ρ + ρ) * w * (j * u) ≡ 𝟙
+  one_over = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f.
+        to_≡ (lin (multiple (con (2 // 1) ⊗ (var 2 ⊗ var 3)) (of_≡ e) & of_≡ f) unfold follows in tt)
+
+  -- places: s² is at most b² from -z to b, where z ≤ b
+  not_smaller : (A z b s : R) → 𝟘 ≤ A → z ≤ b → neg z ≤ s → s ≤ b → at A b ≤ at A s
+  not_smaller = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ a h i k. lin (a ✕ (k ✕ (h & i))) unfold follows in tt
+
+  not_larger : (A s : R) → 𝟘 ≤ A → at A s ≤ A
+  not_larger = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ a. lin (a ✕ square (var 1)) unfold follows in tt
+
+  parted : (b : R) → (𝟙 - b) * (𝟙 + b) ≡ 𝟙 - b * b
+  parted = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  one_and : (b : R) → 𝟘 ≤ b → 𝟙 ≤ 𝟙 + b
+  one_and = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  its_square : (z B : R) → z * z ≡ 𝟙 - B → B ≡ (𝟙 + z) * (𝟙 - z)
+  its_square = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  opposite : (z : R) → 𝟘 ≤ z → neg z ≤ z
+  opposite = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  gap : (x : R) → x + (𝟙 - x) ≤ 𝟙
+  gap = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+  starts_at_one : (A B z : R) → A * B ≡ 𝟙 → z * z ≡ 𝟙 - B → at A (neg z) ≡ 𝟙
+  starts_at_one = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f. to_≡ (lin (of_≡ e & multiple (⊖ (var 0)) (of_≡ f)) unfold follows in tt)
+
+  outward : (ρ z u : R) → 𝟘 ≤ ρ → 𝟘 ≤ z → 𝟘 ≤ u → 𝟘 ≤ neg ρ * (neg z * u)
+  outward = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ r z u. lin (r ✕ (z ✕ u)) unfold follows in tt
+
+  -- at the size 1 the rate is 1
+  rate_one : (r m l i : R) → i ≡ 𝟙 → 𝟙 ^ 2 * (r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l) ≡ 𝟙
+  rate_one r m l i e =
+      ap (λ i. 𝟙 ^ 2 * (r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l)) e ∙ go r m l
+    where
+      go : (r m l : R) → 𝟙 ^ 2 * (r * 𝟙 ^ 4 + m * 𝟙 ^ 3 + (𝟙 - r - m - l) * 𝟙 ^ 2 + l) ≡ 𝟙
+      go = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  as_square : (x y : R) → x ^ 2 ≡ y → x * x ≡ y
+  as_square = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  one_squared : 𝟙 * 𝟙 ≡ 𝟙 {R = R}
+  one_squared = go 𝟙
+    where
+      go : (x : R) → 𝟙 * 𝟙 ≡ 𝟙 {R = R}
+      go = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  -- the place 1 - c B/2 for a size c, which is at most 1
+  far_enough : (z B c : R) → B ≡ (𝟙 + z) * (𝟙 - z) → 𝟘 ≤ z → z ≤ 𝟙 → c ≤ 𝟙 → 𝟘 ≤ B → z ≤ 𝟙 - c * (½ * B)
+  far_enough = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e z k c b.
+        lin (c ✕ b & k ✕ k & multiple (con (1 // 2)) (of_≡ e)) unfold follows in tt
+
+  before_one : (B c : R) → 𝟙 - c * (½ * B) + c * (½ * B) ≤ 𝟙
+  before_one = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+  small_there : (A B c s : R)
+      → A * B ≡ 𝟙 → 𝟘 ≤ A → 𝟙 - c * (½ * B) ≤ s → s ≤ 𝟙 → at A s ≤ c
+  small_there = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e a h k.
+        lin (a ✕ (k ✕ k) & a ✕ h & multiple (⊖ (var 2)) (of_≡ e)) unfold follows in tt
+
+  twice_nonneg : (x : R) → 𝟘 ≤ x → 𝟘 ≤ x + x
+  twice_nonneg = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin (h & h) unfold follows in tt
+
+  twice_room : (x : R) → 𝟘 ≤ x → 𝟘 + x ≤ x + x
+  twice_room = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  halves : (x y : R) → x ≤ y → ½ * x + ½ * x ≤ y
+  halves = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  half_of : (x y : R) → x * y ≡ 𝟙 → x * (½ * y) ≡ ½
+  half_of = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (con (1 // 2)) (of_≡ e)) unfold follows in tt)
+
+  inverse_most : (A B : R) → A * B ≡ 𝟙 → 𝟙 ≤ A → 𝟘 ≤ B → B ≤ 𝟙
+  inverse_most = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e a b. lin (a ✕ b & of_≡ e) unfold follows in tt
+
+  not_negative : (x : R) → x ≤ 𝟙 → 𝟘 ≤ 𝟙 - x
+  not_negative = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- two numbers with the same inverse
+  one_inverse : (x y v w : R) → x ≡ y → x * v ≡ 𝟙 → y * w ≡ 𝟙 → v ≡ w
+  one_inverse = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g.
+        let v = var 2 in
+        let w = var 3 in
+        to_≡
+          (lin (multiple (⊖ (v ⊗ w)) (of_≡ e) & multiple w (of_≡ f) & multiple (⊖ v) (of_≡ g)) unfold follows in tt)
+
+  -- W is at most this, if 1/a is at most I
+  abbrev ceiling : (r m A B I L : R) → R
+  ceiling r m A B I L = r * (B * B) * ((A + A) * (I * I)) + m * B * I + L * (A + A)
+
+  bounded : (r m l A B a i I L : R)
+      → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ B → 𝟘 ≤ a → a ≤ A → 𝟘 ≤ i → i ≤ I → neg l ≤ L → 𝟘 ≤ L
+      → W r m l A B a i ≤ ceiling r m A B I L
+  bounded = over (algebra R) 9 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m b a k i h n p.
+        let both = k & a & a in
+        lin
+          (r ✕ (b ✕ b ✕ (k ✕ square (var 7))) & r ✕ (b ✕ b ✕ (both ✕ (h ✕ (h & i & i)))) & m ✕ (b ✕ h) & p ✕ k & n ✕ both)
+          unfold follows in tt
+
+-- ---- the universe
+mod _ (r m l : ℝ) (r₀ : 𝟘 ≤ r) (m₀ : 𝟘 ≤ m) (back : TurnsBack r m l) where
+  abbrev A : ℝ
+  A = back.turnaround
+
+  A₀ : 𝟘 < A
+  A₀ = <_trans _ _ _ (zero-lt-one ℝ) back.larger
+
+  A₁ : 𝟘 ≤ A
+  A₁ = ≤_of_< _ _ A₀
+
+  abbrev B : ℝ
+  B = inv A (inr A₀)
+
+  B₀ : 𝟘 < B
+  B₀ = inv-pos A (inr A₀) A₀
+
+  B₁ : 𝟘 ≤ B
+  B₁ = ≤_of_< _ _ B₀
+
+  AB : A * B ≡ 𝟙
+  AB = mul-inv A (inr A₀)
+
+  -- gravity's pull at the turnaround
+  abbrev κ : ℝ
+  κ = pull r m l A B
+
+  κ₀ : 𝟘 < κ
+  κ₀ = subst (λ z. 𝟘 < z) (pull_is r m l A B AB) (mul-pos _ _ A₀ (sub-pos _ 𝟘 (back.slows_down A₀)))
+
+  ρ : ℝ
+  ρ = sqrt A
+
+  ρ₀ : 𝟘 < ρ
+  unfolding ρ
+  ρ₀ = sqrt-pos A A₀
+
+  ρρ : ρ * ρ ≡ A
+  unfolding ρ
+  ρρ = sqrt-mul-sqrt_of_nonneg A A₁
+
+  j : ℝ
+  j = ½ * inv ρ (inr ρ₀)
+
+  ρj : ρ * j ≡ ½
+  unfolding j
+  ρj = half_of ρ _ (mul-inv ρ (inr ρ₀))
+
+  -- today, s is -z
+  z : ℝ
+  z = sqrt (𝟙 - B)
+
+  z₀ : 𝟘 ≤ z
+  unfolding z
+  z₀ = sqrt_nonneg (𝟙 - B)
+
+  zz : z * z ≡ 𝟙 - B
+  unfolding z
+  zz = sqrt-mul-sqrt_of_nonneg (𝟙 - B) (not_negative B (inverse_most A B AB (≤_of_< _ _ back.larger) B₁))
+
+  z<1 : z < 𝟙
+  z<1 =
+      <_of_gap z 𝟙 (𝟙 - z)
+        (pos_of_mul-pos (𝟙 + z) (𝟙 - z) (≤_trans _ _ _ (≤_of_< _ _ (zero-lt-one ℝ)) (one_and z z₀))
+          (subst (λ x. 𝟘 < x) (its_square z B zz) B₀))
+        (gap z)
+
+  -- ---- up to the place b
+  low : Place z → ℝ
+  low b = at A b.0
+
+  low₀ : (b : Place z) → 𝟘 < low b
+  unfolding low
+  low₀ b =
+      let b₀ = ≤_trans _ _ _ z₀ b.1 in
+      mul-pos _ _ A₀
+        (subst (λ x. 𝟘 < x) (parted b.0)
+          (mul-pos _ _ (sub-pos b.0 𝟙 b.2) (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_and b.0 b₀))))
+
+  size-in : (b : Place z) (s : ℝ) → In (neg z) b.0 s → In (low b) A (at A s)
+  unfolding low
+  size-in b s i = (not_smaller A z b.0 s A₁ b.1 i.0 i.1, not_larger A s A₁)
+
+  size₀ : (b : Place z) (s : ℝ) → In (neg z) b.0 s → 𝟘 < at A s
+  size₀ b s i = <_of_<_of_≤ _ _ _ (low₀ b) (size-in b s i).0
+
+  i_ : Place z → ℝ → ℝ
+  i_ b s = inv_from (low b) (low₀ b) (at A s)
+
+  i-is : (b : Place z) (s : ℝ) (k : 𝟘 < at A s) → In (neg z) b.0 s → inv (at A s) (inr k) ≡ i_ b s
+  unfolding i_
+  i-is b s k i = IsInv-inv_from (low b) A (low₀ b) (at A s) (inr k) (size-in b s i)
+
+  i-unit : (b : Place z) (s : ℝ) → In (neg z) b.0 s → at A s * i_ b s ≡ 𝟙
+  i-unit b s i =
+      let k = size₀ b s i in
+      subst (λ x. at A s * x ≡ 𝟙) (i-is b s k i) (mul-inv (at A s) (inr k))
+
+  i₀ : (b : Place z) (s : ℝ) → In (neg z) b.0 s → 𝟘 ≤ i_ b s
+  i₀ b s i =
+      let k = size₀ b s i in
+      subst (λ x. 𝟘 ≤ x) (i-is b s k i) (≤_of_< _ _ (inv-pos (at A s) (inr k) k))
+
+  w² : Place z → ℝ → ℝ
+  w² b s = W r m l A B (at A s) (i_ b s)
+
+  high : Place z → ℝ
+  high b = ceiling r m A B (inv (low b) (inr (low₀ b))) (abs l)
+
+  w²-in : (b : Place z) (s : ℝ) → In (neg z) b.0 s → In κ (high b) (w² b s)
+  unfolding w² high
+  w²-in b s i =
+      let a = at A s in
+      let a₀ = ≤_of_< _ _ (size₀ b s i) in
+      let (more, less) = size-in b s i in
+      let unit = i-unit b s i in
+      let least = inv-pos (low b) (inr (low₀ b)) (low₀ b) in
+      (pulled r m l A B a (i_ b s) AB unit r₀ m₀ B₁
+        (greatest a (i_ b s) A B unit AB less B₁ (i₀ b s i)) a₀ less (≤_of_< _ _ κ₀),
+        bounded r m l A B a (i_ b s) _ (abs l) r₀ m₀ B₁ a₀ less (i₀ b s i)
+          (greatest (low b) _ a (i_ b s) (mul-inv (low b) (inr (low₀ b))) unit more (i₀ b s i) (≤_of_< _ _ least))
+          (Order.neg-≤-abs (algebra ℝ) l) (Order.abs_nonneg (algebra ℝ) l))
+
+  u : Place z → ℝ → ℝ
+  u b s = sqrt (w² b s)
+
+  -- 1/u
+  v : Place z → ℝ → ℝ
+  v b s = inv_root κ (high b) κ₀ (w² b s)
+
+  uv : (b : Place z) (s : ℝ) → In (neg z) b.0 s → u b s * v b s ≡ 𝟙
+  unfolding u v
+  uv b s i = root_unit κ (high b) κ₀ (w² b s) (w²-in b s i)
+
+  uu : (b : Place z) (s : ℝ) → In (neg z) b.0 s → u b s * u b s ≡ w² b s
+  unfolding u
+  uu b s i = sqrt-mul-sqrt_of_nonneg (w² b s) (≤_trans _ _ _ (≤_of_< _ _ κ₀) (w²-in b s i).0)
+
+  -- ---- their derivatives
+  size-moves : (b : Place z) → Deriv (neg z) b.0 (at A) (at' A)
+  size-moves b = scaled A (plus (constant 𝟙) (minus (times identity identity)))
+
+  i-moves : (b : Place z) → Deriv (neg z) b.0 (i_ b) (λ s. neg (i_ b s * i_ b s) * at' A s)
+  unfolding i_
+  i-moves b =
+      after (Deriv-inv (low b) A (inv_from (low b) (low₀ b)) (low₀ b) (IsInv-inv_from (low b) A (low₀ b))) (size-moves b)
+        (size-in b)
+
+  w²-moves : (b : Place z) → Deriv (neg z) b.0 (w² b) (λ s. W' r m l A B (at A s) (i_ b s) (at' A s))
+  unfolding w²
+  w²-moves b =
+      let sum = plus (constant A) (size-moves b) in
+      let i = i-moves b in
+      plus (plus (scaled (r * (B * B)) (times sum (times i i))) (scaled (m * B) i)) (scaled (neg l) sum)
+
+  u-moves : (b : Place z)
+      → Deriv (neg z) b.0 (u b) (λ s. ½ * v b s * W' r m l A B (at A s) (i_ b s) (at' A s))
+  unfolding u v
+  u-moves b = after (root_deriv κ (high b) κ₀) (w²-moves b) (w²-in b)
+
+  -- the speed at s, and how fast it changes with s
+  speed_at : Place z → ℝ → ℝ
+  speed_at b s = neg ρ * (s * u b s)
+
+  force_at : Place z → ℝ → ℝ
+  force_at b s = neg ρ * (𝟙 * u b s + s * (½ * v b s * W' r m l A B (at A s) (i_ b s) (at' A s)))
+
+  speed-moves : (b : Place z) → Deriv (neg z) b.0 (speed_at b) (force_at b)
+  unfolding speed_at force_at
+  speed-moves b = scaled (neg ρ) (times identity (u-moves b))
+
+  -- ---- the time that s takes
+  ρρ₀ : 𝟘 ≤ ρ + ρ
+  ρρ₀ = twice_nonneg ρ (≤_of_< _ _ ρ₀)
+
+  g : Place z → ℝ → ℝ
+  g b s = (ρ + ρ) * v b s
+
+  steady : (b : Place z) → Uniform (neg z) b.0 (g b)
+  unfolding g v
+  steady b =
+      Uniform-scale (neg z) b.0 (ρ + ρ) _
+        (Uniform-after (neg z) b.0 κ (high b) (inv_root κ (high b) κ₀) (w² b) (w²-in b) (inv_root_steady κ (high b) κ₀)
+          (Uniform-of_Deriv (neg z) b.0 (w² b) _ (w²-moves b)))
+
+  high₀ : (b : Place z) → 𝟘 < high b
+  high₀ b =
+      let i = w²-in b (neg z) (≤_refl _, ≤_trans _ _ _ (opposite z z₀) b.1) in
+      <_of_<_of_≤ _ _ _ κ₀ (≤_trans _ _ _ i.0 i.1)
+
+  least : Place z → ℝ
+  least b = (ρ + ρ) * inv (sqrt (high b)) (inr (sqrt-pos (high b) (high₀ b)))
+
+  some : (b : Place z) → 𝟘 < least b
+  unfolding least
+  some b =
+      let k = sqrt-pos (high b) (high₀ b) in
+      mul-pos _ _ (<_of_gap 𝟘 (ρ + ρ) ρ ρ₀ (twice_room ρ (≤_of_< _ _ ρ₀))) (inv-pos _ (inr k) k)
+
+  G : ℝ
+  G = (ρ + ρ) * inv (sqrt κ) (inr (sqrt-pos κ κ₀))
+
+  paced : (b : Place z) (s : ℝ) → In (neg z) b.0 s → In (least b) G (g b s)
+  unfolding least G g u v
+  paced b s i =
+      let unit = uv b s i in
+      let v₀ : 𝟘 ≤ v b s = inv_root_nonneg κ (high b) κ₀ (w² b s) (w²-in b s i) in
+      let k = sqrt-pos (high b) (high₀ b) in
+      let k' = sqrt-pos κ κ₀ in
+      let i = w²-in b s i in
+      (mul_mono (ρ + ρ) _ _ ρρ₀
+        (greatest (u b s) (v b s) _ _ unit (mul-inv (sqrt (high b)) (inr k)) (sqrt_mono _ _ i.1)
+          (≤_of_< _ _ (inv-pos _ (inr k) k)) v₀),
+        mul_mono (ρ + ρ) _ _ ρρ₀
+          (greatest _ _ (u b s) (v b s) (mul-inv (sqrt κ) (inr k')) unit (sqrt_mono _ _ i.0) v₀
+            (≤_of_< _ _ (inv-pos _ (inr k') k'))))
+
+  agree : (b c : Place z) (s : ℝ) → In (neg z) b.0 s → In (neg z) c.0 s → g b s ≡ g c s
+  unfolding g u w²
+  agree b c s i k =
+      let now = size₀ b s i in
+      let same_i : i_ b s ≡ i_ c s = sym (i-is b s now i) ∙ i-is c s now k in
+      ap (λ x. (ρ + ρ) * x)
+        (one_inverse _ _ _ _ (ap (λ x. sqrt (W r m l A B (at A s) x)) same_i) (uv b s i) (uv c s k))
+
+  -- ---- s and the size as functions of the time
+  s : ℝ → ℝ
+  s = Clock.reached (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  until : Place z → ℝ
+  until = Clock.total (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  until₀ : (b : Place z) → 𝟘 ≤ until b
+  unfolding until
+  until₀ = Clock.total_nonneg (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  s-in : (b : Place z) (t : ℝ) → t ≤ until b → In (neg z) b.0 (s t)
+  unfolding s until
+  s-in = Clock.reached-in (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  s-late : (b : Place z) (t : ℝ) → until b ≤ t → In b.0 𝟙 (s t)
+  unfolding s until
+  s-late = Clock.reached-late (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  s-first : s 𝟘 ≡ neg z
+  unfolding s
+  s-first = Clock.reached-first (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  s-moves : (b : Place z) → HasDeriv 𝟘 (until b) s (λ t. j * u b (s t))
+  unfolding s until g
+  s-moves b =
+      Clock.moves (neg z) z G (opposite z z₀) z<1 g least some steady paced agree b (λ x. j * u b x)
+        λ x i. one_over ρ j (u b x) (v b x) ρj (uv b x i)
+
+  size : ℝ → ℝ
+  size t = at A (s t)
+
+  alive : (b : Place z) (t : ℝ) → In 𝟘 (until b) t → 𝟘 < size t
+  unfolding size
+  alive b t i = size₀ b (s t) (s-in b t i.1)
+
+  -- ---- the two equations
+  first-at : (b : Place z) (x : ℝ) (i : In (neg z) b.0 x) (now : 𝟘 < at A x)
+      → speed_at b x ^ 2 ≡ at A x ^ 2 * E² r m l (at A x) now
+  unfolding speed_at w²
+  first-at b x i now =
+      subst (λ h. (neg ρ * (x * u b x)) ^ 2 ≡ at A x ^ 2 * (r * h ^ 4 + m * h ^ 3 + (𝟙 - r - m - l) * h ^ 2 + l))
+        (sym (i-is b x now i))
+        (first_equation r m l A B (at A x) (i_ b x) x ρ (u b x) refl ρρ (uu b x i)
+          ∙ factored r m l A B (at A x) (i_ b x) AB (i-unit b x i) (back.stops A₀))
+
+  second-at : (b : Place z) (x : ℝ) (i : In (neg z) b.0 x) (now : 𝟘 < at A x)
+      → force_at b x * (j * u b x) ≡ at A x * acceleration r m l (at A x) now
+  unfolding force_at w²
+  second-at b x i now =
+      let slope = W' r m l A B (at A x) (i_ b x) (at' A x) in
+      subst (λ h. neg ρ * (𝟙 * u b x + x * (½ * v b x * slope)) * (j * u b x) ≡ at A x * (l - ½ * (m * h ^ 3) - r * h ^ 4))
+        (sym (i-is b x now i))
+        (by_time ρ j x (u b x) (v b x) slope ρj (uv b x i)
+          ∙ ap (λ y. neg (½ * (y + ½ * (x * slope)))) (uu b x i)
+          ∙ second_equation r m l A B (at A x) (i_ b x) x AB (i-unit b x i) refl)
+
+  size-first : size 𝟘 ≡ 𝟙
+  unfolding size
+  size-first = ap (at A) s-first ∙ starts_at_one A B z AB zz
+
+  speed-first : (b : Place z) → speed_at b (s 𝟘) ≡ 𝟙
+  unfolding speed_at size u
+  speed-first b =
+      let o : In 𝟘 (until b) 𝟘 = (≤_refl 𝟘, until₀ b) in
+      let now = alive b 𝟘 o in
+      let squared : speed_at b (s 𝟘) ^ 2 ≡ 𝟙 =
+        first-at b (s 𝟘) (s-in b 𝟘 o.1) now
+          ∙ subst (λ a. (h : 𝟘 < a) → a ^ 2 * E² r m l a h ≡ 𝟙) (sym size-first)
+              (λ h. rate_one r m l _ (inv_unique 𝟙 𝟙 _ one_squared)) now in
+      let grows : 𝟘 ≤ speed_at b (s 𝟘) =
+        subst (λ x. 𝟘 ≤ neg ρ * (x * u b x)) (sym s-first)
+          (outward ρ z (u b (neg z)) (≤_of_< _ _ ρ₀) z₀ (sqrt_nonneg _)) in
+      sym (sqrt_unique 𝟙 _ grows (as_square _ _ squared)) ∙ sqrt_unique 𝟙 𝟙 (≤_of_< _ _ (zero-lt-one ℝ)) one_squared
+
+  history : (b : Place z) → History r m l (until b) size
+  unfolding size
+  history b = record {
+    speed = λ t. speed_at b (s t);
+    speedup = λ t. force_at b (s t) * (j * u b (s t));
+    moves =
+      HasDeriv-same 𝟘 (until b) _ _ _ _ (λ t i. refl)
+        (λ t i. unfold speed_at in size_moves A ρ j (s t) (u b (s t)) ρρ ρj)
+        (HasDeriv-after 𝟘 (until b) (neg z) b.0 (at A) (at' A) s (λ t. j * u b (s t)) (until₀ b)
+          (λ t i. s-in b t i.1) (HasDeriv-of_Deriv (neg z) b.0 _ _ (size-moves b)) (s-moves b));
+    speeds_up =
+      HasDeriv-after 𝟘 (until b) (neg z) b.0 (speed_at b) (force_at b) s (λ t. j * u b (s t)) (until₀ b)
+        (λ t i. s-in b t i.1) (HasDeriv-of_Deriv (neg z) b.0 _ _ (speed-moves b)) (s-moves b);
+    today = (size-first, speed-first b);
+    alive = alive b;
+    first = λ t i. first-at b (s t) (s-in b t i.1) (alive b t i);
+    second = λ t i. second-at b (s t) (s-in b t i.1) (alive b t i);
+  }
+
+  -- ---- the end
+  end : ℝ
+  end = Clock.end (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  before_end : (b : Place z) → until b < end
+  unfolding until end
+  before_end = Clock.before_end (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  soon : (t : ℝ) → t < end → ∥ ((b : Place z) × (t ≤ until b)) ∥₁
+  unfolding until end
+  soon = Clock.soon (neg z) z G (opposite z z₀) z<1 g least some steady paced agree
+
+  -- the place from which on the size is at most c
+  late : (c : ℝ) → 𝟘 < c → c ≤ 𝟙 → Place z
+  late c c₀ c₁ =
+      let room = mul-pos c (½ * B) c₀ (mul-pos ½ B (½-pos ℝ) B₀) in
+      (𝟙 - c * (½ * B), far_enough z B c (its_square z B zz) z₀ (≤_of_< _ _ z<1) c₁ B₁,
+        <_of_gap _ _ _ room (before_one B c))
+
+  late-is : (c : ℝ) (c₀ : 𝟘 < c) (c₁ : c ≤ 𝟙) → (late c c₀ c₁).0 ≡ 𝟙 - c * (½ * B)
+  unfolding late
+  late-is c c₀ c₁ = refl
+
+  pub crunches : Crunches r m l
+  crunches = record {
+    end = end;
+    size = size;
+    history = λ t _ early. ∥∥₁_map (soon t early) λ (b, near). shorter r m l (until b) t size near (history b);
+    shrinks = λ small small₀.
+      let c = min small 𝟙 in
+      let c₀ : 𝟘 < c = <-min small 𝟙 𝟘 small₀ (zero-lt-one ℝ) in
+      let c₁ : c ≤ 𝟙 = Order.min-≤_right (algebra ℝ) small 𝟙 in
+      let b = late c c₀ c₁ in
+      (until b, until₀ b, before_end b,
+        λ t h _.
+          let i = s-late b t h in
+          unfold size in
+            ≤_trans _ _ _
+              (small_there A B c (s t) AB A₁ (subst (λ x. x ≤ s t) (late-is c c₀ c₁) i.0) i.1)
+              (Order.min-≤_left (algebra ℝ) small 𝟙));
+    only = λ T other past t now early.
+      ∥∥₁_elim (soon t early) (ℝ_field.is_set _ _) λ (b, near).
+        one_history r m l t (½ * low b) size other r₀ m₀ now.0 (mul-pos ½ _ (½-pos ℝ) (low₀ b))
+          (shorter r m l (until b) t size near (history b)) (shorter r m l T t other now.1 past)
+          (λ x i. unfold size in halves _ _ (size-in b (s x) (s-in b x (≤_trans _ _ _ i.1 near))).0) t
+          (now.0, ≤_refl t);
+  }
+
+-- A universe that turns back ends in a Big Crunch, if neither its radiation nor its matter is below 0. With less than no
+-- radiation it could bounce instead, again and again.
+pub ends_in_a_crunch : (r m l : ℝ) → 𝟘 ≤ r → 𝟘 ≤ m → TurnsBack r m l → Crunches r m l
+ends_in_a_crunch r m l r₀ m₀ back = crunches r m l r₀ m₀ back
+
+-- The same for a box of universes. It has none with such a density.
+pub all_end_in_a_crunch : (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ)
+    → Everywhere TurnsBack unit radiation matter lambda → Everywhere Crunches unit radiation matter lambda
+all_end_in_a_crunch unit radiation matter lambda (some, r-in, m-in, l-in, back) =
+    (some, r-in, m-in, l-in,
+      λ r m l i j k h.
+        ends_in_a_crunch r m l (≤_trans _ _ _ (fraction_nonneg radiation.0 unit) i.0)
+          (≤_trans _ _ _ (fraction_nonneg matter.0 unit) j.0) (back r m l i j k h))

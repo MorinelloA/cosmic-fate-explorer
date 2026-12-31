@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bounds for the size at which a universe turns back",
+  "description": "A tile stands for every universe whose densities lie in its ranges, at any density of radiation in the map's range. Densities are whole numbers of 1/unit, and the upper end of a range of Λ doesn't belong to it. The kernel confirmed that each of them turns back at a size between two numbers of thousandths of today's. docs/claims.md says what that means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tier", "rattle", "contracts", "unit", "radiation", "matter", "lambda", "tiles"],
+  "properties": {
+    "tier": { "description": "How well the model is established: A is standard cosmology with radiation, matter and Λ", "const": "A" },
+    "rattle": { "description": "The commit of Rattle, the prover and compiler", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "contracts": { "description": "SHA-256 of kernel/reviewed/contracts.txt, which says what the kernel claims, down to the equations. So it stands for the version of the model", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "unit": { "description": "So many parts make one critical density", "type": "integer", "minimum": 1 },
+    "radiation": { "$ref": "#/$defs/range" },
+    "matter": { "$ref": "#/$defs/range" },
+    "lambda": { "$ref": "#/$defs/range" },
+    "tiles": {
+      "description": "No two of them overlap. A place without a tile makes no claim",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["matter", "lambda", "low", "high"],
+        "properties": {
+          "matter": { "$ref": "#/$defs/range" },
+          "lambda": { "$ref": "#/$defs/range" },
+          "low": { "type": "integer", "minimum": 1000, "maximum": 65535 },
+          "high": { "type": "integer", "minimum": 1000, "maximum": 65535 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 }
+  }
+}

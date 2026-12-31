@@ -1,6 +1,6 @@
 """Says whether the kernel is really proved. It fails if it can't tell.
 
-    python3 tools/guard proofs      the lemmas, by AnTT alone, and the fakes in kernel/canaries/proofs
+    python3 tools/guard proofs      the lemmas and the published data, by AnTT alone, and fakes of both
     python3 tools/guard kernel      the program, by Rattle, and the fakes in kernel/canaries/programs
     python3 tools/guard review      writes kernel/reviewed as it should be now. Read the difference before you commit it
 

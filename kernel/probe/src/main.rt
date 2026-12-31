@@ -3,7 +3,8 @@
 #![total]
 #![targets("x86_64-linux")]
 
-ghost { from Rattle.kernel.specs use AgeBetween, Everywhere, ExpandsForever, TurnsBack };
+ghost { from Rattle.kernel.specs use AgeBetween, AgeNear, Everywhere, ExpandsForever, TurnsBack, TurnsBetween };
+ghost { from RattleIntegers.Integer use ℤ, negative_part, positive_part };
 
 /// All that `kernel::expands_forever` promises
 fn expands_forever<level i>(
@@ -37,6 +38,22 @@ where
     kernel::turns_back(unit, radiation, matter, lambda, hint)
 }
 
+/// All that `kernel::turns_between` promises
+fn turns_between<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    sizes: (u16, u16),
+) -> bool
+where
+    i >= 1,
+    logic i
+    ensures claim { result ≡ true → Everywhere (TurnsBetween sizes.0 sizes.1) unit radiation matter lambda }
+{
+    kernel::turns_between(unit, radiation, matter, lambda, sizes)
+}
+
 /// All that `kernel::age` promises
 fn age<level i>(unit: u32, radiation: u32, matter: u32, lambda: i32, strips: u16) -> Option<(u64, u64)>
 where
@@ -47,20 +64,103 @@ where
     kernel::age(unit, radiation, matter, lambda, strips)
 }
 
-/// The status 42 follows from those promises: no universe has both fates, and one of radiation alone is half a Hubble
-/// time old.
+/// All that `kernel::ages` promises
+fn ages<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    strips: u8,
+) -> Option<((i64, i64, i64, i64), (i64, i64, i64, i64))>
+where
+    i >= 1,
+    logic i
+    ensures claim {
+        (low high : ℤ × ℤ × ℤ × ℤ) → result ≡ Some (low, high)
+            → Everywhere (AgeNear low high) unit radiation matter lambda
+    }
+{
+    kernel::ages(unit, radiation, matter, lambda, strips)
+}
+
+/// No universe has both fates.
+fn one_fate<level i>() -> bool
+where
+    i >= 1,
+    logic i
+    ensures { result ≡ true }
+{
+    let (radiation, matter, lambda) = ((0, 1), (0, 3000), (7000, 8000));
+    let both = expands_forever(10000, radiation, matter, lambda, (0, 0, 1))
+        && turns_back(10000, radiation, matter, lambda, (3, 1));
+    !both
+}
+
+/// A universe of matter alone, twice as dense as critical, turns back at twice today's size.
+fn twice_as_large<level i>() -> bool
+where
+    i >= 1,
+    logic i
+    ensures { result ≡ true }
+{
+    let sooner = turns_between(1, (0, 0), (2, 2), (0, 1), (1000, 1999));
+    let later = turns_between(1, (0, 0), (2, 2), (0, 1), (2001, 4000));
+    !sooner && !later
+}
+
+/// A universe of radiation alone, with the critical density, is half a Hubble time old.
+fn half<level i>() -> bool
+where
+    i >= 1,
+    logic i
+    ensures { result ≡ true }
+{
+    match age(1, 1, 0, 0, 1000) {
+        Some((low, high)) => low <= 500_000_000 && 500_000_000 <= high,
+        None => true,
+    }
+}
+
+/// One of matter alone, with the critical density, is two thirds of a Hubble time old.
+fn two_thirds<level i>() -> bool
+where
+    i >= 1,
+    logic i
+    ensures { result ≡ true }
+{
+    match ages(1, (0, 0), (1, 1), (0, 1), 100) {
+        Some((low, high)) => {
+            let below = sum(low.0, low.2);
+            let above = sum(high.0, high.2);
+            3 * below.0 <= 2_000_000 + 3 * below.1 && 2_000_000 + 3 * above.1 <= 3 * above.0
+        }
+        None => true,
+    }
+}
+
+/// The sum of two signed numbers, as the sums of their positive and of their negative parts
+fn sum(a: i64, b: i64) -> (u128, u128)
+    ensures {
+        (result.0 ≡ positive_part a + positive_part b) × (result.1 ≡ negative_part a + negative_part b)
+            × (result.0 < 2 ^ 100) × (result.1 < 2 ^ 100)
+    }
+{
+    let (x, y) = (a.unsigned_abs() as u128, b.unsigned_abs() as u128);
+    if a >= 0 {
+        if b >= 0 { (x + y, 0) } else { (x, y) }
+    } else if b >= 0 {
+        (y, x)
+    } else {
+        (0, x + y)
+    }
+}
+
+/// The status 42 follows from the promises of the kernel's functions.
 fn main<level i>() -> u8
 where
     i >= 1,
     logic i
     ensures { result ≡ 42 }
 {
-    let (radiation, matter, lambda) = ((0, 1), (0, 3000), (7000, 8000));
-    let both = expands_forever(10000, radiation, matter, lambda, (0, 0, 1))
-        && turns_back(10000, radiation, matter, lambda, (3, 1));
-    let half = match age(1, 1, 0, 0, 1000) {
-        Some((low, high)) => low <= 500_000_000 && 500_000_000 <= high,
-        None => true,
-    };
-    if !both && half { 42 } else { 0 }
+    if one_fate() && twice_as_large() && half() && two_thirds() { 42 } else { 0 }
 }

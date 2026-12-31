@@ -1,19 +1,20 @@
 -- What the claims mean for the kernel's answers. The program in kernel/probe relies on it.
-from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ₙ◌
-from Rattle.kernel.specs use AgeBetween, Everywhere, ExpandsForever, Takes, TurnsBack, fraction, signed
-from Rattle.kernel.specs.Lemmas.Meaning use age_of_radiation, not_both, one_time
-from Rattle.kernel.specs.Lemmas.Numbers use clear
-from RattleIntegers.Integer use pos, ℤ
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs use
+    AgeBetween, AgeNear, Everywhere, ExpandsForever, Takes, TurnsBack, TurnsBetween, fraction, height, signed
+from Rattle.kernel.specs.Lemmas.Meaning use age_of_matter, age_of_radiation, back_at_two, not_both, one_time
+from Rattle.kernel.specs.Lemmas.Numbers use clear, clear_both
+from RattleIntegers.Integer use negative_part, pos, positive_part, ℤ
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
-from reals.Field.CompleteField use OrderedField, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.CompleteField use OrderedField, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 from reals.Field.FieldLaws use algebra, fold-rat, reify, ≤_refl
-from reals.Field.Size use mul_mono, whole-add, whole_nonneg
+from reals.Field.Size use mul_mono, whole-add, whole-mul, whole_nonneg
 from reals.Rational.Rat use ◌//◌
 from reals.Rational.RatLaws use nat_reflects
-from reals.Solver.Linear use decide, lin, multiple, of_≡, over, to_≡
-from reals.Solver.Poly use con, follows
-from std.Path use subst, subst₂, ◌≡◌
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use con, follows, var
+from std.Path use refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
 -- No box gets both answers, since there is a universe in it.
 pub never_both : (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ)
@@ -33,6 +34,25 @@ mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
     where
       go : (x : R) → 𝟘 {R = R} - 𝟘 ≡ 𝟘
       go = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  -- For the universe of matter alone, only the first number c of a plane and the third one m matter. M is the million.
+  at_most : (M c r m l C₁ C₀ M₁ M₀ T : R)
+      → M * c ≡ C₁ - C₀ → M * m ≡ M₁ - M₀ → T ≡ whole 2 * M → 𝟘 ≤ M
+      → c + r * 𝟘 + m * 𝟙 + l * (𝟘 - 𝟘) ≤ rat (2 // 3)
+      → whole 3 * (C₁ + M₁) ≤ T + whole 3 * (C₀ + M₀)
+  at_most = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g n h. lin (n ✕ h & of_≡ e & of_≡ f & of_≡ (sym g)) unfold follows in tt
+
+  at_least : (M c r m l C₁ C₀ M₁ M₀ T : R)
+      → M * c ≡ C₁ - C₀ → M * m ≡ M₁ - M₀ → T ≡ whole 2 * M → 𝟘 ≤ M
+      → rat (2 // 3) ≤ c + r * 𝟘 + m * 𝟙 + l * (𝟘 - 𝟘)
+      → T + whole 3 * (C₀ + M₀) ≤ whole 3 * (C₁ + M₁)
+  at_least = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g n h. lin (n ✕ h & of_≡ (sym e) & of_≡ (sym f) & of_≡ g) unfold follows in tt
+
+  doubled : (T w : R) → w ≡ rat (2 // 1) → T * w ≡ whole 2 * T
+  doubled = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (var 0) (of_≡ e)) unfold follows in tt)
 
   halved : (x y : R) → x ≡ y + y → x * ½ ≡ y
   halved = over (algebra R) 2 _ λ ρ.
@@ -55,3 +75,43 @@ half_a_billion low high (some, age, takes, i) =
       mul_mono (whole billion) _ _ b₀ (subst (λ z. z ≤ fraction high billion) same i.1) in
     (whole_reflects low 500000000 (subst₂ (λ x y. x ≤ y) (clear low billion omega) half below),
       whole_reflects 500000000 high (subst₂ (λ x y. x ≤ y) half (clear high billion omega) beyond))
+
+-- The bounds for the turnaround of a universe of matter alone, with twice the critical density, enclose the size 2.
+pub two_thousand : (low high : ℕ) → Everywhere (TurnsBetween low high) 1 (0, 0) (2, 2) (pos 0, pos 1)
+    → (low ≤ₙ 2000) × (2000 ≤ₙ high)
+two_thousand low high every =
+    let it = every.4 𝟘 (rat (2 // 1)) (𝟘 - 𝟘) (≤_refl 𝟘, ≤_refl 𝟘) (≤_refl _, ≤_refl _) (≤_refl _) every.3 in
+    let it : TurnsBetween low high 𝟘 (rat (2 // 1)) 𝟘 =
+      subst (λ l. TurnsBetween low high 𝟘 (rat (2 // 1)) l) nothing_less it in
+    let S : ℝ = whole 1000 in
+    let nonneg = whole_nonneg ℝ 1000 in
+    let two : S * it.back.turnaround ≡ whole 2000 =
+      doubled S it.back.turnaround (back_at_two it.back) ∙ sym (whole-mul 2 1000) in
+    (whole_reflects low 2000
+        (subst₂ (λ x y. x ≤ y) (clear low 1000 omega) two (mul_mono S _ _ nonneg it.between.0)),
+      whole_reflects 2000 high
+        (subst₂ (λ x y. x ≤ y) two (clear high 1000 omega) (mul_mono S _ _ nonneg it.between.1)))
+
+-- The bounds for the age of a universe of matter alone, with the critical density, enclose two thirds.
+pub three_times_two_thirds : (low high : ℤ × ℤ × ℤ × ℤ) → Everywhere (AgeNear low high) 1 (0, 0) (1, 1) (pos 0, pos 1)
+    → (3 *ₙ (positive_part low.0 +ₙ positive_part low.2)
+        ≤ₙ 2000000 +ₙ 3 *ₙ (negative_part low.0 +ₙ negative_part low.2))
+    × (2000000 +ₙ 3 *ₙ (negative_part high.0 +ₙ negative_part high.2)
+        ≤ₙ 3 *ₙ (positive_part high.0 +ₙ positive_part high.2))
+three_times_two_thirds low high every =
+    let it = every.4 𝟘 𝟙 (𝟘 - 𝟘) (≤_refl 𝟘, ≤_refl 𝟘) (≤_refl 𝟙, ≤_refl 𝟙) (≤_refl _) every.3 in
+    let same : it.age ≡ rat (2 // 3) =
+      one_time 𝟘 𝟙 𝟘 𝟘 𝟙 (≤_refl 𝟘) it.age (rat (2 // 3)) (subst (λ l. Takes 𝟘 𝟙 l 𝟘 𝟙 it.age) nothing_less it.is)
+        age_of_matter in
+    let M : ℕ = 1000000 in
+    let nonneg = whole_nonneg ℝ M in
+    let two = whole-mul 2 M in
+    let is = λ (c : ℤ). clear_both (positive_part c) (negative_part c) M omega in
+    (whole_reflects _ _
+        (subst₂ (λ x y. x ≤ y) (simp (whole-mul, whole-add) refl) (simp (whole-mul, whole-add) refl)
+          (at_most (whole M) _ (signed low.1 M) _ (signed low.3 M) _ _ _ _ (whole 2000000) (is low.0) (is low.2) two nonneg
+            (subst (λ z. height low 𝟘 𝟙 (𝟘 - 𝟘) ≤ z) same it.between.0))),
+      whole_reflects _ _
+        (subst₂ (λ x y. x ≤ y) (simp (whole-mul, whole-add) refl) (simp (whole-mul, whole-add) refl)
+          (at_least (whole M) _ (signed high.1 M) _ (signed high.3 M) _ _ _ _ (whole 2000000) (is high.0) (is high.2) two nonneg
+            (subst (λ z. z ≤ height high 𝟘 𝟙 (𝟘 - 𝟘)) same it.between.1))))

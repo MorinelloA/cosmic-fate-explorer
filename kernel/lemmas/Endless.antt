@@ -1,0 +1,120 @@
+-- A universe that expands forever has no Big Crunch. So `Crunches` says something about how a universe ends.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.kernel.specs use Crunches, E², ExpandsForever
+from Rattle.kernel.specs.Lemmas.Alone use close_by, covered, no_steps, one_step, product_nonneg
+from Rattle.kernel.specs.Lemmas.Meaning use never_stops
+from reals.Analysis.Continuous use HasDeriv, HasDeriv-narrow
+from reals.Analysis.Derivative use mean_value_inequality
+from reals.Analysis.Rules use Uniform-of_HasDeriv, bound_of_Uniform
+from reals.Analysis.Sqrt use sqrt, sqrt-mul-sqrt_of_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, inv, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_irrefl, <_of_<_of_≤, algebra, fold-rat, mul-inv, mul-pos, rat-pos, reify, ≤_antisymm, ≤_of_<, ≤_refl, ≤_stable, ≤_trans
+from reals.Field.Size use below_whole, whole-suc, whole_nonneg, ½-pos, ≤_cases, ≤±_more
+from reals.Field.Strict use inv-pos, positive_below, zero-lt-one
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+use reals.Rational.Rat as Q
+from std.Logic use inr, ∥∥₁_elim
+from std.Path use subst, sym, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- v is the speed, a the size, s is E, and e is E²
+  speed_is : (v a s e : R) → s * s ≡ e → v ^ 2 ≡ a ^ 2 * e → v * v ≡ a * s * (a * s)
+  speed_is = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ f g.
+        to_≡ (lin (of_≡ g & multiple (⊖ (var 1 ⊗ var 1)) (of_≡ f)) unfold follows in tt)
+
+  -- The pace p is at most G. So the speed q = 1/p is at least c = 1/(1 + G).
+  pub fast_enough : (q p G c : R) → q * p ≡ 𝟙 → (𝟙 + G) * c ≡ 𝟙 → 𝟘 ≤ G → p ≤± G → c * c ≤ q * q
+  fast_enough = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g h.
+        let q² = var 0 ⊗ var 0 in
+        let c² = var 3 ⊗ var 3 in
+        let both = square (var 0 ⊗ var 3) in
+        lin
+          (both ✕ (h.0 ✕ h.1) & both ✕ g & both & multiple (⊖ (c² ⊗ (var 0 ⊗ var 1 ⊕ con Q.𝟙))) (of_≡ e)
+            & multiple (q² ⊗ (var 3 ⊗ (con Q.𝟙 ⊕ var 2) ⊕ con Q.𝟙)) (of_≡ f))
+          unfold follows in tt
+
+  at_most_one : (G c : R) → (𝟙 + G) * c ≡ 𝟙 → 𝟘 ≤ G → 𝟘 ≤ c → c ≤ 𝟙
+  at_most_one = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e g c. lin (g ✕ c & of_≡ e) unfold follows in tt
+
+  -- the speed was at least c, and has hardly changed
+  still_fast : (c v u : R) → 𝟘 ≤ c → c ≤ u → v - u ≤± ½ * c → 𝟘 ≤ v
+  still_fast = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ c h k. lin (c & h & k.0) unfold follows in tt
+
+  not_smaller : (x y d : R) → 𝟙 ≤ x → 𝟘 * d ≤ y - x → 𝟙 ≤ y
+  not_smaller = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h k. lin (h & k) unfold follows in tt
+
+  pub one_more : (L : R) → 𝟘 ≤ L → 𝟙 ≤ 𝟙 + L
+  one_more = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  below_one_more : (x L : R) → x ≤± L → x ≤ 𝟙 + L
+  below_one_more = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h.1 unfold follows in tt
+
+  too_small : (x : R) → 𝟙 ≤ x → x ≤ ½ → 𝟙 ≤ 𝟘 {R = R}
+  too_small = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h k. lin (h & k) unfold follows in tt
+
+-- Wherever the size x is at least 1, the speed v is at least c or at most -c. In a step of the length h it changes by at most
+-- half of that, so it stays above 0, and x keeps growing.
+mod _ (T c h : ℝ) (x v : ℝ → ℝ) (c₀ : 𝟘 ≤ c) (c₁ : c ≤ 𝟙) (h₀ : 𝟘 ≤ h)
+    (moves : HasDeriv 𝟘 T x v)
+    (start : (x 𝟘 ≡ 𝟙) × (v 𝟘 ≡ 𝟙))
+    (fast : (t : ℝ) → In 𝟘 T t → 𝟙 ≤ x t → c * c ≤ v t * v t)
+    (close : (s t : ℝ) → In 𝟘 T s → In 𝟘 T t → s - t ≤± h → v s - v t ≤± ½ * c) where
+  keeps_growing : (n : ℕ) (t : ℝ) → In 𝟘 T t → t ≤ whole n * h → (𝟙 ≤ x t) × (c ≤ v t)
+  keeps_growing zero t i k =
+      let now : 𝟘 ≡ t = ≤_antisymm _ _ i.0 (no_steps t h k) in
+      (subst (λ s. 𝟙 ≤ x s) now (subst (λ z. 𝟙 ≤ z) (sym start.0) (≤_refl 𝟙)),
+        subst (λ s. c ≤ v s) now (subst (λ z. c ≤ z) (sym start.1) c₁))
+  keeps_growing (suc n) t i k =
+      let a = whole n * h in
+      ≤_cases t a (λ no. (≤_stable _ _ (λ f. no λ p. f p.0), ≤_stable _ _ (λ f. no λ p. f p.1))) (keeps_growing n t i) λ later.
+        let a₀ : 𝟘 ≤ a = product_nonneg _ _ (whole_nonneg ℝ n) h₀ in
+        let a-in : In 𝟘 T a = (a₀, ≤_trans _ _ _ later i.1) in
+        let before = keeps_growing n a a-in (≤_refl a) in
+        let far : t - a ≤ h = one_step (whole n) _ h t (whole-suc n) k in
+        let forwards : (s : ℝ) → In a t s → 𝟘 ≤ v s = λ s j.
+          still_fast c (v s) (v a) c₀ before.1
+            (close s a (≤_trans _ _ _ a₀ j.0, ≤_trans _ _ _ j.1 i.1) a-in (close_by s a t h h j.0 j.1 far (≤_refl h))) in
+        let above =
+          not_smaller (x a) (x t) (t - a) before.0
+            (mean_value_inequality a t x v 𝟘 later (HasDeriv-narrow 𝟘 T a t _ _ a₀ i.1 moves) forwards) in
+        (above, Order.≤_of_squares (algebra ℝ) c (v t) (forwards t (later, ≤_refl t)) (fast t i above))
+
+pub no_crunch : (r m l : ℝ) → ExpandsForever r m l → Crunches r m l → ⊥
+no_crunch r m l forever crunch =
+    let (T, T₀, T₁, small) = crunch.shrinks ½ (½-pos ℝ) in
+    ∥∥₁_elim (crunch.history T T₀ T₁) (λ p. absurd p) λ past.
+      let (L, L₀, large) = bound_of_Uniform 𝟘 T crunch.size T₀ (Uniform-of_HasDeriv 𝟘 T _ _ T₀ past.moves) in
+      let (_, takes) = forever.reaches (𝟙 + L) (one_more L L₀) in
+      let (G, G₀, slow) = bound_of_Uniform 𝟙 (𝟙 + L) takes.pace takes.order takes.steady in
+      let pos : 𝟘 < 𝟙 + G = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more G G₀) in
+      let c = inv (𝟙 + G) (inr pos) in
+      let c-is = mul-inv (𝟙 + G) (inr pos) in
+      let c₀ = inv-pos (𝟙 + G) (inr pos) pos in
+      let c₁ = ≤_of_< _ _ c₀ in
+      let fast : (t : ℝ) → In 𝟘 T t → 𝟙 ≤ crunch.size t → c * c ≤ past.speed t * past.speed t = λ t i h.
+        let a = crunch.size t in
+        let some = past.alive t i in
+        let j : In 𝟙 (𝟙 + L) a = (h, below_one_more a L (large t i)) in
+        let e₀ = ≤_of_< _ _ (never_stops r m l 𝟙 (𝟙 + L) _ takes a some j) in
+        subst (λ z. c * c ≤ z)
+          (sym (speed_is (past.speed t) a (sqrt (E² r m l a some)) _ (sqrt-mul-sqrt_of_nonneg _ e₀) (past.first t i)))
+          (fast_enough _ (takes.pace a) G c (takes.is a some j) c-is G₀ (slow a j)) in
+      ∥∥₁_elim (positive_below (½ * c) (mul-pos _ _ (½-pos ℝ) c₀)) (λ p. absurd p) λ (ε, ε₀, below).
+        ∥∥₁_elim (Uniform-of_HasDeriv 𝟘 T _ _ T₀ past.speeds_up ε ε₀) (λ p. absurd p) λ (δ, δ₀, close).
+          let h = rat-pos ℝ δ δ₀ in
+          let h₀ = ≤_of_< _ _ h in
+          ∥∥₁_elim (below_whole (T * inv (rat δ) (inr h))) (λ p. absurd p) λ (n, enough).
+            let still =
+              keeps_growing T c (rat δ) crunch.size past.speed c₁ (at_most_one G c c-is G₀ c₁) h₀ past.moves past.today fast
+                (λ s t i j near. ≤±_more _ _ _ (close s t i j near) (≤_of_< _ _ below)) n T (T₀, ≤_refl T)
+                (covered T (rat δ) _ (whole n) (mul-inv (rat δ) (inr h)) h₀ enough) in
+            <_irrefl 𝟘 (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (too_small _ still.0 (small T (≤_refl T) T₁)))

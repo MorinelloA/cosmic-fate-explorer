@@ -22,7 +22,7 @@ FREE = re.compile(r"kernel/(src/[\w/]+\.rt|(lemmas|proofs|probe/proofs|cli/proof
 # The guard compares these with a text of its own.
 COMPARED = re.compile(r"kernel/reviewed/(contracts\.txt|files\.sha256|statements/[^/]+\.txt)")
 # What a reviewed file may consist of, so that nothing in it is invisible. A few of these look alike, such as l and 𝓁.
-CHARACTERS = {"\n", *map(chr, range(ord(" "), ord("~") + 1)), *"²½×Λκλᴿₙℕℝℤ→↔∪∫∷≡≤⊔⊤⊥◌⦃⦄𝓁𝟘𝟙"}
+CHARACTERS = {"\n", *map(chr, range(ord(" "), ord("~") + 1)), *"²½×Λκλᴿ₁ₙℕℝℤ→↔∥∪∫∷≡≤⊔⊤⊥◌⦃⦄𝓁𝟘𝟙"}
 
 
 class Fault(NamedTuple):

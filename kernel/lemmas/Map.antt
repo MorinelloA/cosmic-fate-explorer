@@ -1,8 +1,8 @@
--- The kernel's two answers about a box, worked out by the proof checker itself. tools/guard/data.py writes a theorem for each
--- box of the published map with them, so the map doesn't rest on the kernel alone.
+-- The kernel's three answers about a box, worked out by the proof checker itself. tools/guard/data.py writes a theorem for each
+-- box of the published maps with them, so these don't rest on the kernel alone.
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.kernel.specs use Everywhere, ExpandsForever, TurnsBack
-from Rattle.kernel.specs.Lemmas.Box use IsBox, sinking_below_zero, speeding, squared, stopping
+from Rattle.kernel.specs use Everywhere, ExpandsForever, TurnsBack, TurnsBetween
+from Rattle.kernel.specs.Lemmas.Box use IsBox, sinking_below_zero, speeding, squared, stopping, turning_between
 from Rattle.kernel.specs.Lemmas.Rate use less, more
 from Rattle.kernel.specs.Lemmas.Turning use rising, sinking
 from RattleIntegers.Integer use negative_part, positive_part, ℤ
@@ -28,12 +28,12 @@ eq : (m n : ℕ) → eqb m n ≡ true → m ≡ n
 eq m n = (eqb-eq-true_iff m n).0
 
 mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) where
-  abbrev is_box : Bool
+  abbrev pub is_box : Bool
   is_box =
       ltb 0 unit && leb radiation.0 radiation.1 && leb matter.0 matter.1
       && ltb (positive_part lambda.0 + negative_part lambda.1) (positive_part lambda.1 + negative_part lambda.0)
 
-  boxed : is_box ≡ true → IsBox unit radiation matter lambda
+  pub boxed : is_box ≡ true → IsBox unit radiation matter lambda
   boxed h =
       let (h, order) = both _ _ h in
       let (h, m) = both _ _ h in
@@ -98,3 +98,25 @@ mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) where
           stopping unit radiation matter lambda box _ _ p q refl refl
             (lt _ _ some, (le _ _ first, le _ _ second, lt _ _ third))
       ]
+
+  abbrev pub says_between : (low high : ℕ) → Bool
+  says_between low high =
+      let x₀ = positive_part lambda.0 in
+      let y₀ = negative_part lambda.0 in
+      let x₁ = positive_part lambda.1 in
+      let y₁ = negative_part lambda.1 in
+      is_box && leb 1000 low && leb low high
+      && ltb (less radiation.1 matter.1 x₀ y₀ 1000 low) (more unit radiation.1 matter.1 x₀ y₀ 1000 low)
+      && leb (more unit radiation.0 matter.0 x₁ y₁ 1000 high) (less radiation.0 matter.0 x₁ y₁ 1000 high)
+      && ltb (sinking radiation.1 matter.1 x₁ high) (rising unit radiation.0 matter.0 y₁ high 1000)
+
+  pub between : (low high : ℕ)
+      → says_between low high ≡ true → Everywhere (TurnsBetween low high) unit radiation matter lambda
+  between low high h =
+      let (h, falls) = both _ _ h in
+      let (h, over) = both _ _ h in
+      let (h, before) = both _ _ h in
+      let (h, order) = both _ _ h in
+      let (h, late) = both _ _ h in
+      turning_between unit radiation matter lambda (boxed h) _ _ _ _ low high refl refl refl refl
+        (le _ _ late, le _ _ order, lt _ _ before, le _ _ over, lt _ _ falls)

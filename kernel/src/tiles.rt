@@ -1,0 +1,206 @@
+//! The parts of `ages`. The sizes from 0 to 1 are cut into n strips, from (k/n)² to ((k + 1)/n)², and the numbers of a strip
+//! are those of `specs/Lemmas/Planes.antt`. Here, u, r, m and d stand for the unit, radiation, matter and n², and `from` and
+//! `until` for the two ends of Λ, each with its positive and its negative part.
+
+use crate::{by16, by32, by64, less, more, root};
+
+ghost { from RattleIntegers.Integer use ℤ };
+ghost { from Rattle.kernel.specs.Lemmas.Planes use Added, Beneath, Beyond, Is, Plane, Shares, Sums, Widths, grow };
+
+/// The pace is a whole number of 1/`PARTS`
+const PARTS: u32 = 1000;
+
+/// Up to the size 1/d, the pace is at most h/1000³. This returns what the first strip adds to the upper bound.
+pub(crate) fn first(u: u32, r: u32, m: u32, until: (u32, u32), d: u16) -> Option<u128>
+    ensures {
+        (s : ℕ) → result ≡ Some s
+            → (r' m' x y : ℕ) → Added u r r' m m' x y until.0 until.1 d types.tiles-PARTS 1 (0, 0, 0, 0, 0) (s, 0, 0, 0, 0)
+    }
+{
+    let against = r as u64 + m as u64 + until.0 as u64 + until.1 as u64;
+    let c = by32(m, d as u32).checked_sub(against)?;
+    let h = root(by64(u, 1_000_000_000_000_000_000), c as u128)? + 1;
+    Some(4 * by64(d as u32, h))
+}
+
+/// Adds the strip k to the sums.
+pub(crate) fn strip(
+    u: u32,
+    r: (u32, u32),
+    m: (u32, u32),
+    from: (u32, u32),
+    until: (u32, u32),
+    d: u16,
+    k: u8,
+    low: (u128, u128, u128, u128, u128),
+    high: (u128, u128, u128, u128, u128),
+) -> Option<((u128, u128, u128, u128, u128), (u128, u128, u128, u128, u128))>
+    requires { k + 1 < 2 ^ 8 }
+    ensures {
+        (low' high' : Sums) → result ≡ Some (low', high')
+            → Added u r.0 r.1 m.0 m.1 from.0 from.1 until.0 until.1 d types.tiles-PARTS k low high
+            → Added u r.0 r.1 m.0 m.1 from.0 from.1 until.0 until.1 d types.tiles-PARTS (k + 1) low' high'
+    }
+{
+    let (a, b, w) = ends(k);
+    let (d2, d3, d4, d6) = widths(a, b)?;
+    let up = (u as u64 + until.1 as u64).saturating_sub(r.0 as u64 + m.0 as u64 + until.0 as u64);
+    let sag = bend(up, until.0, d, b, w)?;
+    let least_a = more(u, r.0, m.0, until.0, until.1, d, a);
+    let least_b = more(u, r.0, m.0, until.0, until.1, d, b);
+    let bottom = below(least_a, less(r.0, m.0, until.0, until.1, d, a), least_b, less(r.0, m.0, until.0, until.1, d, b), sag)?;
+    let down = (r.1 as u64 + m.1 as u64 + from.0 as u64).saturating_sub(u as u64 + from.1 as u64);
+    let hump = bend(down, from.1, d, b, w)?;
+    let most_a = more(u, r.1, m.1, from.0, from.1, d, a);
+    let most_b = more(u, r.1, m.1, from.0, from.1, d, b);
+    let top = above(most_a, less(r.1, m.1, from.0, from.1, d, a), most_b, less(r.1, m.1, from.0, from.1, d, b), hump)?;
+    let grain = by64(u, by32(by16(d, d), by16(d, d))).checked_mul(1_000_000)?;
+    let slow = root(grain, top)?;
+    let fast = root(grain, bottom)? + 1;
+    let (one, by) = line(slow, fast)?;
+    let mid = ((slow + fast) / 2) as u32;
+    let more_low = add(low, by64(3_000_000, mid as u64), by64(mid, by32(mid, mid)), d2, d3, d4, d6)?;
+    let more_high = add(high, one, by, d2, d3, d4, d6)?;
+    Some((more_low, more_high))
+}
+
+/// The strip k goes from the size a/d to b/d, and w is b - a.
+fn ends(k: u8) -> (u16, u16, u16)
+    requires { k + 1 < 2 ^ 8 }
+    ensures { (result.0 ≡ k * k) × (result.1 ≡ k * k + (k + k + 1)) × (result.2 ≡ k + k + 1) }
+{
+    let next = k + 1;
+    (k as u16 * k as u16, next as u16 * next as u16, k as u16 + next as u16)
+}
+
+fn widths(a: u16, b: u16) -> Option<(u128, u128, u128, u128)>
+    ensures { (d2 d3 d4 d6 : ℕ) → result ≡ Some (d2, d3, d4, d6) → Widths a b d2 d3 d4 d6 }
+{
+    let (a2, b2) = (by16(a, a), by16(b, b));
+    let (a3, b3) = (by32(a2, a as u32), by32(b2, b as u32));
+    let d2 = b2.checked_sub(a2)?;
+    let d3 = b3.checked_sub(a3)?;
+    let d4 = by32(b2, b2).checked_sub(by32(a2, a2))?;
+    let d6 = (b3 as u128 * b3 as u128).checked_sub(a3 as u128 * a3 as u128)?;
+    Some((d2 as u128, d3 as u128, d4 as u128, d6))
+}
+
+/// How far a bent curve can be from its chord between the sizes b - w and b
+fn bend(bends: u64, x: u32, d: u16, b: u16, w: u16) -> Option<u128>
+    ensures { (s : ℕ) → result ≡ Some s → w * w * (bends * (d * d) + 6 * (x * (b * b))) ≤ 4 * s }
+{
+    let bends = (bends as u128 * by16(d, d) as u128).checked_add(6 * by64(x, by16(b, b) as u64))?;
+    Some(bends.checked_mul(by16(w, w) as u128)?.checked_add(3)? / 4)
+}
+
+fn below(more_a: u128, less_a: u128, more_b: u128, less_b: u128, sag: u128) -> Option<u128>
+    ensures { (s : ℕ) → result ≡ Some s → (s + sag + less_a ≤ more_a) × (s + sag + less_b ≤ more_b) }
+{
+    let (a, b) = (more_a.checked_sub(less_a)?, more_b.checked_sub(less_b)?);
+    (if a < b { a } else { b }).checked_sub(sag)
+}
+
+fn above(more_a: u128, less_a: u128, more_b: u128, less_b: u128, hump: u128) -> Option<u128>
+    ensures { (s : ℕ) → result ≡ Some s → (more_a + hump ≤ s + less_a) × (more_b + hump ≤ s + less_b) }
+{
+    let (a, b) = (more_a.checked_sub(less_a)?, more_b.checked_sub(less_b)?);
+    (if a < b { b } else { a }).checked_add(hump)
+}
+
+/// The chord of 1/√q between the paces `slow` and `fast`
+fn line(slow: u64, fast: u64) -> Option<(u128, u128)>
+    ensures {
+        (one by : ℕ) → result ≡ Some (one, by)
+            → (2 * (types.tiles-PARTS * types.tiles-PARTS * (slow * slow + slow * fast + fast * fast)) ≤ one * (slow + fast))
+            × (by * (slow + fast) ≤ 2 * (slow * slow * (fast * fast)))
+    }
+{
+    let (slow, fast) = (slow as u128, fast as u128);
+    let (slow2, fast2) = (slow * slow, fast * fast);
+    let sum = slow + fast;
+    let one = slow2.checked_add(slow * fast)?.checked_add(fast2)?.checked_mul(2_000_000)?.checked_div(sum)? + 1;
+    let by = slow2.checked_mul(fast2)?.checked_mul(2)?.checked_div(sum)?;
+    Some((one, by))
+}
+
+fn add(
+    s: (u128, u128, u128, u128, u128),
+    one: u128,
+    by: u128,
+    d2: u128,
+    d3: u128,
+    d4: u128,
+    d6: u128,
+) -> Option<(u128, u128, u128, u128, u128)>
+    ensures { (s' : Sums) → result ≡ Some s' → s' ≡ grow s one by d2 d3 d4 d6 }
+{
+    Some((plus(s.0, one, d2)?, plus(s.1, by, d2)?, plus(s.2, by, d3)?, plus(s.3, by, d4)?, plus(s.4, by, d6)?))
+}
+
+fn plus(s: u128, a: u128, b: u128) -> Option<u128>
+    ensures { (s' : ℕ) → result ≡ Some s' → s' ≡ s + a * b }
+{
+    a.checked_mul(b)?.checked_add(s)
+}
+
+/// The five sums in their own units, as whole numbers
+pub(crate) fn shares(d: u16, s: (u128, u128, u128, u128, u128)) -> Option<(u64, u64, u64, u64, u64)>
+    ensures { (a : Sums) → result ≡ Some a → Shares d s a }
+{
+    let d2 = by16(d, d);
+    let d3 = by32(d2, d as u32);
+    let square = by64(4000, d2 as u64);
+    let sixth = (d3 as u128 * d3 as u128).checked_mul(12000)?;
+    Some((
+        share(s.0, square)?,
+        share(s.1, square)?,
+        share(s.2, by64(6000, d3))?,
+        share(s.3, by64(8000, by32(d2, d2)))?,
+        share(s.4, sixth)?,
+    ))
+}
+
+fn share(x: u128, d: u128) -> Option<u64>
+    ensures { (a : ℕ) → result ≡ Some a → (a * d ≤ x) × (x ≤ (a + 1) * d) }
+{
+    let a = x.checked_div(d)?;
+    if a < 1 << 64 { Some(a as u64) } else { None }
+}
+
+/// The plane below all ages, from the shares `a` of the lower sums. Λ isn't below `-deepest`.
+pub(crate) fn beneath(deepest: u32, a: (u64, u64, u64, u64, u64)) -> Option<(i64, i64, i64, i64)>
+    ensures { (plane : Plane) → result ≡ Some plane → Beneath deepest a plane }
+{
+    let (one, more) = (a.3 as u128, 2 * deepest as u128);
+    Some((
+        minus(a.0 as u128, one + 1 + more)?,
+        minus(one, a.1 as u128 + 1)?,
+        minus(one, a.2 as u128 + 1)?,
+        minus(one, a.4 as u128 + 1)?,
+    ))
+}
+
+/// The plane above all ages, from the shares of the upper sums
+pub(crate) fn beyond(deepest: u32, a: (u64, u64, u64, u64, u64)) -> Option<(i64, i64, i64, i64)>
+    ensures { (plane : Plane) → result ≡ Some plane → Beyond deepest a plane }
+{
+    let (one, more) = (a.3 as u128, 2 * deepest as u128);
+    Some((
+        minus(a.0 as u128 + 1 + more, one)?,
+        minus(one + 1, a.1 as u128)?,
+        minus(one + 1, a.2 as u128)?,
+        minus(one + 1, a.4 as u128)?,
+    ))
+}
+
+fn minus(a: u128, b: u128) -> Option<i64>
+    ensures { (c : ℤ) → result ≡ Some c → Is c a b }
+{
+    if a >= b {
+        let c = a - b;
+        if c < 1 << 63 { Some(c as i64) } else { None }
+    } else {
+        let c = b - a;
+        if c < 1 << 63 { Some(-(c as i64)) } else { None }
+    }
+}

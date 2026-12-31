@@ -2,7 +2,9 @@
 //!
 //!     expands_forever UNIT R1 R2 M1 M2 L1 L2 C E D     yes or no
 //!     turns_back UNIT R1 R2 M1 M2 L1 L2 P Q            yes or no
+//!     turns_between UNIT R1 R2 M1 M2 L1 L2 LOW HIGH    yes or no
 //!     age UNIT R M L STRIPS                            two numbers, or none
+//!     ages UNIT R1 R2 M1 M2 L1 L2 STRIPS               eight numbers, or none
 //!
 //! It ends with the status 1 at the first line that isn't a question, and with 2 if it can't read or write. The kernel's
 //! answers are proved. That this program passes on the right numbers is only tested, with `examples.txt`.
@@ -21,6 +23,7 @@ const LONGEST: usize = 160;
 enum Answer {
     Fate(bool),
     Age(Option<(u64, u64)>),
+    Ages(Option<((i64, i64, i64, i64), (i64, i64, i64, i64))>),
 }
 
 #[unconfined]
@@ -66,8 +69,9 @@ fn respond(line: &[u8]) -> u8
     let written = match answer {
         Answer::Fate(true) => write(OUTPUT, b"yes\n"),
         Answer::Fate(false) => write(OUTPUT, b"no\n"),
-        Answer::Age(None) => write(OUTPUT, b"none\n"),
+        Answer::Age(None) | Answer::Ages(None) => write(OUTPUT, b"none\n"),
         Answer::Age(Some((low, high))) => write_number(low, b' ') && write_number(high, b'\n'),
+        Answer::Ages(Some((low, high))) => write_plane(low, b' ') && write_plane(high, b'\n'),
     };
     if written { 0 } else { 2 }
 }
@@ -103,11 +107,34 @@ fn ask(line: &[u8]) -> Option<Answer>
         } else if question == "turns_back" {
             let hint = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
             Answer::Fate(kernel::turns_back(unit, radiation, matter, lambda, hint))
+        } else if question == "turns_between" {
+            let sizes = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+            Answer::Fate(kernel::turns_between(unit, radiation, matter, lambda, sizes))
+        } else if question == "ages" {
+            Answer::Ages(kernel::ages(unit, radiation, matter, lambda, words.next()?.parse().ok()?))
         } else {
             return None;
         }
     };
     if words.next().is_some() { None } else { Some(answer) }
+}
+
+/// Writes the four numbers of a plane, and then the byte `end`.
+#[unconfined]
+fn write_plane(plane: (i64, i64, i64, i64), end: u8) -> bool
+    spec { λ run. limited_to (λ _ _ _. call_on "write" 1) this-clauses run }
+{
+    write_signed(plane.0, b' ')
+        && write_signed(plane.1, b' ')
+        && write_signed(plane.2, b' ')
+        && write_signed(plane.3, end)
+}
+
+#[unconfined]
+fn write_signed(n: i64, end: u8) -> bool
+    spec { λ run. limited_to (λ _ _ _. call_on "write" 1) this-clauses run }
+{
+    (n >= 0 || write(OUTPUT, b"-")) && write_number(n.unsigned_abs(), end)
 }
 
 /// Writes a number, and then the byte `end`.

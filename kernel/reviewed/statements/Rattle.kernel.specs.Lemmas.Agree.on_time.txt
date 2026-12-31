@@ -1,0 +1,59 @@
+The lemma Rattle.kernel.specs.Lemmas.Agree.on_time, as AnTT's second kernel reads it. Definitions that aren't ours are left out.
+
+-- also mentioned, and defined by the kernel: Equiv
+on_time : (r : ℝ) → (m : ℝ) → (l : ℝ) → (reached : ℝ) → (time : ℝ) → ◌≤◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) r → ◌≤◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) m → Takes r m l (𝟙 {1} ℝ ℝ_field) reached time → ((x : ℝ → ℝ) × History r m l time x) × ((until : ℝ) → (size : ℝ → ℝ) → History r m l until size → ◌≤◌ {1} ℝ ℝ_field time until → ◌≡◌ {1} ℝ (size time) reached)
+
+record Takes (r : ℝ) (m : ℝ) (l : ℝ) (from : ℝ) (to : ℝ) (time : ℝ) : Type 1 where
+  pace : ℝ → ℝ
+  is : (a : ℝ) → (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a) → In {1} ℝ ℝ_field from to a → ◌≡◌ {1} ℝ (◌*◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field a (sqrt (E² r m l a pos))) (pace a)) (𝟙 {1} ℝ ℝ_field)
+  steady : Uniform {1} ℝ ℝ_field from to pace
+  order : ◌≤◌ {1} ℝ ℝ_field from to
+  adds_up : ◌≡◌ {1} ℝ (∫ {1} ℝ ℝ_field ℝ_archimedean ℝ_complete from to pace order steady) time
+
+record History (r : ℝ) (m : ℝ) (l : ℝ) (until : ℝ) (size : ℝ → ℝ) : Type 1 where
+  speed : ℝ → ℝ
+  speedup : ℝ → ℝ
+  moves : HasDeriv {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) until size speed
+  speeds_up : HasDeriv {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) until speed speedup
+  today : ◌≡◌ {1} ℝ (size (𝟘 {1} ℝ ℝ_field)) (𝟙 {1} ℝ ℝ_field) × ◌≡◌ {1} ℝ (speed (𝟘 {1} ℝ ℝ_field)) (𝟙 {1} ℝ ℝ_field)
+  alive : (time : ℝ) → In {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) until time → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) (size time)
+  first : (time : ℝ) → (now : In {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) until time) → ◌≡◌ {1} ℝ (◌^◌ {1} ℝ ℝ_field (speed time) (\nat 2)) (◌*◌ {1} ℝ ℝ_field (◌^◌ {1} ℝ ℝ_field (size time) (\nat 2)) (E² r m l (size time) (alive time now)))
+  second : (time : ℝ) → (now : In {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) until time) → ◌≡◌ {1} ℝ (speedup time) (◌*◌ {1} ℝ ℝ_field (size time) (acceleration r m l (size time) (alive time now)))
+
+E² : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+E² = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4))) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3)))) (◌*◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) r) m) l) (◌^◌ {1} ℝ ℝ_field i (\nat 2)))) l
+
+acceleration : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+acceleration = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field l (◌*◌ {1} ℝ ℝ_field (½ {1} ℝ ℝ_field) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3))))) (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4)))
+
+These names in full:
+
+Equiv is Prim.Equiv
+E² is Rattle.kernel.specs.E²
+HasDeriv is reals.Analysis.Continuous.HasDeriv
+History is Rattle.kernel.specs.History
+In is reals.Field.CompleteField.In
+Takes is Rattle.kernel.specs.Takes
+Uniform is reals.Analysis.Continuous.Uniform
+acceleration is Rattle.kernel.specs.acceleration
+inr is std.Logic.inr
+inv is reals.Field.CompleteField.inv
+on_time is Rattle.kernel.specs.Lemmas.Agree.on_time
+sqrt is reals.Analysis.Sqrt.sqrt
+½ is reals.Field.CompleteField.½
+ℝ is reals.Dedekind.ℝ
+ℝ_archimedean is reals.Dedekind.Real.ℝ_archimedean
+ℝ_complete is reals.Dedekind.Real.ℝ_complete
+ℝ_field is reals.Dedekind.RealField.ℝ_field
+∫ is reals.Analysis.Integral.∫
+◌*◌ is reals.Field.CompleteField.◌*◌
+◌+◌ is reals.Field.CompleteField.◌+◌
+◌-◌ is reals.Field.CompleteField.◌-◌
+◌<◌ is reals.Field.CompleteField.◌<◌
+◌^◌ is reals.Field.CompleteField.◌^◌
+◌≡◌ is std.Path.◌≡◌
+◌≤◌ is reals.Field.CompleteField.◌≤◌
+𝟘 is reals.Field.CompleteField.𝟘
+𝟙 is reals.Field.CompleteField.𝟙
+
+SHA-256 of the hashes of all 3411 definitions beneath it: 1fde2ca689fcd96ce4a782a2cdd1e92267cb2abfa4f4558ab5466ef980d598d9

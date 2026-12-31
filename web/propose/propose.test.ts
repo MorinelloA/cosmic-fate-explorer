@@ -2,17 +2,30 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { fate } from "../src/model/universe.ts";
-import { wholeNumbers } from "./ages.ts";
+import { bounced, fate } from "../src/model/universe.ts";
+import { type AgeMap, type Plane, wholeNumbers } from "./ages.ts";
+import { cutUp, type Place } from "./cuts.ts";
 import { backHints, type Box, foreverHints } from "./hints.ts";
 import { ask } from "./kernel.ts";
 import type { FateMap } from "./map.ts";
+import { stopOf, type TurnaroundMap } from "./turnarounds.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../data/${name}.json`, import.meta.url), "utf8"));
 const map: FateMap = read("map");
+const ages: AgeMap = read("age-map");
+const turnarounds: TurnaroundMap = read("turnaround-map");
+
+/** The step of the sliders on the page, in whole numbers of 1/10,000. All tiles with ages or turnarounds begin and end there. */
+const STEP = 50;
+const steps = (from: number, to: number) => Array.from({ length: (to - from) / STEP }, (_, i) => from + i * STEP);
+/** The squares between the steps that a tile consists of */
+const squares = ({ matter, lambda }: Place) => steps(...matter).flatMap((m) => steps(...lambda).map((l) => `${m} ${l}`));
+/** The places of the sliders in some tiles. The upper end of Λ isn't in them. */
+const places = (tiles: readonly Place[]) =>
+  new Set(tiles.flatMap(({ matter: [from, to], lambda }) => squares({ matter: [from, to + STEP], lambda })));
 
 describe("the published files", () => {
-  test.each(["map", "ages", "presets"])("%s.json keeps to its schema", (name) => {
+  test.each(["map", "ages", "age-map", "turnaround-map", "presets"])("%s.json keeps to its schema", (name) => {
     const validate = new Ajv2020({ allowUnionTypes: true }).compile(read(`${name}.schema`));
     expect(validate(read(name)), JSON.stringify(validate.errors)).toBe(true);
   });
@@ -33,9 +46,76 @@ describe("the published files", () => {
   });
 
   test("every preset has its age", () => {
-    const [{ presets }, { ages }] = [read("presets"), read("ages")];
-    expect(ages.map(({ name }: { name: string }) => name)).toEqual(presets.map(({ name }: { name: string }) => name));
+    const names = (list: { name: string }[]) => list.map(({ name }) => name);
+    expect(names(read("ages").ages)).toEqual(names(read("presets").presets));
   });
+
+  test.each([["ages", ages], ["turnarounds", turnarounds]])("no two tiles with %s overlap", (_, { tiles }) => {
+    const all = tiles.flatMap(squares);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  test("the two sums of a tile are at most 0.3% apart, and its two sizes at most 5%", () => {
+    const far = ages.tiles.filter(({ matter, lambda, low, high }) => {
+      const sum = ([one, r, m, l]: Plane, corner: readonly number[]) =>
+        [one * ages.unit, ...[r, m, l].map((times, i) => times * (corner[i] ?? NaN))].reduce((a, b) => a + b);
+      // The quotient of two such sums is largest at a corner of the tile.
+      const corners = ages.radiation.flatMap((r) => matter.flatMap((m) => lambda.map((l) => [r, m, l])));
+      return !corners.every((corner) => sum(low, corner) > 0 && 1000 * sum(high, corner) <= 1003 * sum(low, corner));
+    });
+    expect(far).toEqual([]);
+    expect(turnarounds.tiles.filter(({ low, high }) => 100 * high > 105 * low)).toEqual([]);
+  });
+
+  test("few places of the sliders have an age or a turnaround that isn't proved: at most 1.5% and 3% of them", () => {
+    const universe = (place: string) => {
+      const [m = NaN, l = NaN] = place.split(" ").map(Number);
+      return { radiation: 0, matter: m / 10_000, lambda: l / 10_000 };
+    };
+    const all = squares({ matter: [0, 30_000 + STEP], lambda: [-10_000, 30_000] });
+    const born = all.filter((place) => universe(place).matter > 0 && !bounced(universe(place)));
+    const turning = all.filter((place) => fate(universe(place)) === "turns_back");
+    const without = (some: string[], tiles: readonly Place[]) => {
+      const known = places(tiles);
+      return some.filter((place) => !known.has(place)).length / some.length;
+    };
+    expect(without(born, ages.tiles)).toBeLessThan(0.015);
+    expect(without(turning, turnarounds.tiles)).toBeLessThan(0.03);
+  });
+});
+
+describe("cutting a map into tiles", () => {
+  const whole: Place = { matter: [0, 800], lambda: [-400, 400] };
+  const width = ({ matter }: Place) => matter[1] - matter[0];
+
+  test("cuts where that helps, and only as often as it has to", () => {
+    // Here, the gap grows with the range of matter alone.
+    const ask = (all: readonly Place[]) => all.map((place) => ({ bounds: { width: width(place) }, gap: width(place) / 1000 }));
+    const tiles = cutUp(whole, { step: STEP, close: 0.1, hopeless: () => false, ask });
+    expect(tiles).toEqual(Array.from({ length: 8 }, (_, i) => ({ matter: [100 * i, 100 * i + 100], lambda: [-400, 400], width: 100 })));
+  });
+
+  test("leaves out what is hopeless, and what the kernel knows nothing about", () => {
+    const asked: Place[] = [];
+    const ask = (all: readonly Place[]) => {
+      asked.push(...all);
+      return all.map((place) => (place.matter[0] < 100 || place.lambda[1] > 200 ? undefined : { bounds: {}, gap: width(place) / 1000 }));
+    };
+    const hopeless = ({ lambda }: Place) => lambda[0] >= 200;
+    const tiles = cutUp(whole, { step: STEP, close: 0.3, hopeless, ask });
+    expect(tiles.flatMap(squares).toSorted()).toEqual(squares({ matter: [100, 800], lambda: [-400, 200] }).toSorted());
+    expect(asked.filter(hopeless)).toEqual([]);
+  });
+});
+
+test("the turnaround that the search begins with", () => {
+  // Without Λ and radiation, matter m turns back at the size m/(m − 1).
+  const stop = (matter: number, lambda = 0) => stopOf({ radiation: 0, matter, lambda });
+  expect(stop(2)).toBeCloseTo(2, 12);
+  expect(stop(1.25)).toBeCloseTo(5, 12);
+  expect([stop(1), stop(0.3, 0.7)]).toEqual([Infinity, Infinity]);
+  // The kernel can't write a size of 1001 as a number of thousandths.
+  expect(stop(1.001)).toBe(Infinity);
 });
 
 describe("hints", () => {

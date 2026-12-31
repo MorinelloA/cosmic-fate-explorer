@@ -5,12 +5,16 @@
 #![total]
 #![targets("x86_64-linux")]
 
-ghost { from RattleIntegers.Integer use negative_part, positive_part };
+mod tiles;
+
+use tiles::{beneath, beyond, first, shares, strip as tile_strip};
+
+ghost { from RattleIntegers.Integer use ℤ, negative_part, positive_part };
 ghost { from Rattle.kernel.specs.Lemmas.Age use InStrip };
 ghost { from Rattle.kernel.specs.Lemmas.Box use IsBox };
 ghost { from Rattle.kernel.specs.Lemmas.Forever use SpeedsUp, Squares };
 ghost { from Rattle.kernel.specs.Lemmas.Rate use less, more };
-ghost { from Rattle.kernel.specs.Lemmas.Turning use Stops, rising, sinking };
+ghost { from Rattle.kernel.specs.Lemmas.Turning use Between, Stops, rising, sinking };
 
 /// Whether every universe of a box expands forever. A no claims nothing.
 pub fn expands_forever<level i>(
@@ -51,6 +55,28 @@ where
             || stops(unit, radiation.0, radiation.1, matter.0, matter.1, x, y, hint.0, hint.1))
 }
 
+/// Whether every universe of a box turns back at a size between two numbers of thousandths of today's. A no claims nothing.
+pub fn turns_between<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    sizes: (u16, u16),
+) -> bool
+where
+    i >= 1,
+    logic i
+    ensures claim {
+        result ≡ true → specs.Everywhere (specs.TurnsBetween sizes.0 sizes.1) unit radiation matter lambda
+    }
+{
+    let from = parts(lambda.0);
+    let until = parts(lambda.1);
+    is_box(unit, radiation, matter, lambda) && between(unit, radiation, matter, from, until, sizes.0, sizes.1)
+}
+
+const BILLION: u32 = 1_000_000_000;
+
 /// Two bounds for the age of a universe, in billionths of a Hubble time. More strips bring them closer together.
 pub fn age<level i>(unit: u32, radiation: u32, matter: u32, lambda: i32, strips: u16) -> Option<(u64, u64)>
 where
@@ -72,7 +98,41 @@ where
     Some(((by64(BILLION, low) / whole) as u64, (by64(BILLION, high) / whole) as u64 + 1))
 }
 
-const BILLION: u32 = 1_000_000_000;
+/// Two bounds for the ages of all universes of a box. Each is a plane, as `height` in `specs/Lib.antt` says, with four numbers
+/// of millionths. More strips bring the planes closer together.
+pub fn ages<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    strips: u8,
+) -> Option<((i64, i64, i64, i64), (i64, i64, i64, i64))>
+where
+    i >= 1,
+    logic i
+    ensures claim {
+        (low high : ℤ × ℤ × ℤ × ℤ) → result ≡ Some (low, high)
+            → specs.Everywhere (specs.AgeNear low high) unit radiation matter lambda
+    }
+{
+    if strips == 0 || !is_box(unit, radiation, matter, lambda) {
+        return None;
+    }
+    let from = parts(lambda.0);
+    let until = parts(lambda.1);
+    let grid = by8(strips, strips);
+    let opening = first(unit, radiation.0, matter.0, until, grid)?;
+    let (mut low, mut high) = ((0, 0, 0, 0, 0), (opening, 0, 0, 0, 0));
+    for k in 1..strips {
+        let (more_low, more_high) = tile_strip(unit, radiation, matter, from, until, grid, k, low, high)?;
+        low = more_low;
+        high = more_high;
+    }
+    let deepest = from.1 / unit + 1;
+    let below = beneath(deepest, shares(grid, low)?)?;
+    let above = beyond(deepest, shares(grid, high)?)?;
+    Some((below, above))
+}
 
 // ---- A box of universes
 
@@ -90,6 +150,13 @@ fn parts(n: i32) -> (u32, u32)
 }
 
 // ---- Products that can't overflow, because the result's type is wide enough
+
+#[inline]
+fn by8(a: u8, b: u8) -> u16
+    ensures { result ≡ a * b }
+{
+    a as u16 * b as u16
+}
 
 #[inline]
 fn by16(a: u16, b: u16) -> u32
@@ -156,6 +223,17 @@ fn stops(u: u32, r1: u32, r2: u32, m1: u32, m2: u32, x: u32, y: u32, p: u16, q: 
         && 3 * q as u32 <= 2 * p as u32
         && more(u, r1, m1, x, y, q, p) <= less(r1, m1, x, y, q, p)
         && sinking(r2, m2, x, p) < rising(u, r2, m2, y, p, q)
+}
+
+/// The expansion doesn't end before the size is `low`, and it ends before the size is `high`. Both are in thousandths.
+fn between(u: u32, r: (u32, u32), m: (u32, u32), from: (u32, u32), until: (u32, u32), low: u16, high: u16) -> bool
+    ensures { result ≡ true → Between u r.0 r.1 m.0 m.1 from.0 from.1 until.0 until.1 low high }
+{
+    1000 <= low
+        && low <= high
+        && less(r.1, m.1, from.0, from.1, 1000, low) < more(u, r.1, m.1, from.0, from.1, 1000, low)
+        && more(u, r.0, m.0, until.0, until.1, 1000, high) <= less(r.0, m.0, until.0, until.1, 1000, high)
+        && sinking(r.1, m.1, until.0, high) < rising(u, r.0, m.0, until.1, high, 1000)
 }
 
 // ---- With radiation r/u, matter m/u, Λ = (x - y)/u and the size a = p/q: u q⁴ a⁴ E²(a) is `more` minus `less`, and

@@ -58,8 +58,8 @@ WITHOUT_CONTRACT = re.compile(r'\bpub\b(?! fn \w| mod \w|\((crate|super)\) )|\bm
                               r'|#(?!\[inline\]|!\[total\]|!\[targets\("x86_64-linux"\)\])')
 # A function as the guard can read it: a header, a line with a brace, a body, and a line with another. Between them, nothing
 # else stands at the margin but the end of the parameters and `where`. After them comes something new.
-FUNCTION = re.compile(r"^(?:pub )?fn (?P<name>\w+)(?P<header>.*\n(?:(?: |\)|where$).*\n)*)\{\n(?P<body>(?:(?: .*)?\n)*)\}\n"
-                      r"(?=(?:\n|//.*\n)*(?:\Z|#\[|(?:const|fn|ghost|mod|pub) ))", re.M)
+FUNCTION = re.compile(r"^(?:pub |pub\(crate\) )?fn (?P<name>\w+)(?P<header>.*\n(?:(?: |\)|where$).*\n)*)\{\n(?P<body>(?:(?: .*)?\n)*)\}\n"
+                      r"(?=(?:\n|//.*\n)*(?:\Z|#\[|(?:const|fn|ghost|mod|pub|pub\(crate\)) ))", re.M)
 # Rattle's libraries, each after those that it uses, and what its logic needs beyond what our lemmas may use. The two
 # axioms are only mentioned there. A theorem that uses one is refused.
 LIBRARIES = ["core", "os", "access", "heap", "global", "alloc", "std"]

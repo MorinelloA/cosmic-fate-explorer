@@ -1,0 +1,690 @@
+-- The ages of all universes of a tile, between two planes. The sizes from 0 to 1 are cut into n strips, from (k/n)² to
+-- ((k+1)/n)². In each of them, one line in q is below the pace, and another one above it. Their integrals are linear in r, m
+-- and l, so the sums of those are two planes.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs use AgeNear, Everywhere, Takes, fraction, height, signed
+from Rattle.kernel.specs.Lemmas.Box use IsBox, everywhere
+from Rattle.kernel.specs.Lemmas.Dawn use Dawn
+use Rattle.kernel.specs.Lemmas.Dawn as Dawning
+from Rattle.kernel.specs.Lemmas.Numbers use both, clear, clear_both, fraction_nonneg
+from Rattle.kernel.specs.Lemmas.Rate use down, quartic, up
+use Rattle.kernel.specs.Lemmas.Strip as Strip
+from Rattle.kernel.specs.Lemmas.Strip use Ceiling, Floor, InTile, W, area, flat, flattened, grain, grown, scaled_in, smallest, worth
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from reals.Analysis.Continuous use HasDeriv
+from reals.Analysis.Derivative use antiderivative, antiderivative_deriv, ∫_of_deriv
+from reals.Analysis.Sqrt use sqrt, sqrt-mul-sqrt_of_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, OrderedField, inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, algebra, fold-rat, mul-inv, not-≤_of_<, reify, ≤_antisymm, ≤_of_<, ≤_refl, ≤_stable, ≤_trans
+from reals.Field.Size use
+    mul_cancel, mul_mono, square_nonneg, whole-add, whole-mul, whole-pos, whole-suc, whole_mono, whole_nonneg, zero-≤-one,
+    ≤_cases, ◌≺◌
+from reals.Field.Strict use inv-pos, zero-lt-one
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from std.Logic use inr
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- Five sums over strips, as in `worth`, and what the strip from a to b adds to them with the line `one - by q`: d₂ is b² - a²,
+-- and so on.
+abbrev pub Sums : Type 0
+Sums = ℕ × ℕ × ℕ × ℕ × ℕ
+
+abbrev pub grow : (s : Sums) (one by d₂ d₃ d₄ d₆ : ℕ) → Sums
+grow s one by d₂ d₃ d₄ d₆ = (s.0 +ₙ one *ₙ d₂, s.1 +ₙ by *ₙ d₂, s.2 +ₙ by *ₙ d₃, s.3 +ₙ by *ₙ d₄, s.4 +ₙ by *ₙ d₆)
+
+abbrev pub Widths : (a b d₂ d₃ d₄ d₆ : ℕ) → Type 0
+Widths a b d₂ d₃ d₄ d₆ =
+    (d₂ +ₙ a *ₙ a ≡ b *ₙ b)
+    × (d₃ +ₙ a *ₙ a *ₙ a ≡ b *ₙ b *ₙ b)
+    × (d₄ +ₙ a *ₙ a *ₙ (a *ₙ a) ≡ b *ₙ b *ₙ (b *ₙ b))
+    × (d₆ +ₙ a *ₙ a *ₙ a *ₙ (a *ₙ a *ₙ a) ≡ b *ₙ b *ₙ b *ₙ (b *ₙ b *ₙ b))
+
+mod _ (u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F : ℕ) where
+  -- The first strip, up to the size 1/D: q is at least c a/(u D) there, so the pace is at most h/F³.
+  abbrev pub First : (c h : ℕ) → Type 0
+  First c h = (c +ₙ (r₀ +ₙ m₀ +ₙ x₁ +ₙ y₁) ≤ₙ m₀ *ₙ D) × (F *ₙ F *ₙ F *ₙ (F *ₙ F *ₙ F) *ₙ u ≤ₙ h *ₙ h *ₙ c)
+
+  -- A strip from the size a to a + w. In it, W q is between `bottom` and `top`, 1/√q between `slow` and `fast`, and the pace is
+  -- below the line `one - by q`.
+  abbrev pub InStrip : (a w d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by : ℕ) → Type 0
+  InStrip a w d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by =
+      Widths a (a +ₙ w) d₂ d₃ d₄ d₆
+      × Floor u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F a w sag bottom
+      × Ceiling u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F a w hump top
+      × (slow *ₙ slow *ₙ top ≤ₙ grain u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F)
+      × (grain u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F ≤ₙ fast *ₙ fast *ₙ bottom)
+      × (2 *ₙ (F *ₙ F *ₙ (slow *ₙ slow +ₙ slow *ₙ fast +ₙ fast *ₙ fast)) ≤ₙ one *ₙ (slow +ₙ fast))
+      × (by *ₙ (slow +ₙ fast) ≤ₙ 2 *ₙ (slow *ₙ slow *ₙ (fast *ₙ fast)))
+
+  -- What a program keeps while it goes from strip to strip: the sums of k strips, for a lower and an upper bound. The lower line
+  -- is a tangent, and touches 1/√q where that is `mid`.
+  pub data Added : (k : ℕ) (low high : Sums) → Type 0 where
+    first : (c h : ℕ) → First c h → Added 1 (0, 0, 0, 0, 0) (4 *ₙ (D *ₙ h), 0, 0, 0, 0)
+    more_of : (k : ℕ) (low high : Sums) (mid d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by : ℕ)
+        → InStrip (k *ₙ k) (suc (k +ₙ k)) d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by
+        → Added k low high
+        → Added (suc k) (grow low (3 *ₙ (F *ₙ F *ₙ mid)) (mid *ₙ mid *ₙ mid) d₂ d₃ d₄ d₆) (grow high one by d₂ d₃ d₄ d₆)
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- near the size 0, where p is N t and at most 1
+  opening : (U N p A B X Y c t : R)
+      → 𝟘 ≤ U → 𝟘 ≤ A → 𝟘 ≤ B → 𝟘 ≤ X → 𝟘 ≤ Y → 𝟙 ≤ N → 𝟘 ≤ p → p ≤ 𝟙
+      → c + (A + B + X + Y) ≤ B * N
+      → p * (N * N) * c ≤ up U A B X Y N p - down A B X Y N p
+  opening = over (algebra R) 9 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u a b x y n p e h.
+        let n² = square (var 1) in
+        let p² = square (var 2) in
+        lin
+          (a ✕ square (var 1 ⊗ var 1) & h ✕ p ✕ n² & (u & y) ✕ n² ✕ p² & x ✕ square (var 2 ⊗ var 2)
+            & (a & b & x) ✕ n² ✕ p ✕ e & y ✕ p ✕ (n ✕ n & n & e & e ✕ p & e ✕ p²))
+          unfold follows in tt
+
+  above_time : (N p c t : R) → 𝟘 ≤ t → 𝟙 ≤ N → 𝟙 ≤ c → N * t ≡ p → t ≤ p * (N * N) * c
+  above_time = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ t n c e.
+        let g = n & n ✕ n & n ✕ n ✕ n in
+        lin (t ✕ (g & c & c ✕ g) & multiple (var 0 ⊗ var 0 ⊗ var 2) (of_≡ e)) unfold follows in tt
+
+  -- the pace f there: f² q = t², and G is F³
+  capped : (U N G f q t c h : R)
+      → 𝟘 ≤ N → 𝟘 ≤ t → 𝟘 ≤ c
+      → f * f * q ≡ t * t
+      → N * t * (N * N) * c ≤ U * (N * N * (N * N)) * q
+      → G * G * U ≤ h * h * c
+      → N * t ≤ 𝟙
+      → t * (N * N * N * c * (G * f * (G * f))) ≤ t * (N * N * N * c * (h * h))
+  capped = over (algebra R) 8 _ λ ρ.
+      simp (reify, fold-rat ρ) λ n t c e i j k.
+        let n² = square (var 1) in
+        let N⁴ = var 1 ⊗ var 1 ⊗ (var 1 ⊗ var 1) in
+        lin
+          (square (var 2 ⊗ var 3) ✕ i & square (var 1 ⊗ var 1 ⊗ var 5) ✕ j & k ✕ t ✕ c ✕ n ✕ n² ✕ square (var 7)
+            & multiple (var 0 ⊗ N⁴ ⊗ (var 2 ⊗ var 2)) (of_≡ e))
+          unfold follows in tt
+
+  doubled : (G f h : R) → G * f ≤ h → whole 2 * G * f ≤ whole 2 * h
+  doubled = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  product_square : (f z t q : R) → f * z ≡ t → z * z ≡ q → f * f * q ≡ t * t
+  product_square = over (algebra R) 4 _ λ ρ.
+      simp reify λ e h.
+        to_≡
+          (lin (multiple (var 0 ⊗ var 1 ⊕ var 2) (of_≡ e) & multiple (var 0 ⊗ var 0) (of_≡ h)) unfold follows in tt)
+
+  -- ---- from strip to strip. n is N⁶, and t, t' and t'' are the times at the start and at both ends of the strip.
+  further : (v v' f' f'' n a' a'' t t' t'' : R)
+      → v' ≡ v + (f'' - f') → n * a' ≡ f' → n * a'' ≡ f'' → 𝟘 ≤ n
+      → a'' - a' ≤ t'' - t'
+      → v ≤ n * (t' - t) → v' ≤ n * (t'' - t)
+  further = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g n h k. lin (k & n ✕ h & of_≡ e & of_≡ (sym f) & of_≡ g) unfold follows in tt
+
+  not_further : (v v' f' f'' n a' a'' t t' t'' : R)
+      → v' ≡ v + (f'' - f') → n * a' ≡ f' → n * a'' ≡ f'' → 𝟘 ≤ n
+      → t'' - t' ≤ a'' - a'
+      → n * (t' - t) ≤ v → n * (t'' - t) ≤ v'
+  not_further = over (algebra R) 10 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g n h k. lin (k & n ✕ h & of_≡ (sym e) & of_≡ f & of_≡ (sym g)) unfold follows in tt
+
+  -- the lower bound says nothing about the first strip
+  idle : (N r m l y t t₀ : R)
+      → area r m l 𝟘 𝟘 y - area r m l 𝟘 𝟘 𝟘 ≤ t - t₀
+      → worth N r m l 𝟘 𝟘 𝟘 𝟘 𝟘 ≤ N * N * N * (N * N * N) * (t - t₀)
+  idle = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ k. lin (square (var 0 ⊗ var 0 ⊗ var 0) ✕ k) unfold follows in tt
+
+  still : (G t q f : R) → 𝟘 ≤ G → 𝟘 ≤ f → t * (𝟘 - 𝟘 * q) ≤ G * f
+  still = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ g f. lin (g ✕ f) unfold follows in tt
+
+  gather : (c x y : R) → c * x - c * y ≡ c * (x - y)
+  gather = over (algebra R) 3 _ λ ρ. simp reify (to_≡ (lin (square (con Q.𝟙)) unfold follows in tt))
+
+  undo : (x i t : R) → x * i ≡ 𝟙 → t ≡ x * (i * t)
+  undo = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (⊖ (var 2)) (of_≡ e)) unfold follows in tt)
+
+  alone : (x : R) → x * 𝟙 ≤ x
+  alone = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (lin (square (con Q.𝟙)) unfold follows in tt)
+
+  null : (G h : R) → 𝟘 ≤ h → G * 𝟘 ≤ h
+  null = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- the first strip: N y = 1
+  from_first : (N r m l h y t t₀ : R)
+      → N * y ≡ 𝟙 → 𝟘 ≤ N
+      → t - t₀ ≤ whole 12 * (whole 2 * h) * y - whole 12 * (whole 2 * h) * 𝟘
+      → N * N * N * (N * N * N) * (t - t₀) ≤ worth N r m l (whole 4 * (N * h)) 𝟘 𝟘 𝟘 𝟘
+  from_first = over (algebra R) 8 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e _ k.
+        let N³ = var 0 ⊗ var 0 ⊗ var 0 in
+        lin (square N³ ✕ k & multiple (con (24 // 1) ⊗ (N³ ⊗ (var 0 ⊗ var 0) ⊗ var 4)) (of_≡ e)) unfold follows in tt
+
+  inverse_of : (N x a : R) → 𝟘 ≤ N → N * x ≡ a → (t : R) → x ≤ t → a ≤ N * t
+  inverse_of N x a n e t h = subst (λ z. z ≤ N * t) e (mul_mono N x t n h)
+
+  -- ---- The planes. In units of 1/24000 N⁶, the five terms of `worth` lie between a whole number and the next one. l isn't
+  -- below -E.
+  beneath : (N r m l E s₂ t₂ t₃ t₄ t₆ a₀ a₁ a₂ a₃ a₄ : R)
+      → 𝟘 ≤ N → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ E → 𝟘 - E ≤ l
+      → a₀ * (whole 4000 * (N * N)) ≤ s₂
+      → t₂ ≤ (a₁ + 𝟙) * (whole 4000 * (N * N))
+      → t₃ ≤ (a₂ + 𝟙) * (whole 6000 * (N * N * N))
+      → a₃ * (whole 8000 * (N * N * (N * N))) ≤ t₄
+      → t₄ ≤ (a₃ + 𝟙) * (whole 8000 * (N * N * (N * N)))
+      → a₄ * (whole 12000 * (N * N * N * (N * N * N))) ≤ t₆
+      → t₆ ≤ (a₄ + 𝟙) * (whole 12000 * (N * N * N * (N * N * N)))
+      → whole 24000 * (N * N * N * (N * N * N))
+        * (a₀ - (a₃ + 𝟙 + whole 2 * E) + (a₃ - (a₁ + 𝟙)) * r + (a₃ - (a₂ + 𝟙)) * m + (a₃ - (a₄ + 𝟙)) * l)
+        ≤ worth N r m l s₂ t₂ t₃ t₄ t₆
+  beneath = over (algebra R) 15 _ λ ρ.
+      simp (reify, fold-rat ρ) λ n r m e l i₀ i₁ i₂ i₃ j₃ i₄ j₄.
+        let n² = square (var 0) in
+        let n⁴ = square (var 0 ⊗ var 0) in
+        lin
+          (i₀ ✕ n⁴ & i₁ ✕ r ✕ n⁴ & i₂ ✕ m ✕ n ✕ n² & (i₃ ✕ (l & r & m) & j₃ & j₃ ✕ e) ✕ n² & j₄ ✕ l & i₄ ✕ e)
+          unfold follows in tt
+
+  above : (N r m l E s₂ t₂ t₃ t₄ t₆ a₀ a₁ a₂ a₃ a₄ : R)
+      → 𝟘 ≤ N → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ E → 𝟘 - E ≤ l
+      → s₂ ≤ (a₀ + 𝟙) * (whole 4000 * (N * N))
+      → a₁ * (whole 4000 * (N * N)) ≤ t₂
+      → a₂ * (whole 6000 * (N * N * N)) ≤ t₃
+      → a₃ * (whole 8000 * (N * N * (N * N))) ≤ t₄
+      → t₄ ≤ (a₃ + 𝟙) * (whole 8000 * (N * N * (N * N)))
+      → a₄ * (whole 12000 * (N * N * N * (N * N * N))) ≤ t₆
+      → t₆ ≤ (a₄ + 𝟙) * (whole 12000 * (N * N * N * (N * N * N)))
+      → worth N r m l s₂ t₂ t₃ t₄ t₆
+        ≤ whole 24000 * (N * N * N * (N * N * N))
+        * (a₀ + 𝟙 + whole 2 * E - a₃ + (a₃ + 𝟙 - a₁) * r + (a₃ + 𝟙 - a₂) * m + (a₃ + 𝟙 - a₄) * l)
+  above = over (algebra R) 15 _ λ ρ.
+      simp (reify, fold-rat ρ) λ n r m e l i₀ i₁ i₂ i₃ j₃ i₄ j₄.
+        let n² = square (var 0) in
+        let n⁴ = square (var 0 ⊗ var 0) in
+        lin
+          (i₀ ✕ n⁴ & i₁ ✕ r ✕ n⁴ & i₂ ✕ m ✕ n ✕ n² & (j₃ ✕ (l & r & m) & i₃ & i₃ ✕ e) ✕ n² & i₄ ✕ l & j₄ ✕ e)
+          unfold follows in tt
+
+-- ---- one universe of the tile
+mod _ (u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F n : ℕ) (hu : 0 <ₙ u) (hF : 0 <ₙ F) (hn : 0 <ₙ n) (grid : n *ₙ n ≡ D)
+    (r m l : ℝ) (tile : InTile u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l) where
+  hD : 0 <ₙ D
+  hD = subst (λ z. 0 <ₙ z) grid (both n n hn hn)
+
+  abbrev N : ℝ
+  N = whole D
+
+  abbrev U : ℝ
+  U = whole u
+
+  abbrev Weight : ℕ
+  Weight = W u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F
+
+  N-pos : 𝟘 ≺ N
+  N-pos = whole-pos ℝ D hD
+
+  N₀ : 𝟘 ≤ N
+  N₀ = whole_nonneg ℝ D
+
+  N₁ : 𝟙 ≤ N
+  N₁ = whole_mono ℝ 1 D hD
+
+  square-suc : (k : ℕ) → k *ₙ k +ₙ suc (k +ₙ k) ≡ suc k *ₙ suc k
+  square-suc k = omega
+
+  square-in : (k : ℕ) → k ≤ₙ n → k *ₙ k ≤ₙ D
+  square-in k h = subst (λ z. k *ₙ k ≤ₙ z) grid (go k n h)
+    where
+      go : (a b : ℕ) → a ≤ₙ b → a *ₙ a ≤ₙ b *ₙ b
+      go a b h = grind
+
+  one_or_more : (g h c : ℕ) → 0 <ₙ g → g ≤ₙ h *ₙ h *ₙ c → 1 ≤ₙ c
+  one_or_more g h zero some k = absurd (let no : ⊥ = omega in no)
+  one_or_more g h (suc c) some k = omega
+
+  -- the size after k strips
+  abbrev place : ℕ → ℝ
+  place k = fraction (k *ₙ k) D
+
+  place-is : (k : ℕ) → N * place k ≡ whole (k *ₙ k)
+  place-is k = clear (k *ₙ k) D hD
+
+  place₀ : (k : ℕ) → 𝟘 ≤ place k
+  place₀ k = fraction_nonneg (k *ₙ k) D
+
+  place₁ : (k : ℕ) → k ≤ₙ n → place k ≤ 𝟙
+  place₁ k h =
+      mul_cancel N _ _ N-pos
+        (subst₂ (λ x y. x ≤ y) (sym (place-is k)) (one N) (whole_mono ℝ _ _ (square-in k h)))
+    where
+      one : (x : ℝ) → x ≡ x * 𝟙
+      one = over (algebra ℝ) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (lin (square (con Q.𝟙)) unfold follows in tt))
+
+  place-up : (k : ℕ) → place k ≤ place (suc k)
+  place-up k =
+      mul_cancel N _ _ N-pos
+        (subst₂ (λ x y. x ≤ y) (sym (place-is k)) (sym (place-is (suc k))) (whole_mono ℝ (k *ₙ k) (suc k *ₙ suc k) omega))
+
+  -- ---- nothing stops the expansion: q is at least t/W at the size t
+  first_part : (c h : ℕ) → First u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F c h
+      → (t : ℝ) → In 𝟘 𝟙 t → N * t ≤ 𝟙 → N * t * (N * N) * whole c ≤ whole Weight * quartic r m l t
+  first_part c h fits t i low =
+      let j = scaled_in N t N₀ i in
+      subst (λ z. N * t * (N * N) * whole c ≤ z) (sym (Strip.here-is u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile t))
+        (≤_trans _ _ _
+          (opening U N (N * t) (whole r₀) (whole m₀) (whole x₁) (whole y₁) (whole c) t (whole_nonneg ℝ u)
+            (whole_nonneg ℝ r₀) (whole_nonneg ℝ m₀) (whole_nonneg ℝ x₁) (whole_nonneg ℝ y₁) N₁ j.0 low
+            (subst₂ (λ x y. x ≤ y) (simp whole-add refl) (simp whole-mul refl) (whole_mono ℝ _ _ fits.0)))
+          (smallest U N (N * t) (whole r₀) (whole m₀) (whole x₁) (whole y₁) (U * r) (U * m) (U * l) j.0 j.1 tile.0.0
+            tile.1.0 tile.2.1))
+
+  abbrev Open : ℕ → Type 1
+  Open k = (t : ℝ) → In 𝟘 𝟙 t → N * t ≤ whole (k *ₙ k) → t ≤ whole Weight * quartic r m l t
+
+  all_open : (k : ℕ) (low high : Sums) → k ≤ₙ n → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F k low high → Open k
+  all_open _ _ _ _ (first c h fits) t i below =
+      let six = both _ _ (both _ _ (both _ _ (both _ _ hF hF) hF) (both _ _ (both _ _ hF hF) hF)) hu in
+      ≤_trans _ _ _
+        (above_time N (N * t) (whole c) t i.0 N₁ (whole_mono ℝ 1 c (one_or_more _ h c six fits.1)) refl)
+        (first_part c h fits t i below)
+  all_open _ _ _ top (more_of k low high mid d₂ d₃ d₄ d₆ sag bottom hump high' slow fast one by strip rest) t i below =
+      ≤_cases (N * t) (whole (k *ₙ k)) (≤_stable _ _) (λ before. all_open k low high omega rest t i before)
+        λ beyond.
+          let g = both _ _ (both _ _ hF hF) (Strip.W-pos u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F hu hD) in
+          let some : 1 ≤ₙ bottom = one_or_more _ fast bottom g strip.4 in
+          ≤_trans _ _ _ i.1
+            (≤_trans _ _ _ (whole_mono ℝ 1 bottom some)
+              (Strip.floor u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile (k *ₙ k) (suc (k +ₙ k)) sag bottom omega
+                (subst (λ z. z ≤ₙ D) (sym (square-suc k)) (square-in (suc k) top)) strip.1 t i
+                (beyond, subst (λ z. N * t ≤ z) (ap whole (sym (square-suc k)) ∙ whole-add _ _) below)))
+
+  abbrev value : Sums → ℝ
+  value s = worth N r m l (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4)
+
+  -- ---- the pace, and T, the time since size 0 up to a constant
+  mod _ (d : Dawn r m l) (q₀ : (t : ℝ) → In 𝟘 𝟙 t → 𝟘 ≤ quartic r m l t) (T : ℝ → ℝ) (moves : HasDeriv 𝟘 𝟙 T d.rate) where
+    abbrev κ : ℝ
+    κ = whole 2 * (whole F * whole F * whole F)
+
+    abbrev clock : ℝ → ℝ
+    clock t = whole 12 * κ * T t
+
+    abbrev six : ℝ
+    six = N * N * N * (N * N * N)
+
+    abbrev flat-at : (one by a : ℕ) → ℝ
+    flat-at one by a = flat N r m l (whole one) (whole by) (whole a)
+
+    grown-by : (s : Sums) (one by a b d₂ d₃ d₄ d₆ : ℕ) → Widths a b d₂ d₃ d₄ d₆
+        → value (grow s one by d₂ d₃ d₄ d₆) ≡ value s + (flat-at one by b - flat-at one by a)
+    grown-by s one by a b d₂ d₃ d₄ d₆ (e₂, e₃, e₄, e₆) =
+        let cast : (x y : ℕ) → x ≡ y → ◌≡◌ {A = ℝ} (whole x) (whole y) = λ x y e. ap whole e in
+        simp (whole-add, whole-mul)
+          (grown N r m l (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4) (whole one) (whole by) (whole a)
+            (whole b) (whole d₂) (whole d₃) (whole d₄) (whole d₆)
+            (subst₂ (λ x y. x ≡ y) (simp (whole-add, whole-mul) refl) (simp whole-mul refl) (cast _ _ e₂))
+            (subst₂ (λ x y. x ≡ y) (simp (whole-add, whole-mul) refl) (simp whole-mul refl) (cast _ _ e₃))
+            (subst₂ (λ x y. x ≡ y) (simp (whole-add, whole-mul) refl) (simp whole-mul refl) (cast _ _ e₄))
+            (subst₂ (λ x y. x ≡ y) (simp (whole-add, whole-mul) refl) (simp whole-mul refl) (cast _ _ e₆)))
+
+    -- the size after the strip k
+    place-next : (k : ℕ) → N * place (suc k) ≡ whole (k *ₙ k +ₙ suc (k +ₙ k))
+    place-next k = place-is (suc k) ∙ ap whole (sym (square-suc k))
+
+    inside : (k : ℕ) (t : ℝ) → In (place k) (place (suc k)) t
+        → In (whole (k *ₙ k)) (whole (k *ₙ k) + whole (suc (k +ₙ k))) (N * t)
+    inside k t i =
+        (subst (λ z. z ≤ N * t) (place-is k) (mul_mono N _ _ N₀ i.0),
+          subst (λ z. N * t ≤ z) (place-next k ∙ whole-add _ _) (mul_mono N _ _ N₀ i.1))
+
+    within : (k : ℕ) → suc k ≤ₙ n → (t : ℝ) → In (place k) (place (suc k)) t → In 𝟘 𝟙 t
+    within k top t i = (≤_trans _ _ _ (place₀ k) i.0, ≤_trans _ _ _ i.1 (place₁ (suc k) top))
+
+    -- one more strip, for a line below the pace, and for one above it
+    more_low : (k one by d₂ d₃ d₄ d₆ : ℕ) (s : Sums) → suc k ≤ₙ n
+        → Widths (k *ₙ k) (k *ₙ k +ₙ suc (k +ₙ k)) d₂ d₃ d₄ d₆
+        → ((t : ℝ) → In (place k) (place (suc k)) t → t * (whole one - whole by * quartic r m l t) ≤ κ * d.rate t)
+        → value s ≤ six * (clock (place k) - clock 𝟘)
+        → value (grow s one by d₂ d₃ d₄ d₆) ≤ six * (clock (place (suc k)) - clock 𝟘)
+    more_low k one by d₂ d₃ d₄ d₆ s top widths line before =
+        further _ _ (flat-at one by (k *ₙ k)) (flat-at one by (k *ₙ k +ₙ suc (k +ₙ k))) six
+          (area r m l (whole one) (whole by) (place k)) (area r m l (whole one) (whole by) (place (suc k))) (clock 𝟘)
+          (clock (place k)) (clock (place (suc k))) (grown-by s one by _ _ d₂ d₃ d₄ d₆ widths)
+          (flattened N r m l (whole one) (whole by) (place k) _ (place-is k))
+          (flattened N r m l (whole one) (whole by) (place (suc k)) _ (place-next k)) (square_nonneg (N * N * N))
+          (Strip.climbs u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile hu hD hF d q₀ T moves (whole one) (whole by) (place k)
+            (place (suc k)) (place₀ k) (place-up k) (place₁ (suc k) top) line)
+          before
+
+    more_high : (k one by d₂ d₃ d₄ d₆ : ℕ) (s : Sums) → suc k ≤ₙ n
+        → Widths (k *ₙ k) (k *ₙ k +ₙ suc (k +ₙ k)) d₂ d₃ d₄ d₆
+        → ((t : ℝ) → In (place k) (place (suc k)) t → κ * d.rate t ≤ t * (whole one - whole by * quartic r m l t))
+        → six * (clock (place k) - clock 𝟘) ≤ value s
+        → six * (clock (place (suc k)) - clock 𝟘) ≤ value (grow s one by d₂ d₃ d₄ d₆)
+    more_high k one by d₂ d₃ d₄ d₆ s top widths line before =
+        not_further _ _ (flat-at one by (k *ₙ k)) (flat-at one by (k *ₙ k +ₙ suc (k +ₙ k))) six
+          (area r m l (whole one) (whole by) (place k)) (area r m l (whole one) (whole by) (place (suc k))) (clock 𝟘)
+          (clock (place k)) (clock (place (suc k))) (grown-by s one by _ _ d₂ d₃ d₄ d₆ widths)
+          (flattened N r m l (whole one) (whole by) (place k) _ (place-is k))
+          (flattened N r m l (whole one) (whole by) (place (suc k)) _ (place-next k)) (square_nonneg (N * N * N))
+          (Strip.falls u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile hu hD hF d q₀ T moves (whole one) (whole by) (place k)
+            (place (suc k)) (place₀ k) (place-up k) (place₁ (suc k) top) line)
+          before
+
+    -- the first strip
+    first_pace : (c h : ℕ) → First u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F c h
+        → (t : ℝ) → In 𝟘 𝟙 t → N * t ≤ 𝟙 → κ * d.rate t ≤ whole 2 * whole h
+    first_pace c h fits t i low =
+        let G = whole F * whole F * whole F in
+        let f = d.rate t in
+        let q = quartic r m l t in
+        let six' = both _ _ (both _ _ (both _ _ (both _ _ hF hF) hF) (both _ _ (both _ _ hF hF) hF)) hu in
+        let c₁ = one_or_more _ h c six' fits.1 in
+        let M-pos : 𝟘 ≺ N * N * N * whole c =
+          subst (λ z. 𝟘 ≺ z) (simp whole-mul refl)
+            (whole-pos ℝ (D *ₙ D *ₙ D *ₙ c) (both _ _ (both _ _ (both _ _ hD hD) hD) c₁)) in
+        let Weight-is : whole Weight ≡ U * (N * N * (N * N)) = simp whole-mul refl in
+        doubled G f (whole h)
+          (≤_stable (G * f) (whole h) λ no.
+            let pos : 𝟘 ≺ t =
+              λ nothing.
+                no
+                  (subst (λ z. G * d.rate z ≤ whole h) (≤_antisymm _ _ i.0 nothing)
+                    (subst (λ z. G * z ≤ whole h) (sym d.begins) (null G (whole h) (whole_nonneg ℝ h)))) in
+            no
+              (Order.≤_of_squares (algebra ℝ) (G * f) (whole h) (whole_nonneg ℝ h)
+                (mul_cancel (N * N * N * whole c) _ _ M-pos
+                  (mul_cancel t _ _ pos
+                    (capped U N G f q t (whole c) (whole h) N₀ i.0 (whole_nonneg ℝ c)
+                      (product_square f (sqrt q) t q (d.balanced t i) (sqrt-mul-sqrt_of_nonneg q (q₀ t i)))
+                      (subst (λ z. N * t * (N * N) * whole c ≤ z * q) Weight-is (first_part c h fits t i low))
+                      (subst₂ (λ x y. x ≤ y) (simp whole-mul refl) (simp whole-mul refl) (whole_mono ℝ _ _ fits.1))
+                      low)))))
+
+    -- ---- all strips
+    lower : (k : ℕ) (low high : Sums) → k ≤ₙ n → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F k low high
+        → value low ≤ six * (clock (place k) - clock 𝟘)
+    lower _ _ _ top (first c h fits) =
+        idle N r m l (place 1) (clock (place 1)) (clock 𝟘)
+          (Strip.climbs u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile hu hD hF d q₀ T moves 𝟘 𝟘 𝟘 (place 1) (≤_refl 𝟘) (place₀ 1)
+            (place₁ 1 top)
+            λ t i. still κ t (quartic r m l t) (d.rate t) κ₀ (d.nonneg t (i.0, ≤_trans _ _ _ i.1 (place₁ 1 top))))
+      where
+        κ₀ : 𝟘 ≤ κ
+        κ₀ =
+            subst (λ z. 𝟘 ≤ z) (simp whole-mul refl) (whole_nonneg ℝ (2 *ₙ (F *ₙ F *ₙ F)))
+    lower _ _ _ top (more_of k low high mid d₂ d₃ d₄ d₆ sag bottom hump high' slow fast one by strip rest) =
+        more_low k (3 *ₙ (F *ₙ F *ₙ mid)) (mid *ₙ mid *ₙ mid) d₂ d₃ d₄ d₆ low top strip.0
+          (λ t i.
+            Strip.below_pace u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile hu hD hF d q₀ mid t (within k top t i))
+          (lower k low high omega rest)
+
+    upper : (k : ℕ) (low high : Sums) → k ≤ₙ n → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F k low high
+        → six * (clock (place k) - clock 𝟘) ≤ value high
+    upper _ _ _ top (first c h fits) =
+        simp whole-mul
+          (from_first N r m l (whole h) (place 1) (clock (place 1)) (clock 𝟘) (place-is 1) N₀
+            (Strip.level u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile hu hD hF d q₀ T moves (whole 2 * whole h) 𝟘 (place 1)
+              (≤_refl 𝟘) (place₀ 1) (place₁ 1 top)
+              λ t i.
+                first_pace c h fits t (i.0, ≤_trans _ _ _ i.1 (place₁ 1 top))
+                  (subst (λ z. N * t ≤ z) (place-is 1) (mul_mono N _ _ N₀ i.1))))
+    upper _ _ _ top (more_of k low high mid d₂ d₃ d₄ d₆ sag bottom hump high' slow fast one by strip rest) =
+        more_high k one by d₂ d₃ d₄ d₆ high top strip.0
+          (λ t i.
+            Strip.above_pace u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F r m l tile hu hD hF d q₀ (k *ₙ k) (suc (k +ₙ k)) sag bottom hump
+              high' slow fast one by omega (subst (λ z. z ≤ₙ D) (sym (square-suc k)) (square-in (suc k) top)) strip.1
+              strip.2 strip.3 strip.4 strip.5 strip.6 t (within k top t i) (inside k t i))
+          (upper k low high omega rest)
+
+    place-n : place n ≡ 𝟙
+    place-n =
+        ≤_antisymm _ _ (place₁ n omega)
+          (mul_cancel N _ _ N-pos
+            (subst (λ z. N * 𝟙 ≤ z) (ap whole (sym grid) ∙ sym (place-is n)) (alone N)))
+
+    pub whole_time : (low high : Sums) → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F n low high
+        → In (value low) (value high) (six * (clock 𝟙 - clock 𝟘))
+    whole_time low high sums =
+        subst (λ z. In (value low) (value high) (six * (clock z - clock 𝟘))) place-n
+          (lower n low high omega sums, upper n low high omega sums)
+
+  -- ---- the age
+  pub has_age : (low high : Sums) → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F n low high
+      → (age : ℝ) × Takes r m l 𝟘 𝟙 age
+      × In (value low) (value high)
+        (N * N * N * (N * N * N) * (whole 12 * (whole 2 * (whole F * whole F * whole F)) * age))
+  has_age low high sums =
+      let T = antiderivative 𝟘 𝟙 d.rate (zero-≤-one ℝ) d.steady in
+      let moves = antiderivative_deriv 𝟘 𝟙 d.rate (zero-≤-one ℝ) d.steady in
+      (T 𝟙 - T 𝟘,
+        d.takes _ (∫_of_deriv 𝟘 𝟙 T d.rate (zero-≤-one ℝ) d.steady moves),
+        subst (λ z. In (value low) (value high) (N * N * N * (N * N * N) * z))
+          (gather (whole 12 * (whole 2 * (whole F * whole F * whole F))) (T 𝟙) (T 𝟘))
+          (whole_time d q₀ T moves low high sums))
+    where
+      weigh : 0 <ₙ Weight
+      weigh = Strip.W-pos u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D F hu hD
+
+      heavy : ◌<◌ {R = ℝ} 𝟘 (whole Weight)
+      heavy = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (whole_mono ℝ 1 Weight weigh)
+
+      open' : Open n
+      open' = all_open n low high omega sums
+
+      large : (t : ℝ) → In 𝟘 𝟙 t → t ≤ whole Weight * quartic r m l t
+      large t i =
+          open' t i (subst (λ z. N * t ≤ z) (ap whole (sym grid)) (≤_trans _ _ _ (mul_mono N _ _ N₀ i.1) (alone N)))
+
+      enough : (t : ℝ) → In 𝟘 𝟙 t → inv (whole Weight) (inr heavy) * t ≤ quartic r m l t
+      enough t i =
+          mul_cancel (whole Weight) _ _ (not-≤_of_< _ _ heavy)
+            (subst (λ z. z ≤ whole Weight * quartic r m l t)
+              (undo (whole Weight) (inv (whole Weight) (inr heavy)) t (mul-inv (whole Weight) (inr heavy))) (large t i))
+
+      d : Dawn r m l
+      d = Dawning.dawn r m l (inv (whole Weight) (inr heavy)) (inv-pos _ _ heavy) enough
+
+      q₀ : (t : ℝ) → In 𝟘 𝟙 t → 𝟘 ≤ quartic r m l t
+      q₀ t i =
+          mul_cancel (whole Weight) _ _ (not-≤_of_< _ _ heavy)
+            (≤_trans _ _ _ (null (whole Weight) t i.0) (large t i))
+
+-- ---- the end: paces in thousandths, and planes in millionths
+abbrev pub Plane : Type 0
+Plane = ℤ × ℤ × ℤ × ℤ
+
+-- c is a - b
+abbrev pub Is : (c : ℤ) (a b : ℕ) → Type 0
+Is c a b = positive_part c +ₙ b ≡ a +ₙ negative_part c
+
+-- Five sums, each in a unit of its own, and rounded down.
+abbrev pub Shares : (D : ℕ) (s a : Sums) → Type 0
+Shares D s a =
+    let square = 4000 *ₙ (D *ₙ D) in
+    let cube = 6000 *ₙ (D *ₙ D *ₙ D) in
+    let fourth = 8000 *ₙ (D *ₙ D *ₙ (D *ₙ D)) in
+    let sixth = 12000 *ₙ (D *ₙ D *ₙ D *ₙ (D *ₙ D *ₙ D)) in
+    (a.0 *ₙ square ≤ₙ s.0) × (s.0 ≤ₙ suc a.0 *ₙ square)
+    × (a.1 *ₙ square ≤ₙ s.1) × (s.1 ≤ₙ suc a.1 *ₙ square)
+    × (a.2 *ₙ cube ≤ₙ s.2) × (s.2 ≤ₙ suc a.2 *ₙ cube)
+    × (a.3 *ₙ fourth ≤ₙ s.3) × (s.3 ≤ₙ suc a.3 *ₙ fourth)
+    × (a.4 *ₙ sixth ≤ₙ s.4) × (s.4 ≤ₙ suc a.4 *ₙ sixth)
+
+-- The planes below and above, from such shares, if Λ isn't below -E.
+abbrev pub Beneath : (E : ℕ) (a : Sums) (plane : Plane) → Type 0
+Beneath E a plane =
+    Is plane.0 a.0 (suc a.3 +ₙ 2 *ₙ E) × Is plane.1 a.3 (suc a.1) × Is plane.2 a.3 (suc a.2) × Is plane.3 a.3 (suc a.4)
+
+abbrev pub Beyond : (E : ℕ) (a : Sums) (plane : Plane) → Type 0
+Beyond E a plane =
+    Is plane.0 (suc a.0 +ₙ 2 *ₙ E) a.3 × Is plane.1 (suc a.3) a.1 × Is plane.2 (suc a.3) a.2 × Is plane.3 (suc a.3) a.4
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  moved : (x y a b : R) → x + b ≡ a + y → x - y ≡ a - b
+  moved = over (algebra R) 4 _ λ ρ. simp reify λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  spread-out : (M a b c d r m l : R)
+      → M * (a + b * r + c * m + d * l) ≡ M * a + M * b * r + M * c * m + M * d * l
+  spread-out = over (algebra R) 8 _ λ ρ. simp reify (to_≡ (lin (square (con Q.𝟙)) unfold follows in tt))
+
+  in_thousandths : (n age : R)
+      → n * (whole 12 * (whole 2 * (whole 1000 * whole 1000 * whole 1000)) * age)
+        ≡ whole 24000 * n * (whole 1000000 * age)
+  in_thousandths = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) (to_≡ (lin (square (con Q.𝟙)) unfold follows in tt))
+
+  not_below : (U l E x y : R) → x - y ≤ U * l → 𝟘 ≤ x → y ≤ E * U → U * (𝟘 - E) ≤ U * l
+  not_below = over (algebra R) 5 _ λ ρ. simp (reify, fold-rat ρ) λ h x y. lin (h & x & y) unfold follows in tt
+
+million : 0 <ₙ 1000000
+million = omega
+
+signed-is : (c : ℤ) (a b : ℕ) → Is c a b → whole 1000000 * signed c 1000000 ≡ whole a - whole b
+signed-is c a b e =
+    clear_both (positive_part c) (negative_part c) 1000000 million
+    ∙ moved _ _ _ _ (subst₂ (λ x y. ◌≡◌ {A = ℝ} x y) (whole-add _ _) (whole-add _ _) (ap whole e))
+
+height-is : (plane : Plane) (r m l : ℝ) (a b c d a' b' c' d' : ℕ)
+    → Is plane.0 a a' → Is plane.1 b b' → Is plane.2 c c' → Is plane.3 d d'
+    → whole 1000000 * height plane r m l
+      ≡ whole a - whole a' + (whole b - whole b') * r + (whole c - whole c') * m + (whole d - whole d') * l
+height-is plane r m l a b c d a' b' c' d' e f g h =
+    spread-out (whole 1000000) _ _ _ _ r m l
+    ∙ rw (signed-is _ a a' e, signed-is _ b b' f, signed-is _ c c' g, signed-is _ d d' h) refl
+
+mod _ (u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D n E : ℕ) (hu : 0 <ₙ u) (hn : 0 <ₙ n) (grid : n *ₙ n ≡ D) (hE : y₀ ≤ₙ E *ₙ u)
+    (r m l : ℝ) (tile : InTile u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 r m l) where
+  U-pos : 𝟘 {R = ℝ} ≺ whole u
+  U-pos = whole-pos ℝ u hu
+
+  not_negative : (z : ℝ) → 𝟘 ≤ whole u * z → 𝟘 ≤ z
+  not_negative z h = mul_cancel (whole u) _ _ U-pos (null (whole u) (whole u * z) h)
+
+  r-nonneg : 𝟘 ≤ r
+  r-nonneg = not_negative r (≤_trans _ _ _ (whole_nonneg ℝ r₀) tile.0.0)
+
+  m-nonneg : 𝟘 ≤ m
+  m-nonneg = not_negative m (≤_trans _ _ _ (whole_nonneg ℝ m₀) tile.1.0)
+
+  l-from : 𝟘 - whole E ≤ l
+  l-from =
+      mul_cancel (whole u) _ _ U-pos
+        (not_below (whole u) l (whole E) (whole x₀) (whole y₀) tile.2.0 (whole_nonneg ℝ x₀)
+          (subst (λ z. whole y₀ ≤ z) (whole-mul E u) (whole_mono ℝ _ _ hE)))
+
+  -- in units of 1/24000 D⁶
+  abbrev part : ℝ
+  part = whole 24000 * (whole D * whole D * whole D * (whole D * whole D * whole D))
+
+  part-pos : 𝟘 ≺ part
+  part-pos =
+      let d = subst (λ z. 0 <ₙ z) grid (both n n hn hn) in
+      let d³ = both _ _ (both _ _ d d) d in
+      subst (λ z. 𝟘 ≺ z) (simp whole-mul refl)
+        (whole-pos ℝ (24000 *ₙ (D *ₙ D *ₙ D *ₙ (D *ₙ D *ₙ D))) (both _ _ omega (both _ _ d³ d³)))
+
+  share : (a d s : ℕ) → a *ₙ d ≤ₙ s → whole {R = ℝ} a * whole d ≤ whole s
+  share a d s h = subst (λ z. z ≤ whole s) (whole-mul a d) (whole_mono ℝ _ _ h)
+
+  share' : (a d s : ℕ) → s ≤ₙ suc a *ₙ d → whole {R = ℝ} s ≤ (whole a + 𝟙) * whole d
+  share' a d s h =
+      subst (λ z. whole s ≤ z) (whole-mul (suc a) d ∙ ap (λ z. z * whole d) (whole-suc a)) (whole_mono ℝ _ _ h)
+
+  square-is : whole {R = ℝ} (4000 *ₙ (D *ₙ D)) ≡ whole 4000 * (whole D * whole D)
+  square-is = simp whole-mul refl
+
+  cube-is : whole {R = ℝ} (6000 *ₙ (D *ₙ D *ₙ D)) ≡ whole 6000 * (whole D * whole D * whole D)
+  cube-is = simp whole-mul refl
+
+  fourth-is : whole {R = ℝ} (8000 *ₙ (D *ₙ D *ₙ (D *ₙ D))) ≡ whole 8000 * (whole D * whole D * (whole D * whole D))
+  fourth-is = simp whole-mul refl
+
+  sixth-is : whole {R = ℝ} (12000 *ₙ (D *ₙ D *ₙ D *ₙ (D *ₙ D *ₙ D)))
+      ≡ whole 12000 * (whole D * whole D * whole D * (whole D * whole D * whole D))
+  sixth-is = simp whole-mul refl
+
+  with_reserve : (a : ℕ) → whole {R = ℝ} (suc a +ₙ 2 *ₙ E) ≡ whole a + 𝟙 + whole 2 * whole E
+  with_reserve a = rw (whole-add (suc a) (2 *ₙ E), whole-suc a, whole-mul 2 E) refl
+
+  above_low : (s a : Sums) (plane : Plane) → Shares D s a → Beneath E a plane
+      → part * (whole 1000000 * height plane r m l)
+        ≤ worth (whole D) r m l (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4)
+  above_low s a plane (i₀, _, _, j₁, _, j₂, i₃, j₃, i₄, j₄) (e, f, g, h) =
+      rw (height-is plane r m l _ _ _ _ _ _ _ _ e f g h, with_reserve a.3, whole-suc a.1, whole-suc a.2, whole-suc a.4)
+        (beneath (whole D) r m l (whole E) (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4) (whole a.0)
+          (whole a.1) (whole a.2) (whole a.3) (whole a.4) (whole_nonneg ℝ D) r-nonneg m-nonneg (whole_nonneg ℝ E) l-from
+          (rw (sym square-is) (share _ _ _ i₀)) (rw (sym square-is) (share' _ _ _ j₁))
+          (rw (sym cube-is) (share' _ _ _ j₂)) (rw (sym fourth-is) (share _ _ _ i₃))
+          (rw (sym fourth-is) (share' _ _ _ j₃)) (rw (sym sixth-is) (share _ _ _ i₄))
+          (rw (sym sixth-is) (share' _ _ _ j₄)))
+
+  below_high : (s a : Sums) (plane : Plane) → Shares D s a → Beyond E a plane
+      → worth (whole D) r m l (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4)
+        ≤ part * (whole 1000000 * height plane r m l)
+  below_high s a plane (_, j₀, i₁, _, i₂, _, i₃, j₃, i₄, j₄) (e, f, g, h) =
+      rw (height-is plane r m l _ _ _ _ _ _ _ _ e f g h, with_reserve a.0, whole-suc a.3)
+        (above (whole D) r m l (whole E) (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4) (whole a.0)
+          (whole a.1) (whole a.2) (whole a.3) (whole a.4) (whole_nonneg ℝ D) r-nonneg m-nonneg (whole_nonneg ℝ E) l-from
+          (rw (sym square-is) (share' _ _ _ j₀)) (rw (sym square-is) (share _ _ _ i₁))
+          (rw (sym cube-is) (share _ _ _ i₂)) (rw (sym fourth-is) (share _ _ _ i₃))
+          (rw (sym fourth-is) (share' _ _ _ j₃)) (rw (sym sixth-is) (share _ _ _ i₄))
+          (rw (sym sixth-is) (share' _ _ _ j₄)))
+
+  pub near : (low high a b : Sums) (below beyond : Plane)
+      → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 n low high
+      → Shares D low a → Shares D high b → Beneath E a below → Beyond E b beyond
+      → AgeNear below beyond r m l
+  near low high a b below beyond sums sa sb pa pb =
+      let (age, takes, between) =
+        has_age u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 n hu omega hn grid r m l tile low high sums in
+      let six = whole D * whole D * whole D * (whole D * whole D * whole D) in
+      let M-pos = whole-pos ℝ 1000000 million in
+      record {
+        age = age;
+        is = takes;
+        between = (
+          mul_cancel (whole 1000000) _ _ M-pos
+            (mul_cancel part _ _ part-pos
+              (≤_trans _ _ _ (above_low low a below sa pa)
+                (subst (λ z. value-of low ≤ z) (in_thousandths six age) between.0))),
+          mul_cancel (whole 1000000) _ _ M-pos
+            (mul_cancel part _ _ part-pos
+              (≤_trans _ _ _ (subst (λ z. z ≤ value-of high) (in_thousandths six age) between.1)
+                (below_high high b beyond sb pb)))
+        );
+      }
+    where
+      value-of : Sums → ℝ
+      value-of s = worth (whole D) r m l (whole s.0) (whole s.1) (whole s.2) (whole s.3) (whole s.4)
+
+-- ---- all universes of the tile
+mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) (box : IsBox unit radiation matter lambda) (n E : ℕ)
+    (hn : 0 <ₙ n) (hE : negative_part lambda.0 ≤ₙ E *ₙ unit) where
+  scaled-up : (a b : ℕ) (z : ℝ) → In (fraction a unit) (fraction b unit) z → In (whole a) (whole b) (whole unit * z)
+  scaled-up a b z i =
+      (subst (λ y. y ≤ whole unit * z) (clear a unit box.0) (mul_mono (whole unit) _ _ (whole_nonneg ℝ unit) i.0),
+        subst (λ y. whole unit * z ≤ y) (clear b unit box.0) (mul_mono (whole unit) _ _ (whole_nonneg ℝ unit) i.1))
+
+  pub all_near : (low high a b : Sums) (below beyond : Plane)
+      → Added unit radiation.0 radiation.1 matter.0 matter.1 (positive_part lambda.0) (negative_part lambda.0)
+        (positive_part lambda.1) (negative_part lambda.1) (n *ₙ n) 1000 n low high
+      → Shares (n *ₙ n) low a → Shares (n *ₙ n) high b → Beneath E a below → Beyond E b beyond
+      → Everywhere (AgeNear below beyond) unit radiation matter lambda
+  all_near low high a b below beyond sums sa sb pa pb =
+      everywhere unit radiation matter lambda box (AgeNear below beyond) λ r m l ir im from until.
+        near unit radiation.0 radiation.1 matter.0 matter.1 (positive_part lambda.0) (negative_part lambda.0)
+          (positive_part lambda.1) (negative_part lambda.1) (n *ₙ n) n E box.0 hn refl hE r m l
+          (scaled-up _ _ r ir, scaled-up _ _ m im,
+            (subst (λ y. y ≤ whole unit * l) (clear_both _ _ unit box.0)
+                (mul_mono (whole unit) _ _ (whole_nonneg ℝ unit) from),
+              subst (λ y. whole unit * l ≤ y) (clear_both _ _ unit box.0)
+                (mul_mono (whole unit) _ _ (whole_nonneg ℝ unit) (≤_of_< _ _ until))))
+          low high a b below beyond sums sa sb pa pb

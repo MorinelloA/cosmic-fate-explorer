@@ -1,12 +1,12 @@
 # The page and all that it shows, from this repository and pinned images alone:
 #
 #     docker build --tag cosmic-fate .              the page and the kernel's program, in a small image. See README.md
-#     docker build --target data --output data .    makes data/map.json and data/ages.json again, byte for byte
+#     docker build --target data --output data .    makes the published results in data/ again, byte for byte
 #     docker build --target tests .                 tests the code of the page, and the code that asks the kernel
 #     docker build --target browsers .              tries the page in three browsers
 #     docker build --target validation .            compares the results with other software and with textbooks
 #
-# All but the tests and the browsers build the kernel, which takes about ten minutes. A machine with 4 processors needs 16 GB of
+# All but the tests and the browsers build the kernel, which takes about 15 minutes. A machine with 4 processors needs 16 GB of
 # memory for that, and one with 8 used 17 GB. The proofs of our own lemmas and the search for ways around a proof are the
 # guard's part, in tools/guard.
 
@@ -29,7 +29,7 @@ COPY --from=kernel /cosmic-fate /usr/local/bin/
 RUN --network=none node web/propose/main.ts cosmic-fate
 
 FROM scratch AS data
-COPY --from=proposer /repo/data/map.json /repo/data/ages.json /
+COPY --from=proposer /repo/data/map.json /repo/data/ages.json /repo/data/age-map.json /repo/data/turnaround-map.json /
 
 FROM node AS tests
 COPY web/package.json web/package-lock.json web/

@@ -7,8 +7,9 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { findAges } from "./ages.ts";
+import { drawAges, findAges } from "./ages.ts";
 import { drawMap } from "./map.ts";
+import { drawTurnarounds } from "./turnarounds.ts";
 
 const file = (path: string) => new URL(`../../${path}`, import.meta.url);
 const read = (path: string) => readFileSync(file(path), "utf8");
@@ -35,6 +36,10 @@ write("map.json", map, "boxes", boxes);
 const { presets } = JSON.parse(read("data/presets.json"));
 const ages = findAges(kernel, presets);
 write("ages.json", {}, "ages", ages);
+const { tiles: ageTiles, ...ageMap } = drawAges(kernel);
+write("age-map.json", ageMap, "tiles", ageTiles);
+const { tiles: turnaroundTiles, ...turnaroundMap } = drawTurnarounds(kernel);
+write("turnaround-map.json", turnaroundMap, "tiles", turnaroundTiles);
 
 const whole = (map.matter[1] - map.matter[0]) * (map.lambda[1] - map.lambda[0]);
 for (const fate of ["expands_forever", "turns_back", "undecided"]) {
@@ -43,3 +48,4 @@ for (const fate of ["expands_forever", "turns_back", "undecided"]) {
   console.log(`${fate}: ${those.length} boxes, ${((100 * area) / whole).toFixed(4)}% of the map`);
 }
 for (const { name, low, high } of ages) console.log(`${name}: ${low} to ${high} billionths of a Hubble time`);
+console.log(`${ageTiles.length} tiles with ages, and ${turnaroundTiles.length} with turnarounds`);

@@ -8,13 +8,13 @@ from pathlib import Path
 from typing import Iterable
 
 from common import CANARIES, KERNEL, REVIEWED, Fault, differences, judge, pin_faults, planted, run
-from data import published, theorems
+from data import RESULTS, published, theorems
 from statements import explained, second_kernel
 
 STATEMENTS = REVIEWED / "statements"
 NATIVE = "nat"  # The one extension of AnTT that we agreed to trust for the lemmas: fast arithmetic on whole numbers.
 RATTLE_ONLY = "pub mod Allows\n"  # What the program may do. AnTT alone doesn't know the words for that.
-PUBLISHED = "Rattle.published.all_results"  # A list of the theorems about the map and the ages. One name stands for all of them.
+PUBLISHED = "Rattle.published"  # The module with the theorems about the published data. Its `all_results` stands for all of them.
 
 # Projects that prove nothing, or not what was agreed, though AnTT ends well. Each has to be caught by these checks and by
 # no others, or a check has stopped working.
@@ -30,11 +30,12 @@ FAKES = {
 }
 # How to call AnTT so that it accepts the fake.
 CALLS = {"hole": ["--allow-holes", "."], "lib_only": ["src/Lib.antt"]}
+FALSE_DATA = {"C11", "C12"}  # What has to catch the published data if its last result is false
 
 
-def assemble(project: Path) -> None:
+def assemble(project: Path, results: list[dict]) -> None:
     """Makes a project for AnTT alone from kernel/specs and kernel/lemmas, with the module names that Rattle uses. A module of
-    its own has the published map and the ages, as theorems."""
+    its own has the results from the published data, as theorems."""
     specs = project / "src/kernel/specs"
     shutil.copytree(KERNEL / "specs", specs)
     shutil.copytree(KERNEL / "lemmas", specs / "Lemmas")
@@ -43,7 +44,7 @@ def assemble(project: Path) -> None:
     (specs / "Lib.antt").unlink()
     (specs / "Allows.antt").unlink()
     (project / "src/kernel.antt").write_text("pub mod specs\n", encoding="utf-8")
-    (project / "src/published.antt").write_text(theorems(*published("map", "ages")), encoding="utf-8")
+    (project / "src/published.antt").write_text(theorems(*results), encoding="utf-8")
     (project / "src/Lib.antt").write_text("pub mod kernel\npub mod published\n", encoding="utf-8")
     library = "/src/antt/lib"
     mounts = {"std": library, "native": f"{library}/native", "reals": f"{library}/reals",
@@ -86,9 +87,11 @@ def second_opinion(cache: Path, theorem: str) -> tuple[list[Fault], str]:
     return faults, text and f"The lemma {theorem}, as AnTT's second kernel reads it. Definitions that aren't ours are left out.\n\n{text}"
 
 
-def examine(project: Path, theorems: Iterable[str], call: list[str], again: bool = False) -> tuple[list[Fault], dict[str, str]]:
-    """Checks a project from an empty cache. Returns the faults, and the statement of each theorem."""
-    with tempfile.TemporaryDirectory() as cache:
+def examine(project: Path, theorems: Iterable[str], call: list[str], again: bool = False, data: bool = False
+            ) -> tuple[list[Fault], dict[str, str]]:
+    """Checks a project from an empty cache. Returns the faults, and the statement of each theorem. With `data`, it also asks the
+    second kernel about the theorems about the published data."""
+    with tempfile.TemporaryDirectory() as cache, tempfile.TemporaryDirectory() as smaller:
         for _ in range(2 if again else 1):
             answer = run("antt", "report", *call, cwd=project, env={"ANTT_CACHE_DIR": cache, "PATH": "/usr/local/bin:/usr/bin:/bin"})
         try:
@@ -98,17 +101,20 @@ def examine(project: Path, theorems: Iterable[str], call: list[str], again: bool
         faults = list(report_faults(report))
         if answer.returncode != 0:
             faults.append(Fault("C12", f"AnTT ends with status {answer.returncode}"))
+        if data:
+            faults += second_kernel([f"{PUBLISHED}.all_results"], "--allow-native-ext", NATIVE, cache)[0]
+        # The second kernel checks everything again each time that it is called. With the published data, that takes minutes.
+        shutil.copytree(cache, smaller, ignore=shutil.ignore_patterns(f"{PUBLISHED}.oantt"), dirs_exist_ok=True)
         with ThreadPoolExecutor(4) as pool:
-            opinions = dict(zip(theorems, pool.map(lambda theorem: second_opinion(Path(cache), theorem), theorems)))
+            opinions = dict(zip(theorems, pool.map(lambda theorem: second_opinion(Path(smaller), theorem), theorems)))
     return faults + [fault for found, _ in opinions.values() for fault in found], {name: text for name, (_, text) in opinions.items()}
 
 
 def examine_kernel() -> tuple[list[Fault], dict[str, str]]:
     names = [path.stem for path in sorted(STATEMENTS.glob("*.txt"))]
     with tempfile.TemporaryDirectory() as project:
-        assemble(Path(project))
-        faults, statements = examine(Path(project), [*names, PUBLISHED], ["."])
-    del statements[PUBLISHED]  # The guard wrote what these claim, so nobody has to review it.
+        assemble(Path(project), published(*RESULTS))
+        faults, statements = examine(Path(project), names, ["."], data=True)
     if not names:
         faults.append(Fault("C14", "kernel/reviewed/statements is empty, so there is nothing to prove"))
     return faults, statements
@@ -125,17 +131,28 @@ def examine_fake(name: str) -> list[Fault]:
     return faults
 
 
+def examine_false_data() -> list[Fault]:
+    """A fake that has no folder: the published data, but its last result is false. No universe turns back at today's size."""
+    *others, turnaround_map = published(*RESULTS)
+    turnaround_map["tiles"][-1].update(low=1000, high=1000)
+    with tempfile.TemporaryDirectory() as project:
+        assemble(Path(project), [*others, turnaround_map])
+        return examine(Path(project), [], ["."], data=True)[0]
+
+
 def check() -> bool:
     good = judge("the pins", pin_faults())
     faults, statements = examine_kernel()
     for name, text in statements.items():
         if text:
             faults += differences(STATEMENTS / f"{name}.txt", text)
-    good &= judge(f"the lemmas ({len(statements)} published), the map and the ages", faults)
+    good &= judge(f"the lemmas ({len(statements)} published) and the published data", faults)
     complete, fakes = planted(CANARIES / "proofs", FAKES)
     with ThreadPoolExecutor(4) as pool:
+        false_data = pool.submit(examine_false_data)  # It takes the longest.
         for name, faults in zip(fakes, pool.map(examine_fake, fakes)):
             good &= judge(f"canary {name}", faults, FAKES[name])
+        good &= judge("canary false_data", false_data.result(), FALSE_DATA)
     return good and complete
 
 

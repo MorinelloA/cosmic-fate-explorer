@@ -1,0 +1,105 @@
+-- The arithmetic of `ages` and of the functions in src/tiles.rt: whole numbers only. `all_near` does the rest.
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.kernel.specs use AgeNear, Everywhere
+from Rattle.kernel.specs.Lemmas.Box use IsBox
+from Rattle.kernel.specs.Lemmas.Planes use Added, Beneath, Beyond, InStrip, Plane, Shares, Sums, Widths, all_near, first, grow, more_of
+from Rattle.kernel.specs.Lemmas.Rate use less, more
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from native.Nat use lt-div-mul-add, mul_comm
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+unwrap_or : {A : Type 0} → A → Option A → A
+unwrap_or _ (Some it) = it
+unwrap_or other None = other
+
+pub same {ℓ} : {A : Type 0} (P : A → Type ℓ) (a b : A) → ◌≡◌ {A = Option A} (Some a) (Some b) → P a → P b
+unfolding unwrap_or
+same P a b is h = subst P (ap (unwrap_or a) is) h
+
+-- ---- the first strip
+pub opening : (u r r' m m' x y x' y' d c h md against whole s : ℕ)
+    → against ≡ r + m + x' + y' → md ≡ m * d → (against ≤ md) × (c ≡ md - against)
+    → whole ≡ u * 1000000000000000000 → whole < h * h * c → s ≡ d * h
+    → Added u r r' m m' x y x' y' d 1000 1 (0, 0, 0, 0, 0) (4 * s, 0, 0, 0, 0)
+opening u r r' m m' x y x' y' d c h md against whole s against_is md_is c_is whole_is above s_is =
+    subst (λ z. Added u r r' m m' x y x' y' d 1000 1 (0, 0, 0, 0, 0) (4 * z, 0, 0, 0, 0)) (sym s_is)
+      (first c h (omega only (against_is, md_is, c_is), omega only (whole_is, above)))
+
+pub grain_is : (u d dd dd' dddd all grain : ℕ)
+    → dd ≡ d * d → dd' ≡ d * d → dddd ≡ dd * dd' → all ≡ u * dddd → grain ≡ all * 1000000
+    → grain ≡ 1000 * 1000 * (u * (d * d * (d * d)))
+grain_is u d dd dd' dddd all grain e e' f g h =
+    let all_is : all ≡ u * (d * d * (d * d)) = g ∙ ap (λ z. u * z) (f ∙ subst₂ (λ x y. dd * dd' ≡ x * y) e e' refl) in
+    omega only (h ∙ ap (λ z. z * 1000000) all_is)
+
+pub low_is : (s : Sums) (mid one mm by d₂ d₃ d₄ d₆ : ℕ) (low : Sums)
+    → one ≡ 3000000 * mid → mm ≡ mid * mid → by ≡ mid * mm
+    → low ≡ grow s one by d₂ d₃ d₄ d₆
+    → low ≡ grow s (3 * (1000 * 1000 * mid)) (mid * mid * mid) d₂ d₃ d₄ d₆
+low_is s mid one mm by d₂ d₃ d₄ d₆ low one_is mm_is by_is h =
+    subst₂ (λ x y. low ≡ grow s x y d₂ d₃ d₄ d₆) (one_is ∙ omega)
+      (by_is ∙ ap (λ z. mid * z) mm_is ∙ mul_comm mid (mid * mid)) h
+
+-- ---- any other strip
+mod _ (u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ d k : ℕ) where
+  -- what the function `strip` knows of a strip from a to b
+  abbrev Facts : (a b w up down d₂ d₃ d₄ d₆ sag bottom hump top : ℕ) → Type 0
+  Facts a b w up down d₂ d₃ d₄ d₆ sag bottom hump top =
+      Widths a b d₂ d₃ d₄ d₆
+      × (w * w * (up * (d * d) + 6 * (x₁ * (b * b))) ≤ 4 * sag)
+      × (bottom + sag + less r₀ m₀ x₁ y₁ d a ≤ more u r₀ m₀ x₁ y₁ d a)
+      × (bottom + sag + less r₀ m₀ x₁ y₁ d b ≤ more u r₀ m₀ x₁ y₁ d b)
+      × (w * w * (down * (d * d) + 6 * (y₀ * (b * b))) ≤ 4 * hump)
+      × (more u r₁ m₁ x₀ y₀ d a + hump ≤ top + less r₁ m₁ x₀ y₀ d a)
+      × (more u r₁ m₁ x₀ y₀ d b + hump ≤ top + less r₁ m₁ x₀ y₀ d b)
+
+  pub further : (a b w up down d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by mid grain k' : ℕ) (low high low' high' : Sums)
+      → a ≡ k * k → b ≡ k * k + (k + k + 1) → w ≡ k + k + 1
+      → up ≡ u + y₁ - (r₀ + m₀ + x₁) → down ≡ r₁ + m₁ + x₀ - (u + y₀)
+      → Facts a b w up down d₂ d₃ d₄ d₆ sag bottom hump top
+      → grain ≡ 1000 * 1000 * (u * (d * d * (d * d)))
+      → slow * slow * top ≤ grain → grain ≤ fast * fast * bottom
+      → (2 * (1000 * 1000 * (slow * slow + slow * fast + fast * fast)) ≤ one * (slow + fast))
+        × (by * (slow + fast) ≤ 2 * (slow * slow * (fast * fast)))
+      → low' ≡ grow low (3 * (1000 * 1000 * mid)) (mid * mid * mid) d₂ d₃ d₄ d₆
+      → high' ≡ grow high one by d₂ d₃ d₄ d₆
+      → k' ≡ suc k
+      → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ d 1000 k low high
+      → Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ d 1000 k' low' high'
+  further a b w up down d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by mid grain k' low high low' high' a_is b_is w_is
+      up_is down_is facts grain_is slow_is fast_is line low_is high_is k'_is sums =
+      let b_is : b ≡ k * k + suc (k + k) = b_is ∙ omega in
+      let w_is : w ≡ suc (k + k) = w_is ∙ omega in
+      let step : ℕ → ℕ → ℕ → ℕ → ℕ → Type 0 = λ a b w up down. Facts a b w up down d₂ d₃ d₄ d₆ sag bottom hump top in
+      let facts = subst (λ z. step z b w up down) a_is facts in
+      let facts = subst₂ (λ x z. step (k * k) x z up down) b_is w_is facts in
+      let facts = subst₂ (λ x z. step (k * k) (k * k + suc (k + k)) (suc (k + k)) x z) up_is down_is facts in
+      let strip : InStrip u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ d 1000 (k * k) (suc (k + k)) d₂ d₃ d₄ d₆ sag bottom hump top slow fast one
+          by =
+        (facts.0, (facts.1, facts.2, facts.3), (facts.4, facts.5, facts.6),
+          subst (λ z. slow * slow * top ≤ z) grain_is slow_is, subst (λ z. z ≤ fast * fast * bottom) grain_is fast_is,
+          line.0, line.1) in
+      let sums = more_of k low high mid d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by strip sums in
+      subst (λ z. Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ d 1000 z low' high') (sym k'_is)
+        (subst₂ (λ x z. Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ d 1000 (suc k) x z) (sym low_is) (sym high_is) sums)
+
+-- ---- the end
+pub between_planes : (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) (x₀ y₀ x₁ y₁ grid n k E : ℕ)
+    (low high a b : Sums) (below above : Plane)
+    → IsBox unit radiation matter lambda
+    → ¬ (n ≡ 0) → k ≡ n → grid ≡ n * n → E ≡ y₀ / unit + 1
+    → x₀ ≡ positive_part lambda.0 → y₀ ≡ negative_part lambda.0
+    → x₁ ≡ positive_part lambda.1 → y₁ ≡ negative_part lambda.1
+    → Added unit radiation.0 radiation.1 matter.0 matter.1 x₀ y₀ x₁ y₁ grid 1000 k low high
+    → Shares grid low a → Shares grid high b → Beneath E a below → Beyond E b above
+    → Everywhere (AgeNear below above) unit radiation matter lambda
+between_planes unit radiation matter lambda x₀ y₀ x₁ y₁ grid n k E low high a b below above box some k_is grid_is E_is x₀_is
+    y₀_is x₁_is y₁_is sums sa sb beneath beyond =
+    let sums = subst₂ (λ x z. Added unit _ _ _ _ x z x₁ y₁ grid 1000 k low high) x₀_is y₀_is sums in
+    let sums = subst₂ (λ x z. Added unit _ _ _ _ _ _ x z grid 1000 k low high) x₁_is y₁_is sums in
+    let sums = subst₂ (λ x z. Added unit _ _ _ _ _ _ _ _ x 1000 z low high) grid_is k_is sums in
+    let deep : y₀ ≤ E * unit =
+      subst (λ z. y₀ ≤ z * unit) (sym E_is) (omega only (lt-div-mul-add {a = y₀} box.0)) in
+    all_near unit radiation matter lambda box n E (omega only (some)) (subst (λ z. z ≤ E * unit) y₀_is deep) low high a b
+      below above sums (subst (λ z. Shares z low a) grid_is sa) (subst (λ z. Shares z high b) grid_is sb) beneath beyond

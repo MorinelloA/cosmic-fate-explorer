@@ -4,46 +4,74 @@ mod Guarantee
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-from Rattle.kernel.specs.Lemmas.Answers use half_a_billion, never_both
-from Rattle.probe.crate.needs use main-returns-goal
-from RattleGenerated.Prelude use pos
-from std.Bool use false, true
+from Rattle.kernel.specs.Lemmas.Answers use half_a_billion, never_both, three_times_two_thirds, two_thousand
+from Rattle.probe.crate.needs use half-returns-goal, one_fate-returns-goal, twice_as_large-returns-goal, two_thirds-returns-goal
+from RattleGenerated.Prelude use not, pos
 from std.Logic use inl, inr
-from std.Path use ◌∙◌, ◌≡◌
+from std.Path use ap, ◌∙◌
 
-pub main-returns {𝓁} : main-returns-goal {𝓁}
-main-returns known =
-    let not_both : known.after-if-expands_forever.both ≡ false =
-      elim known.after-if-expands_forever.branch [
+pub one_fate-returns {𝓁} : one_fate-returns-goal {𝓁}
+one_fate-returns known =
+    ap not
+      (elim known.after-if-expands_forever.branch [
         | inl way ↦
           absurd
             (never_both 10000 (0, 1) (0, 3000) (pos 7000, pos 8000) (way.turns_back.ensures.claim way.if-turns_back.is)
               (known.expands_forever.ensures.claim way.if-expands_forever.is))
         | inr way ↦ way.both-is
-      ] in
-    let half : known.match-age.half ≡ true =
-      elim known.match-age.branch [
-        | inl way ↦
-          let bounds = half_a_billion _ _ (known.age.ensures.claim _ _ way.in-Some.is) in
-          elim way.after-if-low-le500000000.branch [
-            | inl inside ↦ way.half-is ∙ inside.half-is
-            | inr outside ↦
-              let wrong : ⊥ =
-                elim outside.not-then-low-le500000000.branch [
-                  | inl above ↦ omega only (bounds, above.if-low-le500000000.is)
-                  | inr below ↦ omega only (bounds, below.if-high.is)
-                ] in
-              absurd wrong
-          ]
-        | inr way ↦ way.half-is
-      ] in
-    elim known.after-if-not-both.branch [
+      ])
+
+pub twice_as_large-returns {𝓁} : twice_as_large-returns-goal {𝓁}
+twice_as_large-returns known =
+    elim known.after-if-not-sooner.branch [
       | inl way ↦ way.value-is
       | inr way ↦
         let wrong : ⊥ =
-          elim way.not-then-not-both.branch [
-            | inl first ↦ cc only (not_both, first.if-not-both.is)
-            | inr second ↦ cc only (half, second.if-half.is)
+          elim way.not-then-not-sooner.branch [
+            | inl first ↦
+              let bounds = two_thousand 1000 1999 (known.turns_between-sooner.ensures.claim first.if-not-sooner.is) in
+              omega only (bounds.1)
+            | inr second ↦
+              let bounds = two_thousand 2001 4000 (known.turns_between-later.ensures.claim second.if-not-later.is) in
+              omega only (bounds.0)
           ] in
         absurd wrong
+    ]
+
+pub half-returns {𝓁} : half-returns-goal {𝓁}
+half-returns known =
+    elim known.match-age.branch [
+      | inl way ↦
+        let bounds = half_a_billion _ _ (known.age.ensures.claim _ _ way.in-Some.is) in
+        elim way.after-if-low-le500000000.branch [
+          | inl inside ↦ way.value-is ∙ inside.value-is
+          | inr outside ↦
+            let wrong : ⊥ =
+              elim outside.not-then-low-le500000000.branch [
+                | inl above ↦ omega only (bounds.0, above.if-low-le500000000.is)
+                | inr below ↦ omega only (bounds.1, below.if-high.is)
+              ] in
+            absurd wrong
+        ]
+      | inr way ↦ way.value-is
+    ]
+
+pub two_thirds-returns {𝓁} : two_thirds-returns-goal {𝓁}
+two_thirds-returns known =
+    elim known.match-ages.branch [
+      | inl way ↦
+        let bounds = three_times_two_thirds _ _ (known.ages.ensures.claim _ _ way.in-Some.is) in
+        let below = way.sum-below.ensures.value in
+        let above = way.sum-above.ensures.value in
+        elim way.after-if-below-below.branch [
+          | inl inside ↦ way.value-is ∙ inside.value-is
+          | inr outside ↦
+            let wrong : ⊥ =
+              elim outside.not-then-below-below.branch [
+                | inl over ↦ omega only (bounds.0, below.0, below.1, over.if-below-below.is)
+                | inr under ↦ omega only (bounds.1, above.0, above.1, under.if-above-above.is)
+              ] in
+            absurd wrong
+        ]
+      | inr way ↦ way.value-is
     ]

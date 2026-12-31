@@ -24,7 +24,7 @@ It runs for each push and each pull request, from an empty folder and without a 
 | C14 | Is this what was reviewed? | The commit of Rattle, the hashes of its programs, and everything in [`kernel/reviewed`](../kernel/reviewed) |
 | C15 | Would a mistake be noticed? | The body of every function gets damaged, also of those that aren't public, and each clause of its contract has to fail at least once |
 | C16 | Do these checks work? | The fakes below |
-| C17 | Is the published data what the kernel says? | The guard asks the command-line program again about each box of [the map](../data/map.json) and about the age of each preset. The boxes have to cover the map, so nothing can be left out in silence. And AnTT proves each box and each age without the kernel, as a theorem of its own |
+| C17 | Is the published data what the kernel says? | The guard asks the command-line program again about each box of [the map](../data/map.json), the age of each preset, and each tile with [ages](../data/age-map.json) or [turnarounds](../data/turnaround-map.json). The boxes have to cover the map, so none of it can be left out in silence. The other tiles have gaps, and how large these may be is up to the page's tests. AnTT proves each of these results without the kernel, as a theorem of its own |
 
 C11 is a second look, not an independent one, since one kernel was written from the code of the other. For a function, it takes the contracts of Rattle's standard library as given and doesn't repeat their proofs.
 
@@ -42,6 +42,7 @@ The guard also has to catch planted fakes, like the canary that a miner takes al
 | [`more_native`](../kernel/canaries/proofs/more_native) | Believes more native code than agreed | C12 |
 | [`own_axiom`](../kernel/canaries/proofs/own_axiom) | 2 = 3, as an axiom of its own | C11, C12 |
 | [`weakened`](../kernel/canaries/proofs/weakened) | The claim was replaced by one that says nothing | C14 |
+| `false_data`, which the guard makes itself | The published data, but its last result is false: universes that turn back at today's size | C11, C12 |
 
 | Fake program | What is wrong | Caught by |
 |---|---|---|
@@ -57,7 +58,7 @@ The guard also has to catch planted fakes, like the canary that a miner takes al
 
 C9, C10 and C15 are tried out on the kernel itself. The guard makes each change in [`damage.toml`](../kernel/canaries/damage.toml) in a copy, one at a time, and looks at what fails. A damaged body has to break a clause of its own contract, a weaker contract the same clause in the probe, and a weaker claim its `Guarantee.antt`. If the build stops for any other reason, or if a clause of another function fails, that doesn't count. A damage for C15 may touch nothing but the body of one function. The guard takes the list of functions and clauses from what AnTT read, and refuses if one of them never failed.
 
-C17 has no fake here. The guard's own tests give it wrong data instead.
+C17 has no fake here. The guard's own tests give it wrong data instead. They also make sure that every published result is among the theorems that AnTT gets.
 
 ## What gets reviewed
 
@@ -71,7 +72,7 @@ Only a short list of characters may stand in all of these, so that nothing in th
 
 Proofs and the bodies of the kernel's functions aren't in there. They may change freely, since the provers refuse a wrong one.
 
-Neither is [claims.md](claims.md), the page that explains the claims. What it quotes has to be the same as in the source, its examples the same as in `examples.txt`, and its two theorems, about a box and about an age, among those that the guard writes. A test of the guard compares them. Whether the words next to the quotes are right is for its readers to say.
+Neither is [claims.md](claims.md), the page that explains the claims. What it quotes has to be the same as in the source, its examples the same as in `examples.txt`, and its theorems have to be in our lemmas or among those that the guard writes. A test of the guard compares them. Whether the words next to the quotes are right is for its readers to say.
 
 When a statement changes, the checks fail until `.\dev.ps1 review` has written these files again. The difference is then part of the commit, where it can't be missed. In a pull request it needs the owner's review. For the owner's own pushes, the job `approve` stops and shows the difference until the owner approves it. That is a pause to read it again, not a second pair of eyes.
 

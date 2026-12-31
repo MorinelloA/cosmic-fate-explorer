@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bounds for the age of nearly every universe that had a Big Bang",
+  "description": "A tile stands for every universe whose densities lie in its ranges, at any density of radiation in the map's range. Densities are whole numbers of 1/unit, and the upper end of a range of Λ doesn't belong to it. The kernel answered with two planes, each four whole numbers of millionths, for 1, radiation, matter and Λ. The age in Hubble times lies between the two sums of these, each times its density. docs/claims.md says what that means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tier", "rattle", "contracts", "unit", "radiation", "matter", "lambda", "strips", "tiles"],
+  "properties": {
+    "tier": { "description": "How well the model is established: A is standard cosmology with radiation, matter and Λ", "const": "A" },
+    "rattle": { "description": "The commit of Rattle, the prover and compiler", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "contracts": { "description": "SHA-256 of kernel/reviewed/contracts.txt, which says what the kernel claims, down to the equations. So it stands for the version of the model", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "unit": { "description": "So many parts make one critical density", "type": "integer", "minimum": 1 },
+    "radiation": { "$ref": "#/$defs/range" },
+    "matter": { "$ref": "#/$defs/range" },
+    "lambda": { "$ref": "#/$defs/range" },
+    "strips": { "description": "The kernel cut the sizes from 0 to 1 into so many strips", "type": "integer", "minimum": 1, "maximum": 255 },
+    "tiles": {
+      "description": "No two of them overlap. A place without a tile makes no claim",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["matter", "lambda", "low", "high"],
+        "properties": {
+          "matter": { "$ref": "#/$defs/range" },
+          "lambda": { "$ref": "#/$defs/range" },
+          "low": { "$ref": "#/$defs/plane" },
+          "high": { "$ref": "#/$defs/plane" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+    "plane": { "type": "array", "items": { "type": "integer" }, "minItems": 4, "maxItems": 4 }
+  }
+}

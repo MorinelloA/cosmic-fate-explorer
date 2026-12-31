@@ -1,0 +1,411 @@
+-- Two more tests of the definitions. A universe has only one time for its Big Crunch. And from today on, `Takes` and `History`
+-- describe the same motion, although the one is an integral over the size, and the other follows the size over time.
+from Rattle.kernel.specs use Crunches, E², History, Takes
+from Rattle.kernel.specs.Lemmas.Alone use one_history, product_nonneg, shorter
+use Rattle.kernel.specs.Lemmas.Clock as Clock
+from Rattle.kernel.specs.Lemmas.Clock use Place
+from Rattle.kernel.specs.Lemmas.Endless use fast_enough, one_more
+from Rattle.kernel.specs.Lemmas.Meaning use never_stops
+from Rattle.kernel.specs.Lemmas.Slopes use greatest, inv_root, root_deriv, root_unit
+from reals.Analysis.Continuous use HasDeriv, Uniform, Uniform-after, Uniform-of_lipschitz
+from reals.Analysis.Deriv use Deriv, after, constant, identity, plus, scaled, times
+from reals.Analysis.Derivative use HasDeriv-of_Deriv, antiderivative, antiderivative_deriv, ∫_of_deriv
+from reals.Analysis.Inverse use Deriv-inv, IsInv-inv_from, inv_from
+from reals.Analysis.Nets use Uniform-of_Deriv
+from reals.Analysis.Rules use HasDeriv-add, HasDeriv-after, HasDeriv-same, Uniform-of_HasDeriv, bound_of_Uniform
+from reals.Analysis.Sqrt use sqrt, sqrt-mul-sqrt_of_nonneg, sqrt-pos, sqrt_mono, sqrt_nonneg, sqrt_unique
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, inv, min, neg, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_irrefl, <_of_<_of_≤, <_of_gap, algebra, fold-rat, mul-inv, mul-pos, mul_comm, one-mul, rat-pos, reify, zero-add,
+    ≤_antisymm, ≤_of_<, ≤_of_not-lt, ≤_refl, ≤_trans
+from reals.Field.Size use ½-pos
+from reals.Field.Strict use
+    <-min, In-clamp, clamp, clamp_inside, clamp_lipschitz, inv-pos, pos_of_mul-pos, positive_below, sub-pos, zero-lt-one
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, to_≡, ◌&◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from std.Logic use inr, ∥∥₁_elim
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- one end
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- the time t = T - d/2, where d is at most T - t₀ and at most θ
+  still_later : (T t₀ d : R) → 𝟘 ≤ d → d ≤ T - t₀ → t₀ ≤ T - ½ * d
+  still_later = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ d h. lin (d & h) unfold follows in tt
+
+  still_earlier : (T d : R) → T - ½ * d + ½ * d ≤ T
+  still_earlier = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) (decide unfold follows in tt)
+
+  still_close : (T d θ : R) → 𝟘 ≤ d → d ≤ θ → T - (T - ½ * d) ≤± θ
+  still_close = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ d h. (lin (d & h) unfold follows in tt, lin (d & h) unfold follows in tt)
+
+  half_left : (δ x e : R) → x ≤ ½ * δ → δ - x ≤ e → ½ * δ ≤ e
+  half_left = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h k. lin (h & k) unfold follows in tt
+
+-- If one history of a universe ended before another one, its size would still be above 0 there. But right before, it is as
+-- small as you like.
+not_sooner : (r m l : ℝ) (one other : Crunches r m l) → one.end < other.end → ⊥
+not_sooner r m l one other sooner =
+    let T = one.end in
+    let (t, t₀, early, _) = one.shrinks 𝟙 (zero-lt-one ℝ) in
+    let T₀ : 𝟘 ≤ T = ≤_trans _ _ _ t₀ (≤_of_< _ _ early) in
+    ∥∥₁_elim (other.history T T₀ sooner) (λ p. absurd p) λ past.
+      let δ = other.size T in
+      let half : 𝟘 < ½ * δ = mul-pos _ _ (½-pos ℝ) (past.alive T (T₀, ≤_refl T)) in
+      let (t, t₀, early, small) = one.shrinks (½ * δ) half in
+      ∥∥₁_elim (positive_below (½ * δ) half) (λ p. absurd p) λ (ε, ε₀, below).
+        ∥∥₁_elim (Uniform-of_HasDeriv 𝟘 T _ _ T₀ past.moves ε ε₀) (λ p. absurd p) λ (θ, θ₀, close).
+          let d = min (rat θ) (T - t) in
+          let some : 𝟘 < d = <-min (rat θ) (T - t) 𝟘 (rat-pos ℝ θ θ₀) (sub-pos t T early) in
+          let d₀ = ≤_of_< _ _ some in
+          let x = T - ½ * d in
+          let later : t ≤ x = still_later T t d d₀ (Order.min-≤_right (algebra ℝ) (rat θ) (T - t)) in
+          let before : x < T = <_of_gap _ _ _ (mul-pos _ _ (½-pos ℝ) some) (still_earlier T d) in
+          let i : In 𝟘 T x = (≤_trans _ _ _ t₀ later, ≤_of_< _ _ before) in
+          let same : other.size x ≡ one.size x = one.only T other.size past x i before in
+          let near = close T x (T₀, ≤_refl T) i (still_close T d (rat θ) d₀ (Order.min-≤_left (algebra ℝ) (rat θ) (T - t))) in
+          <_irrefl _
+            (<_of_<_of_≤ _ _ _ below
+              (half_left δ (other.size x) (rat ε) (subst (λ z. z ≤ ½ * δ) (sym same) (small x later before)) near.1))
+
+pub one_end : (r m l : ℝ) (one other : Crunches r m l) → one.end ≡ other.end
+one_end r m l one other =
+    ≤_antisymm _ _ (≤_of_not-lt _ _ (not_sooner r m l other one)) (≤_of_not-lt _ _ (not_sooner r m l one other))
+
+-- ---- algebra. a is a size and i is 1/a.
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- a² E², and how fast it changes with the size
+  abbrev W : (r m l a i : R) → R
+  W r m l a i = r * (i * i) + m * i + (𝟙 - r - m - l) + l * (a * a)
+
+  abbrev W' : (r m l a i : R) → R
+  W' r m l a i = r * (neg (i * i) * i + i * neg (i * i)) + m * neg (i * i) + 𝟘 + l * (𝟙 * a + a * 𝟙)
+
+  W-is : (r m l a i : R)
+      → a * i ≡ 𝟙 → a ^ 2 * (r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l) ≡ W r m l a i
+  W-is = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let i = var 4 in
+        let k = con Q.𝟙 ⊕ ⊖ (var 0) ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) in
+        to_≡
+          (lin (multiple ((var 0 ⊗ (i ⊗ i) ⊕ var 1 ⊗ i ⊕ k) ⊗ (var 3 ⊗ i ⊕ con Q.𝟙)) (of_≡ e)) unfold follows in tt)
+
+  -- u is the speed a E, and v is 1/u
+  speedup_is : (r m l a i u v : R)
+      → a * i ≡ 𝟙 → u * v ≡ 𝟙 → ½ * v * W' r m l a i * u ≡ a * (l - ½ * (m * i ^ 3) - r * i ^ 4)
+  speedup_is = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f.
+        let i = var 4 in
+        let i² = i ⊗ i in
+        let pull = var 0 ⊗ (i ⊗ i²) ⊕ con (1 // 2) ⊗ (var 1 ⊗ i²) in
+        to_≡ (lin (multiple (var 2 ⊗ var 3 ⊕ ⊖ pull) (of_≡ f) & multiple pull (of_≡ e)) unfold follows in tt)
+
+  squared : (a s e w : R) → s * s ≡ e → a ^ 2 * e ≡ w → a * s * (a * s) ≡ w
+  squared = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f. to_≡ (lin (multiple (var 0 ⊗ var 0) (of_≡ e) & of_≡ f) unfold follows in tt)
+
+  as_power : (x y : R) → x * x ≡ y → x ^ 2 ≡ y
+  as_power = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  at_one : (r m l i : R) → i ≡ 𝟙 → W r m l 𝟙 i ≡ 𝟙 * 𝟙
+  at_one r m l i e = ap (λ i. W r m l 𝟙 i) e ∙ go r m l
+    where
+      go : (r m l : R) → W r m l 𝟙 𝟙 ≡ 𝟙 * 𝟙
+      go = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  -- places x = a - S, from 1 - S on
+  start_is : (S : R) → 𝟙 - S + S ≡ 𝟙
+  start_is = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  start_first : (S : R) → 𝟙 ≤ S → 𝟙 - S ≤ 𝟘
+  start_first = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  shifted : (S x : R) → In (𝟙 - S) 𝟘 x → In 𝟙 S (x + S)
+  shifted = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ i. (lin i.0 unfold follows in tt, lin i.1 unfold follows in tt)
+
+  as_far : (S x y d : R) → x - y ≤± d → x + S - (y + S) ≤± 𝟙 * d
+  as_far = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h. (lin h.0 unfold follows in tt, lin h.1 unfold follows in tt)
+
+  times_one : (x : R) → x * (𝟙 + 𝟘) ≡ x
+  times_one = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  plus_nothing : (x : R) → x + 𝟘 ≡ x
+  plus_nothing = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  two_halves : (x : R) → 𝟙 ≤ x → ½ + ½ ≤ x
+  two_halves = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+-- ---- a universe that grows from today's size to the size S, in the time T. `a` is its size as a function of the time: the
+-- inverse of the time that it takes to a size, by Clock.antt. The speed u a at the size a is a E, the root of a² E².
+mod _ (r m l S T : ℝ) (takes : Takes r m l 𝟙 S T) where
+  above_0 : (a : ℝ) → In 𝟙 S a → 𝟘 < a
+  above_0 a i = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) i.0
+
+  first : In 𝟙 S 𝟙
+  first = (≤_refl 𝟙, takes.order)
+
+  i_ : ℝ → ℝ
+  i_ a = inv_from 𝟙 (zero-lt-one ℝ) a
+
+  i-is : (a : ℝ) (pos : 𝟘 < a) → In 𝟙 S a → inv a (inr pos) ≡ i_ a
+  unfolding i_
+  i-is a pos i = IsInv-inv_from 𝟙 S (zero-lt-one ℝ) a (inr pos) i
+
+  i-unit : (a : ℝ) → In 𝟙 S a → a * i_ a ≡ 𝟙
+  i-unit a i =
+      let pos = above_0 a i in
+      subst (λ x. a * x ≡ 𝟙) (i-is a pos i) (mul-inv a (inr pos))
+
+  w : ℝ → ℝ
+  w a = W r m l a (i_ a)
+
+  w-is : (a : ℝ) (pos : 𝟘 < a) → In 𝟙 S a → a ^ 2 * E² r m l a pos ≡ w a
+  unfolding w
+  w-is a pos i =
+      subst (λ h. a ^ 2 * (r * h ^ 4 + m * h ^ 3 + (𝟙 - r - m - l) * h ^ 2 + l) ≡ W r m l a (i_ a)) (sym (i-is a pos i))
+        (W-is r m l a (i_ a) (i-unit a i))
+
+  w-moves : Deriv 𝟙 S w (λ a. W' r m l a (i_ a))
+  unfolding w i_
+  w-moves =
+      let i = Deriv-inv 𝟙 S (inv_from 𝟙 (zero-lt-one ℝ)) (zero-lt-one ℝ) (IsInv-inv_from 𝟙 S (zero-lt-one ℝ)) in
+      plus (plus (plus (scaled r (times i i)) (scaled m i)) (constant (𝟙 - r - m - l))) (scaled l (times identity identity))
+
+  -- the speed at each size
+  u : ℝ → ℝ
+  u a = sqrt (w a)
+
+  rate-squared : (a : ℝ) (pos : 𝟘 < a) → In 𝟙 S a → a * sqrt (E² r m l a pos) * (a * sqrt (E² r m l a pos)) ≡ w a
+  rate-squared a pos i =
+      squared a _ _ _ (sqrt-mul-sqrt_of_nonneg _ (≤_of_< _ _ (never_stops r m l 𝟙 S T takes a pos i))) (w-is a pos i)
+
+  rate-nonneg : (a : ℝ) (pos : 𝟘 < a) → 𝟘 ≤ a * sqrt (E² r m l a pos)
+  rate-nonneg a pos = product_nonneg _ _ (≤_of_< _ _ pos) (sqrt_nonneg _)
+
+  u-is : (a : ℝ) (pos : 𝟘 < a) → In 𝟙 S a → u a ≡ a * sqrt (E² r m l a pos)
+  unfolding u
+  u-is a pos i = sqrt_unique (w a) _ (rate-nonneg a pos) (rate-squared a pos i)
+
+  uu : (a : ℝ) → In 𝟙 S a → u a * u a ≡ w a
+  unfolding u
+  uu a i =
+      let pos = above_0 a i in
+      let k = rate-nonneg a pos in
+      sqrt-mul-sqrt_of_nonneg (w a) (subst (λ z. 𝟘 ≤ z) (rate-squared a pos i) (product_nonneg _ _ k k))
+
+  u-pace : (a : ℝ) → In 𝟙 S a → u a * takes.pace a ≡ 𝟙
+  u-pace a i =
+      let pos = above_0 a i in
+      subst (λ z. z * takes.pace a ≡ 𝟙) (sym (u-is a pos i)) (takes.is a pos i)
+
+  u-first : u 𝟙 ≡ 𝟙
+  unfolding u w
+  u-first = sqrt_unique _ 𝟙 (≤_of_< _ _ (zero-lt-one ℝ)) (sym (at_one r m l (i_ 𝟙) (sym (one-mul _) ∙ i-unit 𝟙 first)))
+
+  -- ---- bounds for the pace, for the speed and for its square
+  longest : (L : ℝ) × (𝟘 ≤ L) × ((a : ℝ) → In 𝟙 S a → takes.pace a ≤± L)
+  longest = bound_of_Uniform 𝟙 S takes.pace takes.order takes.steady
+
+  G : ℝ
+  G = longest.0
+
+  largest : (L : ℝ) × (𝟘 ≤ L) × ((a : ℝ) → In 𝟙 S a → w a ≤± L)
+  largest = bound_of_Uniform 𝟙 S w takes.order (Uniform-of_Deriv 𝟙 S w _ w-moves)
+
+  H : ℝ
+  H = largest.0
+
+  1+G₀ : 𝟘 < 𝟙 + G
+  unfolding G
+  1+G₀ = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more _ longest.1)
+
+  c : ℝ
+  c = inv (𝟙 + G) (inr 1+G₀)
+
+  c₀ : 𝟘 < c
+  unfolding c
+  c₀ = inv-pos (𝟙 + G) (inr 1+G₀) 1+G₀
+
+  κ₀ : 𝟘 < c * c
+  κ₀ = mul-pos c c c₀ c₀
+
+  w-in : (a : ℝ) → In 𝟙 S a → In (c * c) H (w a)
+  unfolding G H c
+  w-in a i =
+      (subst (λ z. c * c ≤ z) (uu a i)
+        (fast_enough (u a) (takes.pace a) G c (u-pace a i) (mul-inv (𝟙 + G) (inr 1+G₀)) longest.1 (longest.2 a i)),
+        (largest.2 a i).1)
+
+  H₀ : 𝟘 < H
+  H₀ = let i = w-in 𝟙 first in <_of_<_of_≤ _ _ _ κ₀ (≤_trans _ _ _ i.0 i.1)
+
+  -- the least pace
+  L : ℝ
+  L = inv (sqrt H) (inr (sqrt-pos H H₀))
+
+  L₀ : 𝟘 < L
+  unfolding L
+  L₀ = let k = sqrt-pos H H₀ in inv-pos (sqrt H) (inr k) k
+
+  pace-in : (a : ℝ) → In 𝟙 S a → In L G (takes.pace a)
+  unfolding L G u
+  pace-in a i =
+      let unit = u-pace a i in
+      let some = pos_of_mul-pos (u a) (takes.pace a) (sqrt_nonneg _) (subst (λ z. 𝟘 < z) (sym unit) (zero-lt-one ℝ)) in
+      (greatest (u a) (takes.pace a) (sqrt H) L unit (mul-inv (sqrt H) (inr (sqrt-pos H H₀))) (sqrt_mono _ _ (w-in a i).1)
+        (≤_of_< _ _ L₀) (≤_of_< _ _ some),
+        (longest.2 a i).1)
+
+  -- ---- how the speed changes with the size
+  v : ℝ → ℝ
+  v a = inv_root (c * c) H κ₀ (w a)
+
+  uv : (a : ℝ) → In 𝟙 S a → u a * v a ≡ 𝟙
+  unfolding u v
+  uv a i = root_unit (c * c) H κ₀ (w a) (w-in a i)
+
+  u' : ℝ → ℝ
+  u' a = ½ * v a * W' r m l a (i_ a)
+
+  u-moves : Deriv 𝟙 S u u'
+  unfolding u u' v
+  u-moves = after (root_deriv (c * c) H κ₀) w-moves w-in
+
+  -- ---- Clock.antt has a quantity that rises to 0 and on towards 1. Here it is the size, less S. Beyond S, the pace stays as it
+  -- is there, and nobody asks for that part.
+  abbrev p : ℝ
+  p = 𝟙 - S
+
+  p₀ : p ≤ 𝟘
+  p₀ = start_first S takes.order
+
+  abbrev g : Place 𝟘 → ℝ → ℝ
+  g _ x = takes.pace (clamp 𝟙 S (x + S))
+
+  abbrev least : Place 𝟘 → ℝ
+  least _ = L
+
+  some : (b : Place 𝟘) → 𝟘 < least b
+  some _ = L₀
+
+  steady : (b : Place 𝟘) → Uniform p b.0 (g b)
+  steady b =
+      Uniform-after p b.0 𝟙 S takes.pace (λ x. clamp 𝟙 S (x + S)) (λ x i. In-clamp 𝟙 S _ takes.order) takes.steady
+        (Uniform-of_lipschitz p b.0 𝟙 _ λ x y d i j n. clamp_lipschitz 𝟙 S (x + S) (y + S) (𝟙 * d) (as_far S x y d n))
+
+  paced : (b : Place 𝟘) (x : ℝ) → In p b.0 x → In (least b) G (g b x)
+  paced b x i = pace-in _ (In-clamp 𝟙 S _ takes.order)
+
+  agree : (b c : Place 𝟘) (x : ℝ) → In p b.0 x → In p c.0 x → g b x ≡ g c x
+  agree _ _ _ _ _ = refl
+
+  here : Place 𝟘
+  here = (𝟘, ≤_refl 𝟘, zero-lt-one ℝ)
+
+  total : ℝ
+  total = Clock.total p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree here
+
+  total-is : total ≡ T
+  unfolding total here
+  total-is =
+      let F = antiderivative 𝟙 S takes.pace takes.order takes.steady in
+      let d = antiderivative_deriv 𝟙 S takes.pace takes.order takes.steady in
+      Clock.total-is p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree here (λ x. F (x + S))
+        (HasDeriv-same p 𝟘 _ _ _ _ (λ x i. refl)
+          (λ x i. times_one _ ∙ ap takes.pace (sym (clamp_inside 𝟙 S (x + S) (shifted S x i))))
+          (HasDeriv-after p 𝟘 𝟙 S F takes.pace (λ x. x + S) (λ x. 𝟙 + 𝟘) p₀ (shifted S) d
+            (HasDeriv-of_Deriv p 𝟘 _ _ (plus identity (constant S)))))
+        ∙ ap₂ (λ x y. F x - F y) (zero-add S) (start_is S)
+        ∙ sym (∫_of_deriv 𝟙 S F takes.pace takes.order takes.steady d)
+        ∙ takes.adds_up
+
+  T₀ : 𝟘 ≤ T
+  unfolding total
+  T₀ = subst (λ z. 𝟘 ≤ z) total-is (Clock.total_nonneg p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree here)
+
+  -- ---- the size at each time
+  x : ℝ → ℝ
+  x = Clock.reached p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree
+
+  a : ℝ → ℝ
+  a t = x t + S
+
+  x-in : (t : ℝ) → In 𝟘 T t → In p 𝟘 (x t)
+  unfolding x total here
+  x-in t i =
+      Clock.reached-in p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree here t
+        (subst (λ z. t ≤ z) (sym total-is) i.1)
+
+  a-in : (t : ℝ) → In 𝟘 T t → In 𝟙 S (a t)
+  unfolding a
+  a-in t i = shifted S (x t) (x-in t i)
+
+  a-first : a 𝟘 ≡ 𝟙
+  unfolding a x
+  a-first = ap (λ z. z + S) (Clock.reached-first p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree) ∙ start_is S
+
+  a-last : a T ≡ S
+  unfolding a x total here
+  a-last =
+      ap (λ z. z + S)
+        (≤_antisymm (x T) 𝟘 (x-in T (T₀, ≤_refl T)).1
+          (Clock.reached-late p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree here T
+            (subst (λ z. z ≤ T) (sym total-is) (≤_refl T))).0)
+        ∙ zero-add S
+
+  a-moves : HasDeriv 𝟘 T a (λ t. u (a t))
+  unfolding a x total here
+  a-moves =
+      HasDeriv-same 𝟘 T _ _ _ _ (λ t i. refl) (λ t i. plus_nothing _)
+        (HasDeriv-add 𝟘 T x _ (λ t. S) (λ t. 𝟘)
+          (subst (λ z. HasDeriv 𝟘 z x (λ t. u (x t + S))) total-is
+            (Clock.moves p 𝟘 G p₀ (zero-lt-one ℝ) g least some steady paced agree here (λ z. u (z + S))
+              λ z i.
+                let k = shifted S z i in
+                ap₂ ◌*◌ (ap takes.pace (clamp_inside 𝟙 S (z + S) k)) refl ∙ mul_comm _ _ ∙ u-pace (z + S) k))
+          (HasDeriv-of_Deriv 𝟘 T _ _ (constant S)))
+
+  past : History r m l T a
+  past = record {
+    speed = λ t. u (a t);
+    speedup = λ t. u' (a t) * u (a t);
+    moves = a-moves;
+    speeds_up =
+      HasDeriv-after 𝟘 T 𝟙 S u u' a (λ t. u (a t)) T₀ a-in (HasDeriv-of_Deriv 𝟙 S u u' u-moves) a-moves;
+    today = (a-first, ap u a-first ∙ u-first);
+    alive = λ t i. above_0 (a t) (a-in t i);
+    first = λ t i.
+      let k = a-in t i in
+      as_power _ _ (uu (a t) k) ∙ sym (w-is (a t) (above_0 (a t) k) k);
+    second = λ t i.
+      let k = a-in t i in
+      let pos = above_0 (a t) k in
+      unfold u' in
+        subst (λ h. ½ * v (a t) * W' r m l (a t) (i_ (a t)) * u (a t) ≡ a t * (l - ½ * (m * h ^ 3) - r * h ^ 4))
+          (sym (i-is (a t) pos k)) (speedup_is r m l (a t) (i_ (a t)) (u (a t)) (v (a t)) (i-unit (a t) k) (uv (a t) k));
+  }
+
+-- If growing from today's size to another one takes some time, then the universe has a history until that time, and in every
+-- history that goes that far it has this size at that time.
+pub on_time : (r m l reached time : ℝ)
+    → 𝟘 ≤ r → 𝟘 ≤ m
+    → Takes r m l 𝟙 reached time
+    → ((size : ℝ → ℝ) × History r m l time size)
+      × ((until : ℝ) (size : ℝ → ℝ) → History r m l until size → time ≤ until → size time ≡ reached)
+on_time r m l reached time r₀ m₀ takes =
+    let t₀ = T₀ r m l reached time takes in
+    let it = past r m l reached time takes in
+    ((a r m l reached time takes, it),
+      λ until size history early.
+        one_history r m l time ½ (a r m l reached time takes) size r₀ m₀ t₀ (½-pos ℝ) it
+          (shorter r m l until time size early history) (λ t i. two_halves _ (a-in r m l reached time takes t i).0) time
+          (t₀, ≤_refl time)
+          ∙ a-last r m l reached time takes)

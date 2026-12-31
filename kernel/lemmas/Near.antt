@@ -1,0 +1,231 @@
+-- The ages of a whole tile of universes, worked out by the proof checker itself, strip by strip like the kernel's function
+-- `ages`. tools/guard/data.py writes a theorem for each published tile with it, so the ages don't rest on the kernel alone.
+from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.kernel.specs use AgeNear, Everywhere
+from Rattle.kernel.specs.Lemmas.Ages use both, le, lt, root
+from Rattle.kernel.specs.Lemmas.Map use boxed, is_box
+from Rattle.kernel.specs.Lemmas.Planes use
+    Added, Beneath, Beyond, InStrip, Plane, Shares, Sums, Widths, all_near, first, grow, more_of
+from Rattle.kernel.specs.Lemmas.Strip use bends-down, bends-up, grain, large-less, large-more, small-less, small-more
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from native.Bool use eqb, eqb-eq-true_iff, leb, ltb
+from native.Nat use le-max_left, le-max_right
+from std.Bool use Bool, true, ◌&&◌
+from std.Path use subst, ◌≡◌
+
+eq : (m n : ℕ) → eqb m n ≡ true → m ≡ n
+eq m n = (eqb-eq-true_iff m n).0
+
+-- the root of a square, close to a guess
+abbrev near_root : (square guess : ℕ) → ℕ
+near_root square guess = root 40 square ((guess + square / guess) / 2)
+
+-- ---- what needs no test
+put_back : (x y : ℕ) → y ≤ x → x - y + y ≡ x
+put_back x y h = omega
+
+grows : (a w : ℕ) → a * a ≤ (a + w) * (a + w)
+grows a w = omega
+
+times : (a b c d : ℕ) → a ≤ b → c ≤ d → a * c ≤ b * d
+times a b c d h k = grind
+
+widths : (a w : ℕ) → let b = a + w in
+    Widths a b (b * b - a * a) (b * b * b - a * a * a) (b * b * (b * b) - a * a * (a * a))
+      (b * b * b * (b * b * b) - a * a * a * (a * a * a))
+widths a w =
+    let b = a + w in
+    let h : a ≤ b = omega in
+    let h₂ = times a b a b h h in
+    let h₃ = times _ _ _ _ h₂ h in
+    (put_back _ _ h₂, put_back _ _ h₃, put_back _ _ (times _ _ _ _ h₂ h₂), put_back _ _ (times _ _ _ _ h₃ h₃))
+
+quartered : (x : ℕ) → x ≤ 4 * ((x + 3) / 4)
+quartered x = omega
+
+roofed : (x y t h : ℕ) → x - y ≤ t → x + h ≤ t + h + y
+roofed x y t h k = omega
+
+mod _ (u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D : ℕ) where
+  abbrev Fits : (k w d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by : ℕ) → Type 0
+  Fits k w = InStrip u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 (k * k) w
+
+  abbrev Strips : (k : ℕ) (low high : Sums) → Type 0
+  Strips = Added u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000
+
+  -- One strip: bounds for W q, for the pace, and a line above it. `next` gets what the sums need.
+  abbrev try_strip : (k guess : ℕ) (next : (mid d₂ d₃ d₄ d₆ slow one by : ℕ) → Bool) → Bool
+  try_strip k guess next =
+      let a = k * k in
+      let w = suc (k + k) in
+      let b = a + w in
+      let a₂ = a * a in
+      let b₂ = b * b in
+      let a₃ = a₂ * a in
+      let b₃ = b₂ * b in
+      let more-a = small-more u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 a in
+      let more-b = small-more u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 b in
+      let less-a = small-less u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 a in
+      let less-b = small-less u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 b in
+      let sag = (w * w * (bends-up u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 * (D * D) + 6 * (x₁ * b₂)) + 3) / 4 in
+      let bottom = min (more-a - less-a) (more-b - less-b) - sag in
+      let high-a = large-more u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 a - large-less u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 a in
+      let high-b = large-more u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 b - large-less u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 b in
+      let hump = (w * w * (bends-down u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 * (D * D) + 6 * (y₀ * b₂)) + 3) / 4 in
+      let top = max high-a high-b + hump in
+      let all = grain u r₀ r₁ m₀ m₁ x₀ y₀ x₁ y₁ D 1000 in
+      let slow = near_root (all / top) guess in
+      let fast = suc (near_root (all / bottom) slow) in
+      let sum = slow + fast in
+      let one = suc (2 * (1000 * 1000 * (slow * slow + slow * fast + fast * fast)) / sum) in
+      let by = 2 * (slow * slow * (fast * fast)) / sum in
+      leb (bottom + sag + less-a) more-a && leb (bottom + sag + less-b) more-b
+      && leb (slow * slow * top) all && leb all (fast * fast * bottom)
+      && leb (2 * (1000 * 1000 * (slow * slow + slow * fast + fast * fast))) (one * sum)
+      && leb (by * sum) (2 * (slow * slow * (fast * fast)))
+      && next (sum / 2) (b₂ - a₂) (b₃ - a₃) (b₂ * b₂ - a₂ * a₂) (b₃ * b₃ - a₃ * a₃) slow one by
+
+  strip_fits : (k guess : ℕ) (next : (mid d₂ d₃ d₄ d₆ slow one by : ℕ) → Bool)
+      → try_strip k guess next ≡ true
+      → (mid d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by : ℕ)
+      × Fits k (suc (k + k)) d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by
+      × (next mid d₂ d₃ d₄ d₆ slow one by ≡ true)
+  strip_fits k guess next h =
+      let (h, rest) = both _ _ h in
+      let (h, g₆) = both _ _ h in
+      let (h, g₅) = both _ _ h in
+      let (h, g₄) = both _ _ h in
+      let (h, g₃) = both _ _ h in
+      let (g₁, g₂) = both _ _ h in
+      (_, _, _, _, _, _, _, _, _, _, _, _, _,
+        (widths (k * k) (suc (k + k)), (quartered _, le _ _ g₁, le _ _ g₂),
+          (quartered _, roofed _ _ _ _ (le-max_left _ _), roofed _ _ _ _ (le-max_right _ _)), le _ _ g₃, le _ _ g₄,
+          le _ _ g₅, le _ _ g₆),
+        rest)
+
+  -- Goes through some strips from strip k on, and adds them up. At the end, `enough` looks at the sums.
+  abbrev try_strips : (strips k guess : ℕ) (low high : Sums) (enough : (low high : Sums) → Bool) → Bool
+  try_strips zero _ _ low high enough = enough low high
+  try_strips (suc strips) k guess low high enough =
+      try_strip k guess λ mid d₂ d₃ d₄ d₆ slow one by.
+        try_strips strips (suc k) slow (grow low (3 * (1000 * 1000 * mid)) (mid * mid * mid) d₂ d₃ d₄ d₆)
+          (grow high one by d₂ d₃ d₄ d₆) enough
+
+  strips_fit : (strips k guess : ℕ) (low high : Sums) (enough : (low high : Sums) → Bool) (n : ℕ)
+      → strips + k ≡ n
+      → try_strips strips k guess low high enough ≡ true
+      → Strips k low high
+      → (low' high' : Sums) × Strips n low' high' × (enough low' high' ≡ true)
+  strips_fit zero k guess low high _ n all h sums =
+      let all : k ≡ n = omega only (all) in (low, high, subst (λ z. Strips z low high) all sums, h)
+  strips_fit (suc strips) k guess low high enough n all h sums =
+      let (mid, d₂, d₃, d₄, d₆, sag, bottom, hump, top, slow, fast, one, by, fits, h) =
+        strip_fits k guess
+          (λ mid d₂ d₃ d₄ d₆ slow one by.
+            try_strips strips (suc k) slow (grow low (3 * (1000 * 1000 * mid)) (mid * mid * mid) d₂ d₃ d₄ d₆)
+              (grow high one by d₂ d₃ d₄ d₆) enough)
+          h in
+      strips_fit strips (suc k) slow _ _ enough n (omega only (all)) h
+        (more_of k low high mid d₂ d₃ d₄ d₆ sag bottom hump top slow fast one by fits sums)
+
+-- ---- the end: from sums to planes
+abbrev shares : (D : ℕ) → Sums → Sums
+shares D s =
+    let square = 4000 * (D * D) in
+    (s.0 / square, s.1 / square, s.2 / (6000 * (D * D * D)), s.3 / (8000 * (D * D * (D * D))),
+      s.4 / (12000 * (D * D * D * (D * D * D))))
+
+-- a is x divided by d
+abbrev divides : (d x a : ℕ) → Bool
+divides d x a = leb (a * d) x && leb x (suc a * d)
+
+divided : (d x a : ℕ) → divides d x a ≡ true → (a * d ≤ x) × (x ≤ suc a * d)
+divided d x a h = let (h, k) = both _ _ h in (le _ _ h, le _ _ k)
+
+abbrev try_shares : (D : ℕ) (s a : Sums) → Bool
+try_shares D s a =
+    divides (4000 * (D * D)) s.0 a.0 && divides (4000 * (D * D)) s.1 a.1 && divides (6000 * (D * D * D)) s.2 a.2
+    && divides (8000 * (D * D * (D * D))) s.3 a.3 && divides (12000 * (D * D * D * (D * D * D))) s.4 a.4
+
+shares_fit : (D : ℕ) (s a : Sums) → try_shares D s a ≡ true → Shares D s a
+shares_fit D s a h =
+    let (h, h₄) = both _ _ h in
+    let (h, h₃) = both _ _ h in
+    let (h, h₂) = both _ _ h in
+    let (h₀, h₁) = both _ _ h in
+    let (a₀, b₀) = divided _ _ _ h₀ in
+    let (a₁, b₁) = divided _ _ _ h₁ in
+    let (a₂, b₂) = divided _ _ _ h₂ in
+    let (a₃, b₃) = divided _ _ _ h₃ in
+    let (a₄, b₄) = divided _ _ _ h₄ in
+    (a₀, b₀, a₁, b₁, a₂, b₂, a₃, b₃, a₄, b₄)
+
+abbrev is : (c : ℤ) (a b : ℕ) → Bool
+is c a b = eqb (positive_part c + b) (a + negative_part c)
+
+abbrev try_beneath : (E : ℕ) (a : Sums) (plane : Plane) → Bool
+try_beneath E a plane =
+    is plane.0 a.0 (suc a.3 + 2 * E) && is plane.1 a.3 (suc a.1) && is plane.2 a.3 (suc a.2) && is plane.3 a.3 (suc a.4)
+
+beneath_fits : (E : ℕ) (a : Sums) (plane : Plane) → try_beneath E a plane ≡ true → Beneath E a plane
+beneath_fits E a plane h =
+    let (h, h₃) = both _ _ h in
+    let (h, h₂) = both _ _ h in
+    let (h₀, h₁) = both _ _ h in
+    (eq _ _ h₀, eq _ _ h₁, eq _ _ h₂, eq _ _ h₃)
+
+abbrev try_beyond : (E : ℕ) (a : Sums) (plane : Plane) → Bool
+try_beyond E a plane =
+    is plane.0 (suc a.0 + 2 * E) a.3 && is plane.1 (suc a.3) a.1 && is plane.2 (suc a.3) a.2 && is plane.3 (suc a.3) a.4
+
+beyond_fits : (E : ℕ) (a : Sums) (plane : Plane) → try_beyond E a plane ≡ true → Beyond E a plane
+beyond_fits E a plane h =
+    let (h, h₃) = both _ _ h in
+    let (h, h₂) = both _ _ h in
+    let (h₀, h₁) = both _ _ h in
+    (eq _ _ h₀, eq _ _ h₁, eq _ _ h₂, eq _ _ h₃)
+
+mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) (low high : Plane) where
+  abbrev try_ends : (D E : ℕ) (s t : Sums) → Bool
+  try_ends D E s t =
+      let a = shares D s in
+      let b = shares D t in
+      try_shares D s a && try_shares D t b && try_beneath E a low && try_beyond E b high
+
+  abbrev pub says_near : (n : ℕ) → Bool
+  says_near n =
+      let D = n * n in
+      let x₀ = positive_part lambda.0 in
+      let y₀ = negative_part lambda.0 in
+      let x₁ = positive_part lambda.1 in
+      let y₁ = negative_part lambda.1 in
+      let E = suc (y₀ / unit) in
+      let against = radiation.0 + matter.0 + x₁ + y₁ in
+      let c = matter.0 * D - against in
+      let whole = 1000 * 1000 * 1000 * (1000 * 1000 * 1000) * unit in
+      let h = suc (root 60 (whole / c) 1000000000) in
+      is_box unit radiation matter lambda && ltb 0 n && leb y₀ (E * unit)
+      && leb (c + against) (matter.0 * D) && leb whole (h * h * c)
+      && try_strips unit radiation.0 radiation.1 matter.0 matter.1 x₀ y₀ x₁ y₁ D (n - 1) 1 1000 (0, 0, 0, 0, 0)
+        (4 * (D * h), 0, 0, 0, 0) (try_ends D E)
+
+  pub near : (n : ℕ) → says_near n ≡ true → Everywhere (AgeNear low high) unit radiation matter lambda
+  near n h =
+      let (h, strip_by_strip) = both _ _ h in
+      let (h, f₂) = both _ _ h in
+      let (h, f₁) = both _ _ h in
+      let (h, e) = both _ _ h in
+      let (box, some) = both _ _ h in
+      let some = lt _ _ some in
+      let D = n * n in
+      let E = suc (negative_part lambda.0 / unit) in
+      let (s, t, sums, h) =
+        strips_fit unit radiation.0 radiation.1 matter.0 matter.1 (positive_part lambda.0) (negative_part lambda.0)
+          (positive_part lambda.1) (negative_part lambda.1) D (n - 1) 1 1000 _ _ (try_ends D E) n (omega only (some))
+          strip_by_strip (first _ _ (le _ _ f₁, le _ _ f₂)) in
+      let (h, beyond) = both _ _ h in
+      let (h, beneath) = both _ _ h in
+      let (sa, sb) = both _ _ h in
+      all_near unit radiation matter lambda (boxed unit radiation matter lambda box) n E some (le _ _ e) s t
+        (shares D s) (shares D t) low high sums (shares_fit D _ _ sa) (shares_fit D _ _ sb) (beneath_fits E _ _ beneath)
+        (beyond_fits E _ _ beyond)

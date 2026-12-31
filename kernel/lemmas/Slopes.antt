@@ -1,0 +1,195 @@
+-- Two derivatives that the library doesn't have: that of the square root, and that of the inverse of a function.
+from reals.Analysis.Continuous use HasDeriv, Uniform, Uniform-after
+from reals.Analysis.Deriv use Deriv
+from reals.Analysis.Inverse use IsInv-inv_from, Uniform-inv, inv_from
+from reals.Analysis.Sqrt use Uniform-sqrt, sqrt, sqrt-mul-sqrt_of_nonneg, sqrt-pos, sqrt_mono, sqrt_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, abs, inv, neg, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤±◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, algebra, fold-rat, mul-inv, rat-pos, reify, ≤_of_<, ≤_trans
+from reals.Field.Size use abs-≤, mul_mono, part, ≤±-mul, ≤±_more
+from reals.Field.Strict use inv-pos, pos_of_mul-pos, zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop
+from std.Path use subst, subst₂, sym, ◌≡◌
+
+-- ---- the square root
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- u is √x, v is √y and w is 1/u: how far √ is from its tangent
+  bend : (x y u v w : R)
+      → u * u ≡ x → v * v ≡ y → u * w ≡ 𝟙 → v - u - (y - x) * (½ * w) ≡ neg (½ * ((v - u) * (v - u) * w))
+  bend = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g.
+        let half = con (Q.◌//◌ 1 2) in
+        to_≡
+          (lin (multiple (half ⊗ var 4) (of_≡ e) & multiple (⊖ (half ⊗ var 4)) (of_≡ f) & multiple (var 2 ⊕ ⊖ (var 3)) (of_≡ g))
+            unfold follows in tt)
+
+  width : (x y u v : R) → u * u ≡ x → v * v ≡ y → (v - u) * (u + v) ≡ y - x
+  width = over (algebra R) 4 _ λ ρ. simp reify λ e f. to_≡ (lin (of_≡ e & of_≡ f) unfold follows in tt)
+
+  cubed : (d u w : R) → u * w ≡ 𝟙 → d * d * w ≡ d * u * (d * u) * (w * w * w)
+  cubed = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let d = var 0 in
+        let w = var 2 in
+        to_≡ (lin (multiple (d ⊗ d ⊗ w ⊗ (con Q.𝟙 ⊕ var 1 ⊗ w)) (of_≡ e)) unfold follows in tt)
+
+  smaller : (d u v w : R)
+      → 𝟘 ≤ u → 𝟘 ≤ v → 𝟘 ≤ w → d * u * (d * u) * (w * w * w) ≤ d * (u + v) * (d * (u + v)) * (w * w * w)
+  smaller = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u v w.
+        let s = square (var 0 ⊗ var 3) in
+        lin ((w ✕ s) ✕ (u ✕ v) & w ✕ square (var 0 ⊗ var 2 ⊗ var 3)) unfold follows in tt
+
+  steeper : (s w e : R) → 𝟘 ≤ w → w ≤ e → s * s * (w * w * w) ≤ e * e * e * (s * s)
+  steeper = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ w h.
+        let s = var 0 in
+        let g = var 2 ⊕ ⊖ (var 1) in
+        lin (h ✕ square (s ⊗ var 1) & w ✕ square (s ⊗ g) & h ✕ square (s ⊗ g)) unfold follows in tt
+
+  not_negative : (d w : R) → 𝟘 ≤ w → 𝟘 ≤ d * d * w
+  not_negative = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ w. lin (w ✕ square (var 0)) unfold follows in tt
+
+  cube_nonneg : (e : R) → 𝟘 ≤ e → 𝟘 ≤ e * e * e
+  cube_nonneg = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ e. lin (e ✕ square (var 0)) unfold follows in tt
+
+  -- one bound for all three parts of a derivative
+  value_in : (h H e c : R) → 𝟘 ≤ h → h ≤ H → 𝟘 ≤ e → 𝟘 ≤ c → h ≤± H + e + c
+  value_in = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h k e c.
+        (lin (h & k & e & c) unfold follows in tt, lin (h & k & e & c) unfold follows in tt)
+
+  slope_in : (w H e c : R) → 𝟘 ≤ w → w ≤ e → 𝟘 ≤ H → 𝟘 ≤ c → ½ * w ≤± H + e + c
+  slope_in = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ w k h c.
+        (lin (w & k & h & c) unfold follows in tt, lin (w & k & h & c) unfold follows in tt)
+
+  rest_in : (d H e c s : R)
+      → 𝟘 ≤ d → d ≤ c * (s * s) → 𝟘 ≤ H → 𝟘 ≤ e → 𝟘 ≤ c → neg (½ * d) ≤± (H + e + c) * (s * s)
+  rest_in = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ d k h e c.
+        let s = square (var 4) in
+        (lin (d & k & h ✕ s & e ✕ s & c ✕ s) unfold follows in tt,
+          lin (d & k & h ✕ s & e ✕ s & c ✕ s) unfold follows in tt)
+
+  -- 1/d is the greatest 1/h
+  pub greatest : (d e h w : R) → d * e ≡ 𝟙 → h * w ≡ 𝟙 → d ≤ h → 𝟘 ≤ w → 𝟘 ≤ e → w ≤ e
+  greatest = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ f g h w e.
+        lin (h ✕ (w ✕ e) & multiple (var 3) (of_≡ f) & multiple (var 1) (of_≡ g)) unfold follows in tt
+
+mod _ (c d : ℝ) (some : 𝟘 < c) where
+  low-pos : 𝟘 < sqrt c
+  low-pos = sqrt-pos c some
+
+  pub most : ℝ
+  most = inv (sqrt c) (inr low-pos)
+
+  most₀ : 𝟘 ≤ most
+  unfolding most
+  most₀ = ≤_of_< _ _ (inv-pos (sqrt c) (inr low-pos) low-pos)
+
+  -- 1/√x, from c on
+  pub inv_root : ℝ → ℝ
+  inv_root x = inv_from (sqrt c) low-pos (sqrt x)
+
+  roots : (x : ℝ) → In c d x → In (sqrt c) (sqrt d) (sqrt x)
+  roots x i = (sqrt_mono _ _ i.0, sqrt_mono _ _ i.1)
+
+  pub root_unit : (x : ℝ) → In c d x → sqrt x * inv_root x ≡ 𝟙
+  unfolding inv_root
+  root_unit x i =
+      let k = inr (<_of_<_of_≤ _ _ _ low-pos (roots x i).0) in
+      subst (λ z. sqrt x * z ≡ 𝟙) (IsInv-inv_from (sqrt c) (sqrt d) low-pos (sqrt x) k (roots x i)) (mul-inv (sqrt x) k)
+
+  pub inv_root_nonneg : (x : ℝ) → In c d x → 𝟘 ≤ inv_root x
+  inv_root_nonneg x i =
+      ≤_of_< _ _
+        (pos_of_mul-pos (sqrt x) (inv_root x) (sqrt_nonneg x) (subst (λ z. 𝟘 < z) (sym (root_unit x i)) (zero-lt-one ℝ)))
+
+  pub inv_root_most : (x : ℝ) → In c d x → inv_root x ≤ most
+  unfolding most
+  inv_root_most x i =
+      greatest (sqrt c) most (sqrt x) (inv_root x) (mul-inv (sqrt c) (inr low-pos)) (root_unit x i) (roots x i).0
+        (inv_root_nonneg x i) most₀
+
+  pub inv_root_steady : Uniform c d inv_root
+  unfolding inv_root
+  inv_root_steady =
+      Uniform-after c d (sqrt c) (sqrt d) (inv_from (sqrt c) low-pos) sqrt roots
+        (Uniform-inv (sqrt c) (sqrt d) _ low-pos (IsInv-inv_from (sqrt c) (sqrt d) low-pos)) (Uniform-sqrt c d)
+
+  pub root_deriv : Deriv c d sqrt (λ x. ½ * inv_root x)
+  root_deriv = record {
+    bound = sqrt d + most + most * most * most;
+    value = λ x i. value_in (sqrt x) (sqrt d) most _ (sqrt_nonneg x) (roots x i).1 most₀ (cube_nonneg most most₀);
+    slope = λ x i.
+      slope_in (inv_root x) (sqrt d) most _ (inv_root_nonneg x i) (inv_root_most x i) (sqrt_nonneg d) (cube_nonneg most most₀);
+    rest = λ x y i j.
+      let u = sqrt x in
+      let v = sqrt y in
+      let w = inv_root x in
+      let w₀ = inv_root_nonneg x i in
+      let square_of : (t : ℝ) → In c d t → sqrt t * sqrt t ≡ t =
+        λ t k. sqrt-mul-sqrt_of_nonneg t (≤_trans _ _ _ (≤_of_< _ _ some) k.0) in
+      let far = width x y u v (square_of x i) (square_of y j) in
+      let much : (v - u) * (v - u) * w ≤ most * most * most * ((y - x) * (y - x)) =
+        subst (λ s. (v - u) * (v - u) * w ≤ most * most * most * (s * s)) far
+          (≤_trans _ _ _
+            (subst (λ s. s ≤ (v - u) * (u + v) * ((v - u) * (u + v)) * (w * w * w)) (sym (cubed (v - u) u w (root_unit x i)))
+              (smaller (v - u) u v w (sqrt_nonneg x) (sqrt_nonneg y) w₀))
+            (steeper ((v - u) * (u + v)) w most w₀ (inv_root_most x i))) in
+      subst (λ s. s ≤± (sqrt d + most + most * most * most) * ((y - x) * (y - x)))
+        (sym (bend x y u v w (square_of x i) (square_of y j) (root_unit x i)))
+        (rest_in _ (sqrt d) most _ (y - x) (not_negative (v - u) w w₀) much (sqrt_nonneg d) most₀
+          (cube_nonneg most most₀));
+  }
+
+-- ---- the inverse function
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- with F and G for the values of f, and s for the slope of its inverse
+  turned : (x y u v p s : R) → p * s ≡ 𝟙 → v - u - (y - x) * s ≡ neg ((y - x - (v - u) * p) * s)
+  turned = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (var 2 ⊕ ⊖ (var 3)) (of_≡ e)) unfold follows in tt)
+
+  -- t is the size of y - x, d that of v - u and η the error that is allowed for each unit of d
+  room : (K η t d ε : R) → 𝟘 ≤ K → 𝟘 ≤ η → 𝟘 ≤ t → d ≤ K * t → K * K * η ≤ ε → η * d * K ≤ ε * t
+  room = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ k e t d h. lin (k ✕ e ✕ d & t ✕ h) unfold follows in tt
+
+  opposite : (u v : R) → u ≤± v → neg u ≤± v
+  opposite = over (algebra R) 2 _ λ ρ. simp reify λ h. (lin h.1 unfold follows in tt, lin h.0 unfold follows in tt)
+
+-- f takes the points from c to d apart by at least 1/K times their distance, and g goes back.
+pub deriv_inverse : (a b c d K : ℝ) (f f' g slope : ℝ → ℝ)
+    → 𝟘 ≤ K
+    → HasDeriv c d f f'
+    → ((x : ℝ) → In a b x → In c d (g x))
+    → ((x : ℝ) → In a b x → f (g x) ≡ x)
+    → ((y : ℝ) → In c d y → f' y * slope y ≡ 𝟙)
+    → ((y : ℝ) → In c d y → slope y ≤± K)
+    → ((u v : ℝ) → In c d u → In c d v → v - u ≤± K * abs (f v - f u))
+    → HasDeriv a b g (λ x. slope (g x))
+deriv_inverse a b c d K f f' g slope K₀ deriv into back unit small near ε p =
+    ∥∥₁_elim (part (K * K) ε p) ∥∥₁_prop λ (η, q, fits). ∥∥₁_elim (deriv η q) ∥∥₁_prop λ (δ, s, close).
+      ∥∥₁_map (part K δ s) λ (θ, t, short). (θ, t,
+        λ x y i j n.
+          let u = g x in
+          let v = g y in
+          let far : v - u ≤± K * abs (y - x) =
+            subst₂ (λ Y X. v - u ≤± K * abs (Y - X)) (back y j) (back x i) (near u v (into x i) (into y j)) in
+          let off : y - x - (v - u) * f' u ≤± rat η * abs (v - u) =
+            subst₂ (λ Y X. Y - X - (v - u) * f' u ≤± rat η * abs (v - u)) (back y j) (back x i)
+              (close u v (into x i) (into y j)
+                (≤±_more _ _ _ far (≤_trans _ _ _ (mul_mono K _ _ K₀ (abs-≤ _ _ n)) short))) in
+          subst (λ z. z ≤± rat ε * abs (y - x)) (sym (turned x y u v (f' u) (slope u) (unit u (into x i))))
+            (opposite _ _
+              (≤±_more _ _ _ (≤±-mul _ _ _ _ off (small u (into x i)))
+                (room K (rat η) (abs (y - x)) (abs (v - u)) (rat ε) K₀ (≤_of_< _ _ (rat-pos ℝ η q))
+                  (Order.abs_nonneg (algebra ℝ) _) (abs-≤ _ _ far) fits))))

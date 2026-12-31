@@ -9,6 +9,7 @@ from common import Fault, run, sha256
 
 # A name, as the second kernel writes it. The first half finds the characters and texts of a program, which are no names.
 QUOTED = re.compile(r'\\(?:char|string) "(?:[^"\\]|\\.)*"|"([^"]+)"')
+THREADS = "4"  # As many as the machines of GitHub have. By default, the second kernel uses one.
 
 
 def names(text: str) -> list[str]:
@@ -20,7 +21,7 @@ def second_kernel(theorems: list[str], *words: str | Path) -> tuple[list[Fault],
     the statements with all that they mention, once in full and once as hashes."""
     shown = [word for theorem in theorems for word in ("--show", theorem)]
     with ThreadPoolExecutor() as pool:
-        answers = list(pool.map(lambda way: run("antt-core", "--kernel", "proved", *way, *shown, *words), ([], ["--hashes"])))
+        answers = list(pool.map(lambda way: run("antt-core", "--kernel", "proved", "-j", THREADS, *way, *shown, *words), ([], ["--hashes"])))
     for answer in answers:
         lines = answer.stdout.splitlines()
         if not theorems or answer.returncode != 0 or lines[-1:] != ["passed"]:

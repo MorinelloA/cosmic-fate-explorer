@@ -1,11 +1,19 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.kernel.crate.given use age-given
+from Rattle.kernel.crate.given use age-given, ages-given
 from Rattle.kernel.specs.Lemmas.Age use Added
+use Rattle.kernel.specs.Lemmas.Planes as Planes
 from Rattle.kernel.types use FINE
 
 abbrev pub age {𝓁} : age-given {𝓁, _}
 age = record {
   loop-k = λ now. Added now.unit now.radiation now.matter now.x now.y now.strips FINE now.k now.low now.high;
+}
+
+abbrev pub ages {𝓁} : ages-given {𝓁, _}
+ages = record {
+  loop-k = λ now.
+    Planes.Added now.unit now.radiation.0 now.radiation.1 now.matter.0 now.matter.1 now.from.0 now.from.1 now.until.0
+      now.until.1 now.grid 1000 now.k now.low now.high;
 }

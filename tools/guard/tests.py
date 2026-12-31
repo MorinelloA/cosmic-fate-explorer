@@ -292,6 +292,11 @@ where
                 Path(folder, name).parent.mkdir(parents=True, exist_ok=True)
                 Path(folder, name).write_text(source, encoding="utf-8")
                 self.assertEqual(damage._replace(file=name, old="b = a", new="b = 0").place(Path(folder)), (function, "body"))
+            path.write_text(source.replace("\nfn f", "\npub(crate) fn f").replace("\n#[inline]\npub fn g", "\npub(crate) fn g"), encoding="utf-8")
+            for old, new, place in [("b = a", "b = 0", body), ("result ≡ a", "result ≡ 0", header), ("    3\n", "    4\n", ("g", "body")),
+                                    ("pub(crate) fn f", "fn f", neither)]:
+                with self.subTest("for the crate only", old=old):
+                    self.assertEqual(damage._replace(old=old, new=new).place(Path(folder)), place)
 
     def test_a_damage_with_its_proof(self):
         damage = kernel.Damage("C10", "the claim says less", "lib.rt", "a claim", "a weak claim", "//probe", ("Lib.antt", "a proof", "another proof"))
@@ -457,6 +462,9 @@ class Data(unittest.TestCase):
     OPEN = {"matter": [1, 2], "lambda": [0, 1], "fate": "undecided"}
     PRESETS = [{"name": "flat", "radiation": "0.0001", "matter": "0.3", "lambda": "0.6999"}]
     AGES = [{"name": "flat", "question": "age 10000 1 3000 6999 65535", "low": 963, "high": 965}]
+    PLACE = {"matter": [1, 2], "lambda": [-1, 0]}
+    AGE_MAP = {"unit": 1, "radiation": [0, 0], "strips": 7, "tiles": [{**PLACE, "low": [8, -4, 3, 0], "high": [9, 5, -1, 2]}]}
+    TURNAROUND_MAP = {"unit": 10, "radiation": [0, 1], "tiles": [{**PLACE, "low": 1000, "high": 1500}]}
 
     def drawn(self, *boxes):
         return {"unit": 1, "radiation": [0, 0], "matter": [0, 2], "lambda": [-1, 1], "boxes": list(boxes)}
@@ -501,44 +509,77 @@ class Data(unittest.TestCase):
         for answers in (("963 966",), ("962 965",), ("965 963",), ("none",), (), ("963 965",) * 2):
             self.assertEqual(faults([age], answers), {"C17"}, answers)
 
+    def test_the_kernel_is_asked_about_every_tile(self):
+        asked = []
+        faults = lambda *answers: {fault.check for fault in data.tile_faults(
+            self.AGE_MAP, self.TURNAROUND_MAP, lambda questions: asked.append(questions) or answers)}
+        self.assertEqual(faults("8 -4 3 0 9 5 -1 2", "yes"), set())
+        self.assertEqual(asked, [["ages 1 0 0 1 2 -1 0 7", "turns_between 10 0 1 1 2 -1 0 1000 1500"]])
+        for answers in (("8 -4 3 0 9 5 -1 3", "yes"), ("none", "yes"), ("8 -4 3 0 9 5 -1 2", "no"), ("8 -4 3 0 9 5 -1 2",), (),
+                        ("8 -4 3 0 9 5 -1 2", "yes", "yes"), ("8 -4 3 0 9 5 -1 2", "yes", None)):
+            self.assertEqual(faults(*answers), {"C17"}, answers)
+
     def test_each_result_becomes_a_theorem(self):
         below = {"name": "below", "question": "age 10 1 13 -4 7", "low": 5, "high": 6}
-        lines = data.theorems(self.drawn(self.BACK, self.OPEN, self.FOREVER), {"ages": [*self.AGES, below]}).splitlines()
+        lines = data.theorems(self.drawn(self.BACK, self.OPEN, self.FOREVER), {"ages": [*self.AGES, below]}, self.AGE_MAP,
+                              self.TURNAROUND_MAP).splitlines()
+        planes = "(pos 8, negsuc 3, pos 3, pos 0) (pos 9, pos 5, negsuc 0, pos 2)"
         self.assertEqual([line for line in lines if line.startswith("pub")], [
             "pub box_0 : Everywhere TurnsBack 1 (0, 0) (0, 2) (negsuc 0, pos 0)",
             "pub box_2 : Everywhere ExpandsForever 1 (0, 0) (0, 1) (pos 0, pos 1)",
             "pub age_0 : AgeBetween 10000 1 3000 (pos 6999) 963 965",
             "pub age_1 : AgeBetween 10 1 13 (negsuc 3) 5 6",
+            f"pub tile_0 : Everywhere (AgeNear {planes}) 1 (0, 0) (1, 2) (negsuc 0, pos 0)",
+            "pub turn_0 : Everywhere (TurnsBetween 1000 1500) 10 (0, 1) (1, 2) (negsuc 0, pos 0)",
             "pub all_results : List ((claim : Type 1) × claim)"])
         self.assertIn("box_0 = back 1 (0, 0) (0, 2) (negsuc 0, pos 0) (1, 1) refl", lines)
         self.assertIn("age_0 = age 10000 1 3000 (pos 6999) 963 965 65535 refl", lines)
-        self.assertEqual(lines[-5:], ["    (_, box_0) ∷", "    (_, box_2) ∷", "    (_, age_0) ∷", "    (_, age_1) ∷", "    []"])
+        self.assertIn(f"tile_0 = near 1 (0, 0) (1, 2) (negsuc 0, pos 0) {planes} 7 refl", lines)
+        self.assertIn("turn_0 = between 10 (0, 1) (1, 2) (negsuc 0, pos 0) 1000 1500 refl", lines)
+        names = ("box_0", "box_2", "age_0", "age_1", "tile_0", "turn_0")
+        self.assertEqual(lines[-7:], [*(f"    (_, {name}) ∷" for name in names), "    []"])
+
+    def test_no_published_result_is_left_out(self):
+        """Each one becomes a theorem, and the list of all of them, which AnTT's second kernel is asked about, has it."""
+        drawn, ages, *maps = results = data.published(*data.RESULTS)
+        wanted = [f"box_{number}" for number, box in enumerate(drawn["boxes"]) if box["fate"] != "undecided"]
+        for word, those in ("age", ages["ages"]), ("tile", maps[0]["tiles"]), ("turn", maps[1]["tiles"]):
+            wanted += [f"{word}_{number}" for number in range(len(those))]
+        text = data.theorems(*results)
+        self.assertEqual(re.findall(r"^pub (\w+_\d+) : ", text, re.M), wanted)
+        self.assertEqual(re.findall(r"^    \(_, (\w+)\) ∷$", text, re.M), wanted)
 
     def test_the_published_files(self):
         """They fit together, if the kernel says what they say it does."""
-        ages = json.loads((common.DATA / "ages.json").read_text(encoding="utf-8"))["ages"]
-        bounds = {age["question"]: f"{age['low']} {age['high']}" for age in ages}
+        ages, tiles = [json.loads((common.DATA / f"{name}.json").read_text(encoding="utf-8")) for name in ("ages", "age-map")]
+        bounds = {age["question"]: f"{age['low']} {age['high']}" for age in ages["ages"]}
+        for tile in tiles["tiles"]:
+            place = [tiles["unit"], *tiles["radiation"], *tile["matter"], *tile["lambda"], tiles["strips"]]
+            bounds[" ".join(map(str, ["ages", *place]))] = " ".join(map(str, [*tile["low"], *tile["high"]]))
         self.assertEqual(list(data.data_faults(lambda questions: [bounds.get(question, "yes") for question in questions])), [])
 
     def test_where_the_data_comes_from(self):
         """If it was made for another tier, with another prover or for other contracts, it is refused."""
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(data, "DATA", Path(folder)), \
-                mock.patch.object(data, "map_faults", return_value=["map"]), mock.patch.object(data, "age_faults", return_value=["ages"]):
-            for name in ("map.json", "ages.json", "presets.json"):
+                mock.patch.object(data, "map_faults", return_value=["map"]), mock.patch.object(data, "age_faults", return_value=["ages"]), \
+                mock.patch.object(data, "tile_faults", return_value=["tiles"]):
+            results = [f"{name}.json" for name in data.RESULTS]
+            for name in (*results, "presets.json"):
                 shutil.copy(common.DATA / name, folder)
-            self.assertEqual(list(data.data_faults(None)), ["map", "ages"], "both have to be checked")
-            for name in ("map.json", "ages.json"):
+            self.assertEqual(list(data.data_faults(None)), ["map", "ages", "tiles"], "all have to be checked")
+            for name in results:
                 honest = Path(folder, name).read_text(encoding="utf-8")
                 for field, other in ("tier", "B"), ("rattle", "0" * 40), ("contracts", "0" * 64):
                     Path(folder, name).write_text(re.sub(rf'"{field}": "\w+"', f'"{field}": "{other}"', honest), encoding="utf-8")
                     with self.subTest(name, field=field):
-                        self.assertEqual([getattr(fault, "check", fault) for fault in data.data_faults(None)], ["C17", "map", "ages"])
+                        self.assertEqual([getattr(fault, "check", fault) for fault in data.data_faults(None)], ["C17", "map", "ages", "tiles"])
                 Path(folder, name).write_text(honest, encoding="utf-8")
 
 
 class Pages(unittest.TestCase):
     def test_the_page_about_the_claims_quotes_them(self):
-        """docs/claims.md has each definition, each public contract and the examples, word for word."""
+        """docs/claims.md has each definition, each public contract and the examples, word for word. Its theorems are some of those
+        that the guard writes, and two from our lemmas."""
         read = lambda name: Path(name).read_text(encoding="utf-8")
         quotes = {language: [part.strip("\n") for text in re.findall(rf"^```{language}\n(.*?)^```", read("docs/claims.md"), re.M | re.S)
                              for part in text.split("\n\n")] for language in ("agda", "rust", "text")}
@@ -547,12 +588,16 @@ class Pages(unittest.TestCase):
         source = "".join(read(path) for path in Path("kernel/src").rglob("*.rt"))
         public = [function["header"] for function in kernel.FUNCTION.finditer(source) if function[0].startswith("pub ")]
         self.assertEqual(len(public), len(re.findall(r"\bpub fn ", source)))
-        clauses = re.compile(r"^.*\b(?:allows|ensures|panics_only_if|requires|spec|total_if)\b.*$", re.M)
-        self.assertEqual(sorted(quotes["rust"]), sorted(clause for header in public for clause in clauses.findall(header)))
+        words = r"\b(?:allows|ensures|panics_only_if|requires|spec|total_if)\b"
+        clauses = [clause for header in public for clause in re.findall(rf"^ {{4}}{words}.*(?:\n(?: {{5}}.*| {{4}}\}}))*", header, re.M)]
+        self.assertEqual(sorted(quotes["rust"]), sorted(clauses))
+        self.assertEqual(len(clauses), len(re.findall(words, "".join(public))))
         self.assertEqual(quotes["text"], [read("kernel/cli/examples.txt").strip("\n")])
-        theorems = re.findall(r"^```antt\n(.*)\n```", read("docs/claims.md"), re.M)
-        self.assertEqual([theorem.split("_")[0] for theorem in theorems], ["pub box", "pub age"])
-        self.assertLessEqual(set(theorems), set(data.theorems(*data.published("map", "ages")).splitlines()))
+        theorems = re.findall(r"^```antt\n(.*?)\n```", read("docs/claims.md"), re.M | re.S)
+        self.assertEqual([theorem.split("_")[0] for theorem in theorems], ["pub ends", "pub all", "pub box", "pub age", "pub tile", "pub turn"])
+        proved = "".join(map(read, Path("kernel/lemmas").glob("*.antt"))) + data.theorems(*data.published(*data.RESULTS))
+        for theorem in theorems:  # The proof follows, so nothing is missing at the end.
+            self.assertTrue(f"\n{theorem}\n{theorem.split()[1]} " in proved, theorem)
 
 
 if __name__ == "__main__":

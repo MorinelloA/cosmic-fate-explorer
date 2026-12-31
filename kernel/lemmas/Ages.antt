@@ -8,17 +8,17 @@ from native.Bool use leb, leb-eq-true_iff, ltb, ltb-eq-true_iff
 from std.Bool use Bool, and-eq-true_iff, cond, true, ◌&&◌
 from std.Path use subst, ◌≡◌
 
-both : (a b : Bool) → a && b ≡ true → (a ≡ true) × (b ≡ true)
+pub both : (a b : Bool) → a && b ≡ true → (a ≡ true) × (b ≡ true)
 both a b = (and-eq-true_iff a b).0
 
-le : (m n : ℕ) → leb m n ≡ true → m ≤ n
+pub le : (m n : ℕ) → leb m n ≡ true → m ≤ n
 le m n = (leb-eq-true_iff m n).0
 
-lt : (m n : ℕ) → ltb m n ≡ true → m < n
+pub lt : (m n : ℕ) → ltb m n ≡ true → m < n
 lt m n = (ltb-eq-true_iff m n).0
 
 -- Newton's method for the whole part of a root, from above. Nobody has to trust it, since `fits` looks at what it finds.
-abbrev root : (steps square guess : ℕ) → ℕ
+abbrev pub root : (steps square guess : ℕ) → ℕ
 root zero _ guess = guess
 root (suc steps) square guess =
     let next = (guess + square / guess) / 2 in cond (ltb next guess) (root steps square next) guess

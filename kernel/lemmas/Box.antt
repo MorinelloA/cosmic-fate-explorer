@@ -1,9 +1,9 @@
 -- From tests on whole numbers to the claims about every universe of a box.
 from Prim.Native.Nat use ℕ, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
-from Rattle.kernel.specs use Everywhere, ExpandsForever, TurnsBack, fraction, signed
+from Rattle.kernel.specs use Everywhere, ExpandsForever, TurnsBack, TurnsBetween, fraction, signed
 from Rattle.kernel.specs.Lemmas.Forever use Corner, SpeedsUp, Squares, speeds_up, squares
 from Rattle.kernel.specs.Lemmas.Numbers use clear, clear_both, fraction_nonneg, next_whole
-from Rattle.kernel.specs.Lemmas.Turning use Stops, below_zero, stops
+from Rattle.kernel.specs.Lemmas.Turning use Between, Stops, below_zero, stops, stops_between
 from RattleIntegers.Integer use negative_part, positive_part, ℤ, ◌<ℤ◌
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
@@ -55,7 +55,7 @@ IsBox unit radiation matter lambda =
     (0 <ₙ unit) × (radiation.0 ≤ₙ radiation.1) × (matter.0 ≤ₙ matter.1) × (lambda.0 <ℤ lambda.1)
 
 mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) (box : IsBox unit radiation matter lambda) where
-  everywhere : (fate : (r m l : ℝ) → Type 1)
+  pub everywhere : (fate : (r m l : ℝ) → Type 1)
       → ((r m l : ℝ)
         → In (fraction radiation.0 unit) (fraction radiation.1 unit) r
         → In (fraction matter.0 unit) (fraction matter.1 unit) m
@@ -113,3 +113,15 @@ mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) (box : 
       everywhere TurnsBack λ r m l ir im _ high.
         stops unit _ _ _ _ _ _ p q box.0 h.0 h.1 r m l ir im
           (≤_of_< _ _ (subst₂ (λ x y. l < fraction x unit - fraction y unit) (sym x_is) (sym y_is) high))
+
+  -- ---- and between two sizes
+  pub turning_between : (x₀ y₀ x₁ y₁ low high : ℕ)
+      → x₀ ≡ positive_part lambda.0 → y₀ ≡ negative_part lambda.0
+      → x₁ ≡ positive_part lambda.1 → y₁ ≡ negative_part lambda.1
+      → Between unit radiation.0 radiation.1 matter.0 matter.1 x₀ y₀ x₁ y₁ low high
+      → Everywhere (TurnsBetween low high) unit radiation matter lambda
+  turning_between x₀ y₀ x₁ y₁ low high ex₀ ey₀ ex₁ ey₁ h =
+      everywhere (TurnsBetween low high) λ r m l ir im from until.
+        stops_between unit _ _ _ _ x₀ y₀ x₁ y₁ low high box.0 h r m l ir im
+          (subst₂ (λ x y. fraction x unit - fraction y unit ≤ l) (sym ex₀) (sym ey₀) from)
+          (≤_of_< _ _ (subst₂ (λ x y. l < fraction x unit - fraction y unit) (sym ex₁) (sym ey₁) until))
