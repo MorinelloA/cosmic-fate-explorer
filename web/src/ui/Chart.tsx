@@ -1,5 +1,5 @@
 import { type CSSProperties, type PointerEvent, useId, useRef, useState } from "react";
-import { type Frame, inBillionYears, short, ticks, years } from "../model/frame.ts";
+import { type Frame, inBillionYears, largest, short, ticks, years } from "../model/frame.ts";
 import { type History, type Moment, sizeAt, timeOf } from "../model/history.ts";
 import { useSize } from "./hooks.ts";
 import { grows } from "./Verdict.tsx";
@@ -181,12 +181,12 @@ function nameBeside(other: History, frame: Frame, x: (time: number) => number, y
 export function ChartTable({ frame, hubbleConstant }: Pick<Props, "frame" | "hubbleConstant">) {
   const { history, since, until } = frame;
   const { age, bounce, turnaround, end } = history;
-  const rows = [
+  const rows: { time: number; name: string; size?: string }[] = [
     ...marksOf(frame, hubbleConstant, 8).map(({ time }) => ({ time, name: "" })),
     { time: 0, name: "Today" },
     ...(age === undefined ? [] : [{ time: since, name: "Big Bang" }]),
     ...(bounce ? [{ time: bounce.time, name: "Smallest size" }] : []),
-    ...(turnaround && turnaround.time < until ? [{ time: turnaround.time, name: "Largest size" }] : []),
+    ...(turnaround && turnaround.time < until ? [{ time: turnaround.time, name: "Largest size", size: largest(turnaround.size) }] : []),
     ...(end === until ? [{ time: until, name: "Big Crunch" }] : []),
   ].toSorted((a, b) => a.time - b.time);
   return (
@@ -195,8 +195,8 @@ export function ChartTable({ frame, hubbleConstant }: Pick<Props, "frame" | "hub
       <table>
         <thead><tr><th scope="col">Time</th><th scope="col">Size, compared with today</th><th scope="col">Event</th></tr></thead>
         <tbody>
-          {rows.map(({ time, name }) => (
-            <tr key={`${time} ${name}`}><td>{when(time, hubbleConstant)}</td><td>{short(sizeAt(history, time) ?? 0)}</td><td>{name}</td></tr>
+          {rows.map(({ time, name, size = short(sizeAt(history, time) ?? 0) }) => (
+            <tr key={`${time} ${name}`}><td>{when(time, hubbleConstant)}</td><td>{size}</td><td>{name}</td></tr>
           ))}
         </tbody>
       </table>

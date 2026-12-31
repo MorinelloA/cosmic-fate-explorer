@@ -58,7 +58,7 @@ The proofs about the fate don't need exact numbers. The tile of the map around b
 ## How a universe can end
 
 - **It expands forever** if nothing ever stops it. Then it reaches every size, and it never ends.
-- **It turns back** if the expansion rate falls to 0 while the acceleration points inwards. The way back takes as long as the way there, since E² depends on the size alone. At its end is the Big Crunch.
+- **It turns back** if the expansion rate falls to 0 while the acceleration points inwards. The way back takes as long as the way there, since E² depends on the size alone. At its end is the Big Crunch. That it comes is [a theorem](claims.md#after-the-turnaround-the-big-crunch), for every such universe whose radiation and matter aren't below 0.
 - **Neither.** Exactly between the two, a universe creeps towards some size forever and never gets there.
 
 Without radiation, the border is known ([6] Eq. 11, [2] Eq. 34). A universe turns back if and only if
@@ -74,7 +74,7 @@ Radiation moves the border a little: as much of it as in our universe raises it 
 
 ## What is proved, and what is only calculated
 
-The verdicts on the map and the bounds of the two ages are proved. All else on the page is calculated with ordinary floating-point numbers, and carries the label "Tested": the curve, the time and size of a turnaround, the way back to the Big Crunch, the ages of all other universes, and all conversions to years. That code is in [`web/src/model`](../web/src/model).
+These are proved: the verdicts on the map, the bounds for ages and for the sizes of turnarounds, and that a universe that turns back ends in a Big Crunch. All else on the page is calculated with ordinary floating-point numbers, and carries the label "Tested": the curve and all that is read from it, such as the times of a turnaround and of a Big Crunch, the ages of the few universes without proved bounds, and all conversions to years. That code is in [`web/src/model`](../web/src/model).
 
 The curve is a power series in the time η with dt = a dη. In it, the first Friedmann equation becomes (da/dη)² = Ωr + Ωm a + Ωk a² + ΩΛ a⁴, and its derivative d²a/dη² = Ωm/2 + Ωk a + 2ΩΛ a³. That has no root and no division, so the calculation runs smoothly up to the Big Bang and through a turnaround. Without radiation and matter, the time t itself takes the place of η, with a″ = ΩΛ a.
 
@@ -86,18 +86,20 @@ All of this runs for each change of the repository, and a disagreement stops it.
 |---|---|---|---|
 | V1 | The definition of an age, for a flat universe with nothing but matter | The textbook's ⅔ ([1] Eq. 22.19) | Exactly. It is a [theorem](../kernel/lemmas/Meaning.antt), `age_of_matter` |
 | V2 | The proved bounds for three universes with radiation, two flat and one closed | Closed formulas: [1] Eq. 22.18, [8] Eq. 19 for radiation and matter, and [9] Eq. 9. That one gives the size over η, so the time takes one more integral | The value lies between the bounds |
-| V3 | The proved bounds for both presets and 200 random universes | [astropy](https://www.astropy.org), a library that astronomers use | The value lies between the bounds |
+| V3 | The proved bounds of the age for both presets, for 200 random universes, and at 300 random points of the published tiles | [astropy](https://www.astropy.org), a library that astronomers use | The value lies between the bounds |
 | V4 | The page's ages, largest sizes, turnarounds and ends for eleven universes, and its curve for three | Closed formulas for an age or for the size over time, and what follows from them ([1] Eqs. 22.17 to 22.21 and 22.31, [2], [8] to [11]) | 8 to 11 decimal places |
 | V5 | The map at 300 random places without radiation | The formula for the border, above | No disagreement |
 | V6 | The map at the same places, with a random amount of radiation | Another method: the second Friedmann equation, followed through time | No disagreement |
 | V7 | The page's curve for six universes exactly on a border | Exact fractions, such as `Ωm` = 1.715 and `ΩΛ` = 0.02 | It creeps towards some size, or in the past away from one, and is never there |
-| V8 | The page's own calculation | The proofs: the ages of the presets, and the fate at 5,000 random places | The ages lie between the bounds. No disagreement about a fate |
+| V8 | The page's own calculation | The proofs: the ages of the presets, and at 5,000 random places the fate, the age and the size of the turnaround | All lie between the bounds. No disagreement about a fate |
 | V9 | The ages of the presets in years | What Planck's team published [4] | Both bounds are within 5 million years |
 | V10 | The page's ages for 2,000 random universes, often with little or nothing of one kind, but none that once nearly stopped | The integral over the size, by Simpson's rule | 6 digits. Both find the same ones without a Big Bang |
+| V11 | The proved bounds of the turnaround, at 300 random points of the published tiles | The first size above today's at which the polynomial a⁴ E²(a) is 0, by [numpy](https://numpy.org) | It lies between the bounds |
+| V12 | The Big Crunch, at those places of V5 where a universe turns back, again with a random amount of radiation | Another method: the second Friedmann equation, followed through time | Each universe shrinks to a thousandth of today's size |
 
-V2, V3, V5, V6 and V9 are in [`validation/check.py`](../validation/check.py). It shares no code with the page. V4, V7, V8 and V10 are tests in [`web/`](../web).
+V2, V3, V5, V6, V9, V11 and V12 are in [`validation/check.py`](../validation/check.py). It shares no code with the page. V4, V7, V8 and V10 are tests in [`web/`](../web).
 
-Astropy can check no fate, since it knows no turnaround. It also computes the same integral as we do. So V3 tests our arithmetic, and V6 our equations.
+Astropy can check no fate, since it knows no turnaround. It also computes the same integral as we do. So V3 tests our arithmetic, and V6 and V12 our equations.
 
 ## What stands between the model and our universe
 

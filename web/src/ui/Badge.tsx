@@ -28,7 +28,7 @@ const LOOKS: Readonly<Record<Provenance, { word: string; mark: ReactNode; meanin
   undecided: {
     word: "Undecided",
     mark: <rect x="3" y="2" width="8" height="10" strokeDasharray="2 1.6" />,
-    meaning: <>“Undecided” means that nothing is proved here, neither the one fate nor the other.</>,
+    meaning: <>“Undecided” means that the map has no proof here, neither for the one fate nor for the other.</>,
   },
 };
 

@@ -19,8 +19,13 @@ export default defineConfig({
   // The same files work at any address, also in a folder of a site.
   base: "./",
   plugins: [react(), policy],
-  // The licences of the fonts and of React ask for their text to go with each copy.
-  build: { assetsInlineLimit: 0, license: { fileName: "licenses.txt" } },
+  build: {
+    assetsInlineLimit: 0,
+    // The licences of the fonts and of React ask for their text to go with each copy.
+    license: { fileName: "licenses.txt" },
+    // In kilobytes. The page gets the bounds for the ages after the rest, and they are that large.
+    chunkSizeWarningLimit: 1000,
+  },
   // The published results lie beside this folder.
   server: { fs: { allow: [".."] } },
 });

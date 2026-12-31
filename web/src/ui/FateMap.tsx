@@ -27,7 +27,7 @@ interface Props {
   readonly onChoose: (matter: number, lambda: number) => void;
 }
 
-/** Each tile is a theorem about all universes in it. Where nothing is proved, there is no tile. The sliders do the same as a drag. */
+/** Each tile is a theorem about all universes in it. Where no fate is proved, there is no tile. The sliders do the same as a drag. */
 export function FateMap({ choice, tile, measured, onChoose }: Props) {
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.buttons === 0) return;

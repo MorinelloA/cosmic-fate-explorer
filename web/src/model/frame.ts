@@ -49,6 +49,14 @@ const rounded = new Intl.NumberFormat("en", { maximumSignificantDigits: 3 });
 /** With three digits, since the page's own calculation is there to give an idea */
 export const short = (number: number): string => rounded.format(number);
 
+const thousandths = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
+
+/**
+ * The size at which a universe turns back. Its proved bounds are whole thousandths, up to 65.535. With as many places, the page's
+ * own number never looks as if it lay outside of them.
+ */
+export const largest = (size: number): string => (size < 66 ? thousandths.format(size) : short(size));
+
 export function years(billions: number): string {
   if (billions >= 1000) return `${short(billions / 1000)} trillion years`;
   return billions >= 1 ? `${short(billions)} billion years` : `${short(billions * 1000)} million years`;

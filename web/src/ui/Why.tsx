@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
-import { type Frame, short } from "../model/frame.ts";
+import { type Bounds, tileWith } from "../model/bounds.ts";
+import type { Choice } from "../model/choice.ts";
+import { type Frame, largest, short } from "../model/frame.ts";
 import { timeOf } from "../model/history.ts";
 import type { Tile } from "../model/results.ts";
 import { acceleration, takeover, type Universe } from "../model/universe.ts";
+import { Claim } from "./Badge.tsx";
 import { when } from "./Chart.tsx";
+import { Doc } from "./Doc.tsx";
+import { Accepted, asked, placed, Ranges } from "./Fate.tsx";
 
 /** The reason for a fate in words. The numbers come from the page's own calculation. */
 export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
@@ -14,11 +19,12 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
 }): ReactNode {
   const { radiation, matter, lambda } = universe;
   const { turnaround, bounce } = history;
-  const stop = turnaround && <> The growth stops {when(turnaround.time, hubbleConstant)}, at {short(turnaround.size)} times
+  const stop = turnaround && <> The growth stops {when(turnaround.time, hubbleConstant)}, at {largest(turnaround.size)} times
     today’s size.</>;
   if (radiation + matter === 0 && !bounce) {
     return lambda < 0
-      ? <p>There is nothing in this universe but dark energy below zero, and that pulls.{stop}</p>
+      ? <p>There is nothing in this universe but dark energy below zero, and that pulls.{stop} It ends in a Big Crunch too, but
+          there is nothing in it that could get dense.</p>
       : <p>There is nothing in this universe that could slow the growth down{lambda > 0 && ", and dark energy speeds it up"}.</p>;
   }
   const thing = matter > 0 ? "matter" : "radiation";
@@ -49,4 +55,39 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
     : <p>{Thing} still slows the growth down. But it thins out, and dark energy doesn’t. So that takes
         over{time !== undefined && <> {when(time, hubbleConstant)}</>}, at {short(size)} times today’s size, and from then on the
         growth speeds up.</p>;
+}
+
+type TurnaroundTile = NonNullable<ReturnType<typeof tileWith<Bounds["turnarounds"]["tiles"][number]>>>;
+
+/** The claim about the turnarounds in a tile as AnTT reads it */
+export const turnTheorem = ({ turnarounds }: Bounds, tile: TurnaroundTile): string =>
+  `turn_${tile.number} : Everywhere (TurnsBetween ${tile.low} ${tile.high}) ${placed(turnarounds, tile)}`;
+
+/** Why there are no proved bounds for the size at which a universe turns back, where there are none */
+export function NoTurnaround({ choice, bounds }: { readonly choice: Choice; readonly bounds: Bounds | undefined }) {
+  if (bounds && tileWith(bounds.turnarounds, choice)) return null;
+  return (
+    <p>For nearly every universe on the map that turns back, the kernel has proved bounds for the size at which it does. {bounds
+      ? <>There are none for this one. Either universes right next to it turn back at quite different sizes, or it gets more than
+          65 times as large as today.</>
+      : <>But the file with them hasn’t arrived here.</>}</p>
+  );
+}
+
+/** Two proved bounds for the size at which a universe turns back, if the kernel has some */
+export function Turnaround({ choice, bounds }: { readonly choice: Choice; readonly bounds: Bounds | undefined }) {
+  const tile = bounds && tileWith(bounds.turnarounds, choice);
+  if (!tile) return null;
+  const [from, to] = [tile.low, tile.high].map((size) => (size / 1000).toFixed(3));
+  return (
+    <Claim kind="proved" of="the size at which it turns back" title={`It turns back at ${from} to ${to} times today’s size`}
+      content={<>It turns back at <strong>{from} to {to}</strong> times today’s size.</>}>
+      <p>The proof covers every universe with <Ranges grid={bounds.turnarounds} tile={tile} />. All of them turn back, and each at a
+        size between these two.</p>
+      <Accepted answered="said yes to" line={asked("turns_between", bounds.turnarounds, tile, [tile.low, tile.high])}
+        claim={turnTheorem(bounds, tile)} />
+      <p>The last two numbers of the question are the sizes, in thousandths of today’s. <Doc page="docs/claims.md">Each word of the
+        claim, with examples</Doc></p>
+    </Claim>
+  );
 }

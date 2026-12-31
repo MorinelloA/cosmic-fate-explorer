@@ -9,9 +9,9 @@ import { Chart, ChartTable, unitOf } from "./ui/Chart.tsx";
 import { Doc, REPOSITORY } from "./ui/Doc.tsx";
 import { FateExplained, fateTitle, Ranges } from "./ui/Fate.tsx";
 import { FateMap, nearest, STEP } from "./ui/FateMap.tsx";
-import { useChoice } from "./ui/hooks.ts";
+import { useBounds, useChoice } from "./ui/hooks.ts";
 import { grows, Verdict, WORDS } from "./ui/Verdict.tsx";
-import { Why } from "./ui/Why.tsx";
+import { NoTurnaround, Turnaround, Why } from "./ui/Why.tsx";
 
 const [planck] = presets;
 if (!planck) throw new Error("data/presets.json is empty");
@@ -48,6 +48,7 @@ const undecidedShare = 1 - decided.reduce((sum, tile) => sum + area(tile), 0) / 
 
 export function App() {
   const { choice, invalid, choose, travel } = useChoice(BASELINE);
+  const bounds = useBounds();
   const universe = useMemo(() => toUniverse(choice), [choice]);
   const { tile, agrees } = useMemo(() => verdictOn(choice, universe), [choice, universe]);
   const frame = useMemo(() => frameOf(universe, tile.fate !== "undecided"), [universe, tile.fate]);
@@ -82,6 +83,7 @@ export function App() {
                   {tile.fate === "undecided"
                     ? "Its place on the map is on the border between the two fates, or right beside it."
                     : "for every universe in the highlighted tile of the map."}
+                  {tile.fate === "turns_back" && " Each of them ends in a Big Crunch."}
                   {preset && " This is about a model. No measurement can prove that our own universe grows forever."}
                 </span>
               }>
@@ -118,11 +120,13 @@ export function App() {
             <Claim kind="tested" of="the reason" title="Where these numbers come from"
               content={<Why universe={universe} frame={frame} fate={tile.fate} hubbleConstant={hubbleConstant} />}>
               <p>The fate itself is proved where the map has a tile. The sizes and times in this explanation aren’t.</p>
+              {tile.fate === "turns_back" && <NoTurnaround choice={choice} bounds={bounds} />}
             </Claim>
+            {tile.fate === "turns_back" && <Turnaround choice={choice} bounds={bounds} />}
           </div>
           <div>
             <h2>How old it is</h2>
-            <Age choice={choice} frame={frame} />
+            <Age choice={choice} frame={frame} bounds={bounds} />
             <Claim kind="assumption" of="the Hubble constant" title="How fast the universe grows today"
               content={
                 <>
@@ -140,7 +144,7 @@ export function App() {
             <h2>What is proved here</h2>
             <Claim kind={tile.fate === "undecided" ? "undecided" : "proved"} of="the proof" title={fateTitle(tile)}
               content={tile.fate === "undecided"
-                ? <p>Nothing about this universe. Move a little to any side, and there is a proof again.</p>
+                ? <p>The map has no proof of how this universe ends. With a little more or less dark energy, it has one again.</p>
                 : <p>Not only that this one {WORDS[tile.fate]}, but <em>every</em> universe with <Ranges tile={tile} />. No
                     computer can try them all. But it can check a proof about all of them.</p>}>
               <FateExplained tile={tile} />
@@ -165,10 +169,11 @@ export function App() {
             <Claim kind="proved" of="the map" title="The tiles of the map"
               content={<>Each of the {decided.length.toLocaleString("en")} tiles is a theorem about all universes in it. Towards the
                 border between the fates they get smaller and smaller. Right along it there is a gap, {short(100 * undecidedShare)}% of
-                the map, where nothing is proved.</>}>
+                the map. There the map has no proof of either fate.</>}>
               <p>An ordinary program divided the map into tiles, and guessed a hint for each. Nobody has to trust it. The kernel, a small
                 proved program, said yes to every tile. Then AnTT, the proof checker, confirmed each one again, as a theorem of its own.
                 For each change, a check makes sure that the tiles and the gap cover the whole map.</p>
+              <p>The proved ages, and the sizes at which universes turn back, have tiles of their own, which the map doesn’t show.</p>
             </Claim>
           </div>
           <div>

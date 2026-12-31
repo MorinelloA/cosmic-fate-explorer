@@ -14,16 +14,30 @@ const UNIVERSES = {
   "nothing at all": "/?matter=0&lambda=0&radiation=0&hubble=70",
   "an end far away": "/?matter=0.3&lambda=-0.0000001&radiation=0.0001&hubble=50",
 };
+/** What the page shows as proved about them besides the fate. It comes in files of its own, after the page. */
+const AGE = "the bounds of the age";
+const TURNAROUND = "the size at which it turns back";
+const PROVED: { readonly [name in keyof typeof UNIVERSES]?: readonly string[] } = {
+  "Planck’s model": [AGE], "no dark energy": [AGE], "much matter": [AGE, TURNAROUND], "negative dark energy": [AGE, TURNAROUND],
+  "on the border": [AGE],
+};
 const verdict = (page: Page) => page.locator("[data-fate]");
+const badge = (page: Page, of: string) => page.getByRole("button", { name: new RegExp(`about ${of}$`) });
+
+/** Opens the page and waits until all of it is there */
+async function open(page: Page, name: keyof typeof UNIVERSES) {
+  await page.goto(UNIVERSES[name]);
+  await expect(page.locator(".letters")).toBeVisible();
+  for (const of of PROVED[name] ?? []) await expect(badge(page, of)).toContainText("Proved");
+}
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-for (const [name, address] of Object.entries(UNIVERSES)) {
+for (const name of Object.keys(UNIVERSES) as (keyof typeof UNIVERSES)[]) {
   test(`${name}: each number and each verdict says where it comes from`, async ({ page }) => {
-    await page.goto(address);
-    await expect(page.locator(".letters")).toBeVisible();
+    await open(page, name);
     const unlabelled = await page.locator("main").evaluate((main) => {
       const found: string[] = [];
       const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
@@ -51,8 +65,7 @@ for (const [name, address] of Object.entries(UNIVERSES)) {
 
   test(`${name}: fits a screen 320 pixels wide`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto(address);
-    await expect(page.locator(".letters")).toBeVisible();
+    await open(page, name);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     const outside = await page.locator("body *:not(.visually-hidden, .visually-hidden *, svg *)").evaluateAll((all) =>
       all.filter((element) => element.getBoundingClientRect().right > 321).map((element) => element.outerHTML.slice(0, 100)));
@@ -60,8 +73,20 @@ for (const [name, address] of Object.entries(UNIVERSES)) {
   });
 }
 
+test("without the files of the bounds, the page shows what it calculates itself", async ({ page }) => {
+  await page.route(/-map-.*\.js$/, (route) => route.abort());
+  await page.goto(UNIVERSES["much matter"]);
+  await expect(badge(page, "the age")).toContainText("Tested");
+  await badge(page, "the age").click();
+  await expect(page.getByRole("dialog")).toContainText("hasn’t arrived here");
+  await page.keyboard.press("Escape");
+  await expect(badge(page, TURNAROUND)).toHaveCount(0);
+  await badge(page, "the reason").click();
+  await expect(page.getByRole("dialog")).toContainText("hasn’t arrived here");
+});
+
 test("every badge explains itself, by keyboard as well", async ({ page }) => {
-  await page.goto("/");
+  await open(page, "much matter");
   for (const badge of await page.locator(".badge").all()) {
     await badge.focus();
     await page.keyboard.press("Enter");
@@ -135,6 +160,7 @@ test("a link shows the same page to somebody else", async ({ page, browser }) =>
   const other = await browser.newPage({ reducedMotion: "reduce" });
   await other.goto(page.url());
   await expect(other.locator(".letters")).toBeVisible();
+  for (const one of [page, other]) await expect(badge(one, AGE)).toBeVisible();
   expect(await other.locator("main").innerText()).toBe(await page.locator("main").innerText());
   await other.close();
 });
@@ -154,8 +180,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   for (const name of ["Planck’s model", "much matter", "no Big Bang", "on the border"] as const) {
     test(`the accessibility scan finds nothing: ${name}, ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      await page.goto(UNIVERSES[name]);
-      await expect(page.locator(".letters")).toBeVisible();
+      await open(page, name);
       await page.locator("summary").click();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       await page.locator(".badge").first().click();

@@ -23,7 +23,7 @@ The lemmas and the proofs of the kernel's functions are checked a second time, b
 
 ## The compiler
 
-The published map and the two ages don't rest on this part, since AnTT proves each of them without the kernel, as a theorem of its own. What the kernel answers to your own questions does.
+The published results don't rest on this part, since AnTT proves each of them without the kernel, as a theorem of its own. What the kernel answers to your own questions does.
 
 7. **Rattle's front end**, which turns source code into the form that is proved. It isn't verified, and its authors say that it miscompiles some programs without an error.
 8. **The definitions** in Rattle's logic, in the contracts of its standard library, and in its models of the x86-64 processor and of Linux. That these models fit real machines is tested and not proved.
@@ -37,11 +37,11 @@ The published map and the two ages don't rest on this part, since AnTT proves ea
 
 ## What no proof here covers
 
-- Whether the kernel finds an answer. It may say no to a true statement, or nothing, and it doesn't promise how close the bounds of an age are.
-- Whether the command-line program in `kernel/cli` puts the right numbers to the kernel, and writes its real answer. That is tested with a few examples, and no published result depends on it. What is proved is only that its own code never panics, and makes no system calls but to read, and to write to its two outputs.
+- Whether the kernel finds an answer. It may say no to a true statement, or nothing, and it doesn't promise how close two bounds are.
+- Whether the command-line program in `kernel/cli` puts the right numbers to the kernel, and writes its real answer. That is tested with a few examples and with every published result, and none of those depends on it. What is proved is only that its own code never panics, and makes no system calls but to read, and to write to its two outputs.
 - Programs that run out of memory or stack. They give no answer, and so no wrong one. The functions of the kernel may not ask for memory at all.
 - How long anything takes.
-- The page in `web/`. Whether it finds the right tile of the map, and shows each result as it is published, is tested in three browsers. What it labels "Tested" is its own calculation.
+- The page in `web/`. Whether it finds the right tile, and shows each result as it is published, is tested in three browsers. For most ages it also has to put the densities of a universe into the two sums that are proved, and that is tested too. What it labels "Tested" is its own calculation.
 - Anything else outside `kernel/`.
 
 Rattle is a research preview. Its authors don't maintain it and ask people not to use it in production. This project is a demonstration, not a safety case.

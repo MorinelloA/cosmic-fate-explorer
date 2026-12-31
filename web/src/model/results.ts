@@ -5,26 +5,35 @@ import measured from "../../../data/presets.json" with { type: "json" };
 import { type Choice, wholeNumber } from "./choice.ts";
 import { fate, type Universe } from "./universe.ts";
 
-type Range = readonly [number, number];
+export type Range = readonly [number, number];
 
-/** A tile of the map. Its edges are whole numbers of 1/unit. */
-export interface Tile {
-  /** Its place in data/map.json, counted from 0. The theorem about it is called `box_` and this number. */
-  readonly number: number;
+/** A part of the universes on a map. Its edges are whole numbers of 1/unit. */
+export interface Place {
   readonly matter: Range;
   readonly lambda: Range;
+}
+/** What all tiles of a map have in common */
+export interface Grid {
+  readonly unit: number;
+  readonly radiation: Range;
+}
+
+/** A tile of the map */
+export interface Tile extends Place {
+  /** Its place in data/map.json, counted from 0. The theorem about it is called `box_` and this number. */
+  readonly number: number;
   readonly fate: "expands_forever" | "turns_back" | "undecided";
   readonly hint: readonly number[];
 }
 
-export const map = {
+export const map: Grid & Place = {
   unit: drawn.unit,
   radiation: drawn.radiation as unknown as Range,
   matter: drawn.matter as unknown as Range,
   lambda: drawn.lambda as unknown as Range,
 };
 export const tiles: readonly Tile[] = drawn.boxes.map((box, number) => ({ hint: [], ...box, number }) as unknown as Tile);
-/** What the results were made with. In data/map.json and data/ages.json it is the same. */
+/** What the results were made with. It is the same in all files of results. */
 export const origin = { rattle: drawn.rattle, contracts: drawn.contracts };
 
 export interface Preset {
@@ -59,15 +68,18 @@ export interface Verdict {
   readonly agrees: boolean;
 }
 
+/** Whether a universe is in a tile. The upper end of Λ doesn't belong to it, see `Everywhere` in kernel/specs/Lib.antt. */
+export function covers({ unit, radiation }: Grid, { matter, lambda }: Place, choice: Choice): boolean {
+  // Densities count ten-millionths. Both sides of each comparison are whole numbers below 2^53, so this is exact.
+  const compare = (number: number, edge: number) => number * unit - edge * 10_000_000;
+  const within = (number: number, [low, high]: Range) => compare(number, low) >= 0 && compare(number, high) <= 0;
+  return within(choice.matter, matter) && within(choice.lambda, lambda) && compare(choice.lambda, lambda[1]) < 0
+    && within(choice.radiation, radiation);
+}
+
 /** What the map says about a universe. On an edge between two tiles, a theorem goes before a tile without one. */
 export function verdictOn(choice: Choice, universe: Universe, all: readonly Tile[] = tiles): Verdict {
-  // Densities count ten-millionths. Both sides of each comparison are whole numbers below 2^53, so this is exact.
-  const compare = (number: number, edge: number) => number * map.unit - edge * 10_000_000;
-  const within = (number: number, [low, high]: Range) => compare(number, low) >= 0 && compare(number, high) <= 0;
-  if (!within(choice.radiation, map.radiation)) throw new RangeError("the map doesn't cover so much radiation");
-  // The upper end of Λ doesn't belong to a tile. See `Everywhere` in kernel/specs/Lib.antt.
-  const around = all.filter((tile) =>
-    within(choice.matter, tile.matter) && within(choice.lambda, tile.lambda) && compare(choice.lambda, tile.lambda[1]) < 0);
+  const around = all.filter((tile) => covers(map, tile, choice));
   const tile = around.find((one) => one.fate !== "undecided") ?? around[0];
   if (!tile) throw new RangeError("this universe isn't on the map");
   return { tile, agrees: tile.fate === "undecided" || tile.fate === fate(universe) };

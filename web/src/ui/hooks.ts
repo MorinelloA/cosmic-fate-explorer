@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Bounds, loadBounds } from "../model/bounds.ts";
 import { between, type Choice, fromLink, same, toLink } from "../model/choice.ts";
 import { type Letter, STEPS } from "../model/letters.ts";
 
@@ -54,6 +55,15 @@ export function useChoice(baseline: Choice) {
   }, [choice, invalid, baseline]);
 
   return { choice, invalid, choose, travel };
+}
+
+/** The kernel's bounds for ages and turnarounds. Until they have arrived, or if they never do, there is nothing. */
+export function useBounds(): Bounds | undefined {
+  const [bounds, setBounds] = useState<Bounds>();
+  useEffect(() => {
+    loadBounds().then(setBounds, () => {});
+  }, []);
+  return bounds;
 }
 
 export const DISPLAY = '"Anybody Variable"';

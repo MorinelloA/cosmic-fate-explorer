@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml)
 
-Does a universe expand forever, or does it turn back one day? That depends on how much matter and dark energy it has. Cosmic Fate Explorer is a web page where you can move both, and its verdicts come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), has confirmed each one. AnTT, the proof checker behind Rattle, has confirmed that the kernel does what it claims, and then each verdict once more without it.
+Does a universe expand forever, or does it turn back one day? That depends on how much matter and dark energy it has. Cosmic Fate Explorer is a web page where you can move both, and its verdicts come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), has confirmed each one. AnTT, the proof checker behind Rattle, has confirmed that the kernel does what it claims, and then each verdict once more without it. The same goes for the bounds that the page gives for the age of a universe, and for the size at which it turns back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/page-dark.png">
@@ -11,9 +11,10 @@ Does a universe expand forever, or does it turn back one day? That depends on ho
 
 **A proof here is about a model of the universe. It is never evidence about the real one.** [TRUST.md](TRUST.md) says what you have to believe all the same.
 
-- Each tile of the map is a theorem about every universe in it, for all real numbers and without an axiom. There are 1192 of them. Where nothing is proved, the map has a gap, and the page says "too close to call".
+- Each tile of the map is a theorem about every universe in it, for all real numbers and without an axiom. There are 1192 of them. Where no fate is proved, the map has a gap, and the page says "too close to call".
+- Another 7566 theorems have the bounds for ages and turnarounds, for nearly every universe on the map that has one. And one more says that all those that turn back end in a Big Crunch.
 - Each number and each verdict on the page has a label: proved, tested, an assumption, or undecided.
-- [Checks](docs/checks.md) refuse a build without a real proof behind it. For each change they also have to catch 17 planted fakes.
+- [Checks](docs/checks.md) refuse a build without a real proof behind it. For each change they also have to catch 18 planted fakes.
 
 ## Look at it
 
@@ -24,7 +25,7 @@ docker build --tag cosmic-fate .
 docker run --rm --init --publish 127.0.0.1:8080:8080 cosmic-fate
 ```
 
-Then open <http://localhost:8080>. The first command takes about ten minutes, since it builds the kernel together with its proofs. The kernel's program is in the same image, so you can ask about a universe of your own. [claims.md](docs/claims.md) explains the questions.
+Then open <http://localhost:8080>. The first command takes about a quarter of an hour, since it builds the kernel together with its proofs. The kernel's program is in the same image, so you can ask about a universe of your own. [claims.md](docs/claims.md) explains the questions.
 
 ```sh
 echo "age 10000000 922 3153000 6846078 65535" | docker run --rm --interactive cosmic-fate cosmic-fate
@@ -41,7 +42,7 @@ echo "age 10000000 922 3153000 6846078 65535" | docker run --rm --interactive co
 | [`kernel/reviewed/`](kernel/reviewed) | The statements that a person has to read and approve. A change to one of them stops the checks |
 | [`kernel/canaries/`](kernel/canaries) | The fakes |
 | [`docs/science.md`](docs/science.md) | The equations and their sources, the numbers of the satellite Planck, and what we compared |
-| [`data/`](data) | The published results: the map, and the ages of two models with the numbers of Planck's team. The kernel has confirmed each of them, and so has AnTT without the kernel |
+| [`data/`](data) | The published results: the map, the ages of two models with the numbers of Planck's team, and bounds for the age and the turnaround of nearly every universe on the map that has one. The kernel has confirmed each of them, and so has AnTT without the kernel |
 | [`web/`](web) | The page. In [`propose/`](web/propose) is the untrusted program that picks the questions for the kernel |
 | [`validation/`](validation) | A comparison of the results with astropy, with textbooks and with the motion over time |
 | [`tools/guard/`](tools/guard) | The checks. [How they work](docs/checks.md) |
@@ -53,7 +54,7 @@ On Windows:
 
 ```powershell
 .\dev.ps1 check    # tries all proofs, in seconds once the container runs
-.\dev.ps1 build    # builds the programs with a verdict, about ten minutes the first time
+.\dev.ps1 build    # builds the programs with a verdict, about 15 minutes the first time
 .\dev.ps1 ci       # does what GitHub does, from nothing
 .\dev.ps1 ask 'age 10000000 922 3153000 6846078 65535'    # the age of a universe with Planck's numbers
 ```
