@@ -17,11 +17,11 @@ RATTLE = Path("/src")
 PINNED = [".gitattributes", ".github", "kernel", "toolchain", "tools"]
 # Proofs and function bodies may change freely, since a wrong one is refused. The contracts in kernel/src are reviewed as
 # AnTT reads them, in kernel/reviewed/contracts.txt.
-FREE = re.compile(r"kernel/(src/[\w/]+\.rt|(lemmas|proofs|probe/proofs)/(?!Guarantee\.)[\w/]+\.antt)")
+FREE = re.compile(r"kernel/(src/[\w/]+\.rt|(lemmas|proofs|probe/proofs|cli/proofs)/(?!Guarantee\.)[\w/]+\.antt)")
 # The guard compares these with a text of its own.
 COMPARED = re.compile(r"kernel/reviewed/(contracts\.txt|files\.sha256|statements/[^/]+\.txt)")
-# What a reviewed file may consist of. Another character could be invisible, or look like one of these.
-CHARACTERS = {"\n", *map(chr, range(ord(" "), ord("~") + 1)), *"×κλᴿℕℝ→↔∷≡≤◌⦃⦄𝓁"}
+# What a reviewed file may consist of, so that nothing in it is invisible. A few of these look alike, such as l and 𝓁.
+CHARACTERS = {"\n", *map(chr, range(ord(" "), ord("~") + 1)), *"²½×Λκλᴿₙℕℝℤ→↔∪∫∷≡≤⊔⊤⊥◌⦃⦄𝓁𝟘𝟙"}
 
 
 class Fault(NamedTuple):

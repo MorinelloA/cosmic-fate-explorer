@@ -1,2 +1,12 @@
 -- The mathematics behind the claims. Its files are in the folder `lemmas`.
-pub mod Fractions
+pub mod Numbers
+pub mod Rate
+pub mod Time
+pub mod Forever
+pub mod Arriving
+pub mod Turning
+pub mod Box
+pub mod Age
+pub mod Motion
+pub mod Meaning
+pub mod Answers

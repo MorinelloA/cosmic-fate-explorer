@@ -3,23 +3,64 @@
 #![total]
 #![targets("x86_64-linux")]
 
-ghost { from Rattle.kernel.specs use AtMost, Passes };
+ghost { from Rattle.kernel.specs use AgeBetween, Everywhere, ExpandsForever, TurnsBack };
 
-/// All that `kernel::at_most` promises
-fn at_most(a: u64, b: u64, c: u64, d: u64) -> bool
-    ensures exact { (result ≡ true) ↔ Passes a b c d }
-    ensures claim { result ≡ true → AtMost a b c d }
+/// All that `kernel::expands_forever` promises
+fn expands_forever<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    hint: (u16, u32, u16),
+) -> bool
+where
+    i >= 1,
+    logic i
+    ensures claim { result ≡ true → Everywhere ExpandsForever unit radiation matter lambda }
 {
-    kernel::at_most(a, b, c, d)
+    kernel::expands_forever(unit, radiation, matter, lambda, hint)
 }
 
-/// The status 42 follows from those promises.
-fn main() -> u8
+/// All that `kernel::turns_back` promises
+fn turns_back<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    hint: (u16, u16),
+) -> bool
+where
+    i >= 1,
+    logic i
+    ensures claim { result ≡ true → Everywhere TurnsBack unit radiation matter lambda }
+{
+    kernel::turns_back(unit, radiation, matter, lambda, hint)
+}
+
+/// All that `kernel::age` promises
+fn age<level i>(unit: u32, radiation: u32, matter: u32, lambda: i32, strips: u16) -> Option<(u64, u64)>
+where
+    i >= 1,
+    logic i
+    ensures claim { (low high : ℕ) → result ≡ Some (low, high) → AgeBetween unit radiation matter lambda low high }
+{
+    kernel::age(unit, radiation, matter, lambda, strips)
+}
+
+/// The status 42 follows from those promises: no universe has both fates, and one of radiation alone is half a Hubble
+/// time old.
+fn main<level i>() -> u8
+where
+    i >= 1,
+    logic i
     ensures { result ≡ 42 }
 {
-    let less = at_most(1, 3, 1, 2);
-    let equal = at_most(2, 6, 1, 3);
-    let more = at_most(2, 3, 1, 2);
-    let no_number = at_most(0, 0, 1, 2);
-    if less && equal && !more && !no_number { 42 } else { 0 }
+    let (radiation, matter, lambda) = ((0, 1), (0, 3000), (7000, 8000));
+    let both = expands_forever(10000, radiation, matter, lambda, (0, 0, 1))
+        && turns_back(10000, radiation, matter, lambda, (3, 1));
+    let half = match age(1, 1, 0, 0, 1000) {
+        Some((low, high)) => low <= 500_000_000 && 500_000_000 <= high,
+        None => true,
+    };
+    if !both && half { 42 } else { 0 }
 }

@@ -1,0 +1,58 @@
+The lemma Rattle.kernel.specs.Lemmas.Meaning.turnaround_of_matter, as AnTT's second kernel reads it. Definitions that aren't ours are left out.
+
+-- also mentioned, and defined by the kernel: Equiv
+turnaround_of_matter : (x : TurnsBack (𝟘 {1} ℝ ℝ_field) (rat {1} ℝ ℝ_field (◌//◌ (\nat 2) (\nat 1))) (𝟘 {1} ℝ ℝ_field)) × ◌≡◌ {1} ℝ x.turnaround (rat {1} ℝ ℝ_field (◌//◌ (\nat 2) (\nat 1)))
+
+record TurnsBack (r : ℝ) (m : ℝ) (l : ℝ) : Type 1 where
+  turnaround : ℝ
+  larger : ◌<◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) turnaround
+  limit : ℝ
+  reaches : (size : ℝ) → ◌≤◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) size → ◌<◌ {1} ℝ ℝ_field size turnaround → (x : ℝ) × Takes r m l (𝟙 {1} ℝ ℝ_field) size x × ◌≤◌ {1} ℝ ℝ_field x limit
+  stops : (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) turnaround) → ◌≡◌ {1} ℝ (E² r m l turnaround pos) (𝟘 {1} ℝ ℝ_field)
+  slows_down : (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) turnaround) → ◌<◌ {1} ℝ ℝ_field (acceleration r m l turnaround pos) (𝟘 {1} ℝ ℝ_field)
+
+record Takes (r : ℝ) (m : ℝ) (l : ℝ) (from : ℝ) (to : ℝ) (time : ℝ) : Type 1 where
+  pace : ℝ → ℝ
+  is : (a : ℝ) → (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a) → In {1} ℝ ℝ_field from to a → ◌≡◌ {1} ℝ (◌*◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field a (sqrt (E² r m l a pos))) (pace a)) (𝟙 {1} ℝ ℝ_field)
+  steady : Uniform {1} ℝ ℝ_field from to pace
+  order : ◌≤◌ {1} ℝ ℝ_field from to
+  adds_up : ◌≡◌ {1} ℝ (∫ {1} ℝ ℝ_field ℝ_archimedean ℝ_complete from to pace order steady) time
+
+E² : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+E² = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4))) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3)))) (◌*◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) r) m) l) (◌^◌ {1} ℝ ℝ_field i (\nat 2)))) l
+
+acceleration : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+acceleration = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field l (◌*◌ {1} ℝ ℝ_field (½ {1} ℝ ℝ_field) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3))))) (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4)))
+
+These names in full:
+
+Equiv is Prim.Equiv
+E² is Rattle.kernel.specs.E²
+In is reals.Field.CompleteField.In
+Takes is Rattle.kernel.specs.Takes
+TurnsBack is Rattle.kernel.specs.TurnsBack
+Uniform is reals.Analysis.Continuous.Uniform
+acceleration is Rattle.kernel.specs.acceleration
+inr is std.Logic.inr
+inv is reals.Field.CompleteField.inv
+rat is reals.Field.CompleteField.rat
+sqrt is reals.Analysis.Sqrt.sqrt
+turnaround_of_matter is Rattle.kernel.specs.Lemmas.Meaning.turnaround_of_matter
+½ is reals.Field.CompleteField.½
+ℝ is reals.Dedekind.ℝ
+ℝ_archimedean is reals.Dedekind.Real.ℝ_archimedean
+ℝ_complete is reals.Dedekind.Real.ℝ_complete
+ℝ_field is reals.Dedekind.RealField.ℝ_field
+∫ is reals.Analysis.Integral.∫
+◌*◌ is reals.Field.CompleteField.◌*◌
+◌+◌ is reals.Field.CompleteField.◌+◌
+◌-◌ is reals.Field.CompleteField.◌-◌
+◌//◌ is native.Rat.Defs.◌//◌
+◌<◌ is reals.Field.CompleteField.◌<◌
+◌^◌ is reals.Field.CompleteField.◌^◌
+◌≡◌ is std.Path.◌≡◌
+◌≤◌ is reals.Field.CompleteField.◌≤◌
+𝟘 is reals.Field.CompleteField.𝟘
+𝟙 is reals.Field.CompleteField.𝟙
+
+SHA-256 of the hashes of all 3409 definitions beneath it: 3cd89c704b146d44737574db52b2166f514fccad907a50bf4c9fcd9f5c08d034

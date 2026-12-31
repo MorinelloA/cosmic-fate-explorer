@@ -1,0 +1,379 @@
+-- Checks that the definitions in specs/Lib.antt mean what they should.
+from Rattle.kernel.specs use E², ExpandsForever, Takes, TurnsBack, acceleration
+from Rattle.kernel.specs.Lemmas.Motion use growth
+from Rattle.kernel.specs.Lemmas.Rate use quartic
+from Rattle.kernel.specs.Lemmas.Turning use fall, turns
+from reals.Analysis.Continuous use HasDeriv, Uniform-id
+from reals.Analysis.Derivative use ∫_of_deriv
+from reals.Analysis.Integral use ∫-same
+from reals.Analysis.Limits use In-∫
+from reals.Analysis.Partial use DerivAt
+from reals.Analysis.Sqrt use
+    Uniform-sqrt, sqrt, sqrt-mul-sqrt, sqrt-mul-sqrt_of_nonneg, sqrt_near, sqrt_nonneg, sqrt_unique
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, abs, inv, min, neg, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌, ◌≤±◌
+from reals.Field.FieldLaws use
+    <_irrefl, <_of_<_of_≤, <_prop, <_trans, algebra, apart_of_mul, fold-rat, le-min, mul-inv, mul-one, mul-pos, mul_nonneg, one-mul,
+    rat-mul, rat-pos, reify, ≤_antisymm, ≤_of_<, ≤_of_not-lt, ≤_prop, ≤_refl, ≤_stable, ≤_trans
+from reals.Field.Size use square_nonneg, zero-≤-one, ≡_stable, ≤_cases, ≤_of_small, ≤±-abs
+from reals.Field.Stable use by_cases
+from reals.Field.Strict use <-max, <-min, inv-pos, inv_unique, pos_of_apart, pos_of_mul-pos, sub-pos, zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+use reals.Rational.RatLaws
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inl, inr, ∥∥₁_elim
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- today
+at_one : inv 𝟙 (inr (zero-lt-one ℝ)) ≡ 𝟙
+at_one = inv_unique 𝟙 𝟙 _ (mul-one 𝟙)
+
+-- Today's expansion rate is 1.
+pub today : (r m l : ℝ) → E² r m l 𝟙 (zero-lt-one ℝ) ≡ 𝟙
+today r m l =
+    ap (λ i. r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l) at_one ∙ go r m l
+  where
+    go : (r m l : ℝ) → r * 𝟙 ^ 4 + m * 𝟙 ^ 3 + (𝟙 - r - m - l) * 𝟙 ^ 2 + l ≡ 𝟙
+    go = over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+-- ---- durations
+root-above : (x : ℝ) → 𝟘 < sqrt x → 𝟘 < x
+root-above x h =
+    ∥∥₁_elim (<-max x 𝟘 𝟘 (subst (λ z. 𝟘 < z) (sqrt-mul-sqrt x) (mul-pos _ _ h h))) (<_prop 𝟘 x) λ a. elim a [
+      | inl above ↦ above
+      | inr zero ↦ absurd (<_irrefl 𝟘 zero)
+    ]
+
+-- A growth that takes some time doesn't stop on the way.
+pub never_stops : (r m l from to time : ℝ)
+    → Takes r m l from to time
+    → (a : ℝ) (pos : 𝟘 < a) → In from to a → 𝟘 < E² r m l a pos
+never_stops r m l from to time h a pos i =
+    let s = sqrt (E² r m l a pos) in
+    let as₀ : 𝟘 ≤ a * s = mul_nonneg _ _ (≤_of_< _ _ pos) (sqrt_nonneg _) in
+    root-above _
+      (pos_of_mul-pos a s (≤_of_< _ _ pos) (pos_of_apart (a * s) as₀ (apart_of_mul (a * s) (h.pace a) (h.is a pos i))))
+
+-- No universe has both fates.
+pub not_both : (r m l : ℝ) → TurnsBack r m l → ExpandsForever r m l → ⊥
+not_both r m l back forever =
+    let pos = <_trans _ _ _ (zero-lt-one ℝ) back.larger in
+    let (time, takes) = forever.reaches back.turnaround (≤_of_< _ _ back.larger) in
+    <_irrefl 𝟘
+      (subst (λ z. 𝟘 < z) (back.stops pos)
+        (never_stops r m l 𝟙 back.turnaround time takes back.turnaround pos
+          (≤_of_< _ _ back.larger, ≤_refl _)))
+
+-- ---- a duration is one number, though `Takes` lets anyone choose the function `pace`
+mod _ (r m l from to : ℝ) where
+  same-pace : (t t' : ℝ) (h : Takes r m l from to t) (k : Takes r m l from to t') (a : ℝ)
+      → 𝟘 < a → In from to a → h.pace a ≡ k.pace a
+  same-pace t t' h k a pos i = cancel _ _ _ (h.is a pos i) (k.is a pos i)
+    where
+      cancel : (x p q : ℝ) → x * p ≡ 𝟙 → x * q ≡ 𝟙 → p ≡ q
+      cancel = over (algebra ℝ) 3 _ λ ρ.
+          simp (reify, fold-rat ρ) λ e f.
+            to_≡ (lin (multiple (var 1) (of_≡ f) & multiple (⊖ (var 2)) (of_≡ e)) unfold follows in tt)
+
+  -- At the size 0, `Takes` says nothing about the pace itself. But it is steady, so what it is nearby settles it.
+  start-below : (t t' : ℝ) (h : Takes r m l from to t) (k : Takes r m l from to t')
+      → 𝟘 < to → In from to 𝟘 → h.pace 𝟘 ≤ k.pace 𝟘
+  start-below t t' h k some i =
+      twice (h.pace 𝟘) (k.pace 𝟘)
+        (≤_of_small _ λ ε p.
+          ∥∥₁_elim (h.steady ε p) (≤_prop _ _) λ (δ, d, near).
+            ∥∥₁_elim (k.steady ε p) (≤_prop _ _) λ (δ', d', near').
+              let b = min to (min (rat δ) (rat δ')) in
+              let b-pos : 𝟘 < b = <-min _ _ _ some (<-min _ _ _ (rat-pos ℝ δ d) (rat-pos ℝ δ' d')) in
+              let small = (le-min to (min (rat δ) (rat δ')) b).0 (≤_refl b) in
+              let smaller = (le-min (rat δ) (rat δ') b).0 small.1 in
+              let j : In from to b = (≤_trans _ _ _ i.0 (≤_of_< _ _ b-pos), small.0) in
+              join (h.pace 𝟘) (h.pace b) (k.pace 𝟘) (k.pace b) (rat ε) (same-pace t t' h k b b-pos j)
+                (near 𝟘 b i j (within b (rat δ) (≤_of_< _ _ b-pos) smaller.0))
+                (near' 𝟘 b i j (within b (rat δ') (≤_of_< _ _ b-pos) smaller.1)))
+    where
+      within : (b δ : ℝ) → 𝟘 ≤ b → b ≤ δ → 𝟘 - b ≤± δ
+      within = over (algebra ℝ) 2 _ λ ρ.
+          simp (reify, fold-rat ρ) λ b h. (lin h unfold follows in tt, lin (b & h) unfold follows in tt)
+
+      join : (x x' y y' e : ℝ) → x' ≡ y' → x - x' ≤± e → y - y' ≤± e → ½ * (x - y) ≤ e
+      join = over (algebra ℝ) 5 _ λ ρ.
+          simp (reify, fold-rat ρ) λ s h k. lin (h.1 & k.0 & of_≡ s) unfold follows in tt
+
+      twice : (x y : ℝ) → ½ * (x - y) ≤ 𝟘 → x ≤ y
+      twice = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- Growing from a size to itself takes no time.
+  no_time : (t : ℝ) → Takes r m l from to t → to ≤ from → t ≡ 𝟘
+  no_time t h back =
+      let one : (x : ℝ) → In from to x → In (h.pace from) (h.pace from) (h.pace x) = λ x i.
+        subst (λ z. In (h.pace from) (h.pace from) (h.pace z)) (≤_antisymm from x i.0 (≤_trans _ _ _ i.1 back))
+          (≤_refl _, ≤_refl _) in
+      sym h.adds_up
+      ∙ zero from to (h.pace from) _ (≤_antisymm _ _ h.order back)
+          (In-∫ from to (h.pace from) (h.pace from) h.pace h.order h.steady one)
+    where
+      zero : (a b c A : ℝ) → a ≡ b → In (c * (b - a)) (c * (b - a)) A → A ≡ 𝟘
+      zero = over (algebra ℝ) 4 _ λ ρ.
+          simp (reify, fold-rat ρ) λ e i.
+            to_≡ (lin (i.0 & i.1 & multiple (var 2) (of_≡ e)) unfold follows in tt)
+
+  pub one_time : 𝟘 ≤ from → (t t' : ℝ) → Takes r m l from to t → Takes r m l from to t' → t ≡ t'
+  one_time start t t' h k =
+      by_cases (𝟘 < to) (≡_stable t t')
+        (λ some.
+          sym h.adds_up
+          ∙ ∫-same from to h.pace k.pace h.order k.order h.steady k.steady (λ a i.
+              by_cases (𝟘 < a) (≡_stable _ _) (λ pos. same-pace t t' h k a pos i) λ none.
+                let e : a ≡ 𝟘 = ≤_antisymm a 𝟘 (≤_of_not-lt _ _ none) (≤_trans _ _ _ start i.0) in
+                subst (λ z. h.pace z ≡ k.pace z) (sym e)
+                  (let j = subst (In from to) e i in
+                    ≤_antisymm _ _ (start-below t t' h k some j) (start-below t' t k h some j)))
+          ∙ k.adds_up)
+        λ none.
+          let back : to ≤ from = ≤_trans _ _ _ (≤_of_not-lt _ _ none) start in
+          no_time t h back ∙ sym (no_time t' k back)
+
+-- ---- textbook values
+-- A universe of matter alone, with the critical density, is 2/3 of a Hubble time old.
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- with s = √x and t = √y, both at least 0: how far ⅔ x √x is from its tangent
+  slope_up : (s t e A : R)
+      → 𝟘 ≤ s → 𝟘 ≤ t → 𝟘 ≤ e → s ≤ t → t - s ≤ e → t * t - s * s ≤ A
+      → rat (2 // 3) * (t * t * t) - rat (2 // 3) * (s * s * s) - (t * t - s * s) * s ≤ e * A
+  slope_up = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ s t e o d a.
+        lin (e ✕ a & (o ✕ d) ✕ (s & t) & square (var 1 ⊕ ⊖ (var 0)) ✕ (s & t)) unfold follows in tt
+
+  slope_down : (s t e A : R)
+      → 𝟘 ≤ s → 𝟘 ≤ t → 𝟘 ≤ e → t ≤ s → s - t ≤ e → s * s - t * t ≤ A
+      → rat (2 // 3) * (t * t * t) - rat (2 // 3) * (s * s * s) - (t * t - s * s) * s ≤ e * A
+  slope_down = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ s t e o d a.
+        lin (e ✕ a & (o ✕ d) ✕ (s & t) & square (var 1 ⊕ ⊖ (var 0)) ✕ (s & t)) unfold follows in tt
+
+  slope_low : (s t e A : R)
+      → 𝟘 ≤ s → 𝟘 ≤ t → 𝟘 ≤ e → t * t - s * s ≤± A
+      → neg (e * A) ≤ rat (2 // 3) * (t * t * t) - rat (2 // 3) * (s * s * s) - (t * t - s * s) * s
+  slope_low = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ s t e a.
+        lin (e ✕ (a.0 & a.1) & square (var 1 ⊕ ⊖ (var 0)) ✕ (s & t)) unfold follows in tt
+
+  flip : (u v e : R) → neg e ≤ u - v → v - u ≤ e
+  flip = over (algebra R) 3 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  slope : (s t e A : R)
+      → 𝟘 ≤ s → 𝟘 ≤ t → 𝟘 ≤ e → t - s ≤± e → t * t - s * s ≤± A
+      → rat (2 // 3) * (t * t * t) - rat (2 // 3) * (s * s * s) - (t * t - s * s) * s ≤± e * A
+  slope s t e A hs ht he d a =
+      (slope_low s t e A hs ht he a,
+        ≤_cases s t (≤_stable _ _) (λ o. slope_up s t e A hs ht he o d.1 a.1)
+          λ o. slope_down s t e A hs ht he o (flip _ _ _ d.0) (flip _ _ _ a.0))
+
+  slope_at : (x y s t e A : R)
+      → s * s ≡ x → t * t ≡ y → 𝟘 ≤ s → 𝟘 ≤ t → 𝟘 ≤ e → t - s ≤± e → y - x ≤± A
+      → rat (2 // 3) * (y * t) - rat (2 // 3) * (x * s) - (y - x) * s ≤± e * A
+  slope_at x y s t e A p q hs ht he d a = rw (← p, ← q) (slope s t e A hs ht he d (rw (p, q) a))
+
+  ends : (u z : R) → u ≡ 𝟙 → rat (2 // 3) * (𝟙 * u) - rat (2 // 3) * (𝟘 * z) ≡ rat (2 // 3)
+  ends = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  -- for i = 1/a, s = √a and e = E(a)
+  squared : (a i s e : R)
+      → a * i ≡ 𝟙 → s * s ≡ a → e * e ≡ 𝟘 * i ^ 4 + 𝟙 * i ^ 3 + (𝟙 - 𝟘 - 𝟙 - 𝟘) * i ^ 2 + 𝟘
+      → a * e * s * (a * e * s) ≡ 𝟙
+  squared = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ p q r.
+        let a = var 0 in
+        let i = var 1 in
+        to_≡
+          (lin
+            (multiple (a ⊗ a ⊗ (var 2 ⊗ var 2)) (of_≡ r) & multiple (a ⊗ a ⊗ (i ⊗ i ⊗ i)) (of_≡ q)
+              & multiple (a ⊗ i ⊗ (a ⊗ i) ⊕ (a ⊗ i ⊕ con Q.𝟙)) (of_≡ p))
+            unfold follows in tt)
+
+  flat_nonneg : (i : R) → 𝟘 ≤ i → 𝟘 ≤ 𝟘 * i ^ 4 + 𝟙 * i ^ 3 + (𝟙 - 𝟘 - 𝟙 - 𝟘) * i ^ 2 + 𝟘
+  flat_nonneg = over (algebra R) 1 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h. lin (square (var 0) ✕ h) unfold follows in tt
+
+sqrt-one : sqrt 𝟙 ≡ 𝟙
+sqrt-one = sqrt_unique 𝟙 𝟙 (zero-≤-one ℝ) (one-mul 𝟙)
+
+-- ⅔ x √x has the slope √x
+area : ℝ → ℝ
+area x = rat (2 // 3) * (x * sqrt x)
+
+area_deriv : HasDeriv 𝟘 𝟙 area sqrt
+unfolding area
+area_deriv ε p = ∣ (Q.◌*◌ ε ε, RatLaws.mul-pos ε ε p p,
+    λ x y i j n.
+      let e = ≤_of_< _ _ (rat-pos ℝ ε p) in
+      slope_at x y (sqrt x) (sqrt y) (rat ε) (abs (y - x)) (sqrt-mul-sqrt_of_nonneg x i.0)
+        (sqrt-mul-sqrt_of_nonneg y j.0) (sqrt_nonneg x) (sqrt_nonneg y) e
+        (sqrt_near y x (rat ε) e (rw rat-mul at n)) (≤±-abs (y - x))) ∣₁
+
+pub age_of_matter : Takes 𝟘 𝟙 𝟘 𝟘 𝟙 (rat (2 // 3))
+unfolding area
+age_of_matter = record {
+  pace = sqrt;
+  is = λ a pos _.
+    let i = inv a (inr pos) in
+    let h = ≤_of_< _ _ pos in
+    let k = ≤_of_< _ _ (inv-pos a (inr pos) pos) in
+    sym
+      (sqrt_unique 𝟙 _ (mul_nonneg _ _ (mul_nonneg _ _ h (sqrt_nonneg _)) (sqrt_nonneg a))
+        (squared a i (sqrt a) _ (mul-inv a (inr pos)) (sqrt-mul-sqrt_of_nonneg a h)
+          (sqrt-mul-sqrt_of_nonneg _ (flat_nonneg i k))))
+    ∙ sqrt-one;
+  steady = Uniform-sqrt 𝟘 𝟙;
+  order = zero-≤-one ℝ;
+  adds_up =
+    ∫_of_deriv 𝟘 𝟙 area sqrt (zero-≤-one ℝ) (Uniform-sqrt 𝟘 𝟙) area_deriv ∙ ends (sqrt 𝟙) (sqrt 𝟘) sqrt-one;
+}
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  late : (w : R) → w ≡ rat (2 // 1) → 𝟙 ≤ w
+  late = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ e. lin (of_≡ (sym e)) unfold follows in tt
+
+  stops_at_two : (w : R) → w ≡ rat (2 // 1) → quartic 𝟘 w 𝟘 w ≤ 𝟘
+  stops_at_two = over (algebra R) 1 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. lin (multiple (var 0 ⊗ var 0) (of_≡ e)) unfold follows in tt
+
+  falls_at_two : (w : R) → w ≡ rat (2 // 1) → 𝟙 ≤ fall 𝟘 w 𝟘 w
+  falls_at_two = over (algebra R) 1 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let w = var 0 in
+        lin (multiple (con (2 // 1) ⊗ (w ⊗ w) ⊕ ⊖ (w ⊕ con (2 // 1))) (of_≡ e)) unfold follows in tt
+
+  -- i is 1/t
+  only_two : (w t i : R)
+      → w ≡ rat (2 // 1) → t * i ≡ 𝟙 → 𝟘 * i ^ 4 + w * i ^ 3 + (𝟙 - 𝟘 - w - 𝟘) * i ^ 2 + 𝟘 ≡ 𝟘 → t ≡ rat (2 // 1)
+  only_two = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ d p e.
+        let w = var 0 in
+        let t = var 1 in
+        let u = t ⊗ var 2 in
+        to_≡
+          (lin
+            (multiple (⊖ (t ⊗ t ⊗ t)) (of_≡ e)
+              & multiple (w ⊗ (u ⊗ u ⊕ (u ⊕ con Q.𝟙)) ⊕ (con Q.𝟙 ⊕ ⊖ w) ⊗ (t ⊗ (u ⊕ con Q.𝟙))) (of_≡ p)
+              & multiple (con Q.𝟙 ⊕ ⊖ t) (of_≡ d))
+            unfold follows in tt)
+
+-- A universe of matter alone, with twice the critical density, turns back at twice today's size.
+pub turnaround_of_matter : (back : TurnsBack 𝟘 (rat (2 // 1)) 𝟘) × (back.turnaround ≡ rat (2 // 1))
+turnaround_of_matter =
+    let w : ℝ = rat (2 // 1) in
+    let back =
+      turns 𝟘 w 𝟘 w (≤_refl 𝟘) (≤_trans _ _ _ (zero-≤-one ℝ) (late w refl)) (late w refl) (stops_at_two w refl)
+        (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (falls_at_two w refl)) in
+    let pos = <_trans _ _ _ (zero-lt-one ℝ) back.larger in
+    (back, only_two w back.turnaround _ refl (mul-inv back.turnaround (inr pos)) (back.stops pos))
+
+-- A universe of radiation alone, with the critical density, is 1/2 of a Hubble time old.
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  near_tangent : (x y e a : R)
+      → y - x ≤± e → y - x ≤± a → ½ * (y * y) - ½ * (x * x) - (y - x) * x ≤± e * a
+  near_tangent = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ n m.
+        let d = square (var 1 ⊕ ⊖ (var 0)) in
+        (lin (n.0 ✕ m.0 & n.1 ✕ m.1 & n.0 ✕ m.1 & n.1 ✕ m.0 & d) unfold follows in tt,
+          lin (n.0 ✕ m.0 & n.1 ✕ m.1 & n.0 ✕ m.1 & n.1 ✕ m.0 & d) unfold follows in tt)
+
+  half_way : ½ {R = R} * (𝟙 * 𝟙) - ½ * (𝟘 * 𝟘) ≡ ½
+  half_way = go 𝟘
+    where
+      go : (x : R) → ½ {R = R} * (𝟙 * 𝟙) - ½ * (𝟘 * 𝟘) ≡ ½
+      go = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  -- for i = 1/a
+  fourth : (i : R) → i * i * (i * i) ≡ 𝟙 * i ^ 4 + 𝟘 * i ^ 3 + (𝟙 - 𝟙 - 𝟘 - 𝟘) * i ^ 2 + 𝟘
+  fourth = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  undone : (a i : R) → a * i ≡ 𝟙 → a * (i * i) * a ≡ 𝟙
+  undone = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        to_≡ (lin (multiple (var 0 ⊗ var 1 ⊕ con Q.𝟙) (of_≡ e)) unfold follows in tt)
+
+half_square : ℝ → ℝ
+half_square x = ½ * (x * x)
+
+half_square_deriv : HasDeriv 𝟘 𝟙 half_square λ x. x
+unfolding half_square
+half_square_deriv ε p = ∣ (ε, p, λ x y i j n. near_tangent x y (rat ε) (abs (y - x)) n (≤±-abs (y - x))) ∣₁
+
+pub age_of_radiation : Takes 𝟙 𝟘 𝟘 𝟘 𝟙 ½
+unfolding half_square
+age_of_radiation = record {
+  pace = λ a. a;
+  is = λ a pos _.
+    let i = inv a (inr pos) in
+    ap (λ s. a * s * a) (sqrt_unique _ (i * i) (square_nonneg i) (fourth i)) ∙ undone a i (mul-inv a (inr pos));
+  steady = Uniform-id 𝟘 𝟙;
+  order = zero-≤-one ℝ;
+  adds_up =
+    ∫_of_deriv 𝟘 𝟙 half_square (λ x. x) (zero-≤-one ℝ) (Uniform-id 𝟘 𝟙) half_square_deriv ∙ half_way;
+}
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- for i = 1/a, with the matter 16/5 and the Λ 1/5
+  halts : (i : R)
+      → rat (2 // 1) * i ≡ 𝟙
+      → 𝟘 * i ^ 4 + rat (16 // 5) * i ^ 3 + (𝟙 - 𝟘 - rat (16 // 5) - rat (1 // 5)) * i ^ 2 + rat (1 // 5) ≡ 𝟘
+  halts = over (algebra R) 1 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let i = var 0 in
+        to_≡
+          (lin
+            (multiple ((con (2 // 1) ⊗ i ⊕ ⊖ (con Q.𝟙)) ⊗ (con (1 // 5) ⊕ con (4 // 5) ⊗ i)) (of_≡ (sym e)))
+            unfold follows in tt)
+
+  only_there : (i : R)
+      → 𝟘 ≤ i
+      → 𝟘 * i ^ 4 + rat (16 // 5) * i ^ 3 + (𝟙 - 𝟘 - rat (16 // 5) - rat (1 // 5)) * i ^ 2 + rat (1 // 5) ≡ 𝟘
+      → (rat (2 // 1) * i - 𝟙) * (rat (2 // 1) * i - 𝟙) ≤ 𝟘
+  only_there = over (algebra R) 1 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h e.
+        lin (multiple (con (5 // 1)) (of_≡ e) & square (con (2 // 1) ⊗ var 0 ⊕ ⊖ (con Q.𝟙)) ✕ h)
+          unfold follows in tt
+
+  slows : (i : R)
+      → 𝟘 - (rat (1 // 5) - ½ * (rat (16 // 5) * i ^ 3) - 𝟘 * i ^ 4)
+        ≡ rat (1 // 5) * (𝟙 + rat (2 // 1) * i + rat (4 // 1) * (i * i)) * (rat (2 // 1) * i - 𝟙)
+  slows = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  not_negative : (i : R) → 𝟘 ≤ i → 𝟘 ≤ rat (1 // 5) * (𝟙 + rat (2 // 1) * i + rat (4 // 1) * (i * i))
+  not_negative = over (algebra R) 1 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h. lin (h & square (var 0)) unfold follows in tt
+
+-- Some universes have neither fate, such as this one on the border between the two. Its expansion rate and its acceleration would
+-- both be 0 at the size 2.
+pub neither : (ExpandsForever 𝟘 (rat (16 // 5)) (rat (1 // 5)) → ⊥) × (TurnsBack 𝟘 (rat (16 // 5)) (rat (1 // 5)) → ⊥)
+neither =
+    let m : ℝ = rat (16 // 5) in
+    let l : ℝ = rat (1 // 5) in
+    let two : ℝ = rat (2 // 1) in
+    let above : (a : ℝ) → 𝟙 ≤ a → 𝟘 < a = λ a h. <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) h in
+    (λ forever.
+        let (time, takes) = forever.reaches two (late two refl) in
+        let pos = above two (late two refl) in
+        <_irrefl 𝟘
+          (subst (λ z. 𝟘 < z) (halts _ (mul-inv two (inr pos)))
+            (never_stops 𝟘 m l 𝟙 two time takes two pos (late two refl, ≤_refl _))),
+      λ back.
+        let pos = <_trans _ _ _ (zero-lt-one ℝ) back.larger in
+        let i = inv back.turnaround (inr pos) in
+        let i₀ = ≤_of_< _ _ (inv-pos back.turnaround (inr pos) pos) in
+        let s = rat (2 // 1) * i - 𝟙 in
+        let up = pos_of_mul-pos _ s (not_negative i i₀) (subst (λ z. 𝟘 < z) (slows i) (sub-pos _ _ (back.slows_down pos))) in
+        <_irrefl 𝟘 (<_of_<_of_≤ _ _ _ (mul-pos s s up up) (only_there i i₀ (back.stops pos))))
+
+-- Both equations describe the same motion. If a' is how fast the size grows, then a'² is a² E². Over the size, it has the slope
+-- 2 a'', as for anything that moves, and a'' is a times the acceleration.
+pub same_motion : (r m l a : ℝ) (pos : 𝟘 < a)
+    → DerivAt (λ x now. x ^ 2 * E² r m l x now) a pos (rat (2 // 1) * (a * acceleration r m l a pos))
+same_motion = growth

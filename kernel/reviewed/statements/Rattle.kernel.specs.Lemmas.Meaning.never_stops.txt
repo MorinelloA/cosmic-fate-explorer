@@ -1,0 +1,42 @@
+The lemma Rattle.kernel.specs.Lemmas.Meaning.never_stops, as AnTT's second kernel reads it. Definitions that aren't ours are left out.
+
+-- also mentioned, and defined by the kernel: Equiv
+never_stops : (r : ℝ) → (m : ℝ) → (l : ℝ) → (from : ℝ) → (to : ℝ) → (time : ℝ) → Takes r m l from to time → (a : ℝ) → (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a) → In {1} ℝ ℝ_field from to a → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) (E² r m l a pos)
+
+record Takes (r : ℝ) (m : ℝ) (l : ℝ) (from : ℝ) (to : ℝ) (time : ℝ) : Type 1 where
+  pace : ℝ → ℝ
+  is : (a : ℝ) → (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a) → In {1} ℝ ℝ_field from to a → ◌≡◌ {1} ℝ (◌*◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field a (sqrt (E² r m l a pos))) (pace a)) (𝟙 {1} ℝ ℝ_field)
+  steady : Uniform {1} ℝ ℝ_field from to pace
+  order : ◌≤◌ {1} ℝ ℝ_field from to
+  adds_up : ◌≡◌ {1} ℝ (∫ {1} ℝ ℝ_field ℝ_archimedean ℝ_complete from to pace order steady) time
+
+E² : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+E² = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4))) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3)))) (◌*◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) r) m) l) (◌^◌ {1} ℝ ℝ_field i (\nat 2)))) l
+
+These names in full:
+
+Equiv is Prim.Equiv
+E² is Rattle.kernel.specs.E²
+In is reals.Field.CompleteField.In
+Takes is Rattle.kernel.specs.Takes
+Uniform is reals.Analysis.Continuous.Uniform
+inr is std.Logic.inr
+inv is reals.Field.CompleteField.inv
+never_stops is Rattle.kernel.specs.Lemmas.Meaning.never_stops
+sqrt is reals.Analysis.Sqrt.sqrt
+ℝ is reals.Dedekind.ℝ
+ℝ_archimedean is reals.Dedekind.Real.ℝ_archimedean
+ℝ_complete is reals.Dedekind.Real.ℝ_complete
+ℝ_field is reals.Dedekind.RealField.ℝ_field
+∫ is reals.Analysis.Integral.∫
+◌*◌ is reals.Field.CompleteField.◌*◌
+◌+◌ is reals.Field.CompleteField.◌+◌
+◌-◌ is reals.Field.CompleteField.◌-◌
+◌<◌ is reals.Field.CompleteField.◌<◌
+◌^◌ is reals.Field.CompleteField.◌^◌
+◌≡◌ is std.Path.◌≡◌
+◌≤◌ is reals.Field.CompleteField.◌≤◌
+𝟘 is reals.Field.CompleteField.𝟘
+𝟙 is reals.Field.CompleteField.𝟙
+
+SHA-256 of the hashes of all 3407 definitions beneath it: 9c81ba9d5f9a621a8bfa0eff1b6301a9095316cdb3dca99f60145841a0dcc3eb

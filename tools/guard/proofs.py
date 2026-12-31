@@ -42,8 +42,9 @@ def assemble(project: Path) -> None:
     (project / "src/kernel.antt").write_text("pub mod specs\n", encoding="utf-8")
     (project / "src/Lib.antt").write_text("pub mod kernel\n", encoding="utf-8")
     library = "/src/antt/lib"
-    settings = {"name": "Rattle", "native-extensions": [NATIVE],
-                "mounts": {"std": library, "native": f"{library}/native", "reals": f"{library}/reals"}}
+    mounts = {"std": library, "native": f"{library}/native", "reals": f"{library}/reals",
+              "RattleIntegers": "/src/rattle/logic/semantics/integers"}
+    settings = {"name": "Rattle", "native-extensions": [NATIVE], "mounts": mounts}
     (project / "antt-project.json").write_text(json.dumps(settings), encoding="utf-8")
 
 

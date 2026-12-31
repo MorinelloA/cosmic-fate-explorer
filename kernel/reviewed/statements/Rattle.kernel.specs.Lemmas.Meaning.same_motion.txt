@@ -1,0 +1,34 @@
+The lemma Rattle.kernel.specs.Lemmas.Meaning.same_motion, as AnTT's second kernel reads it. Definitions that aren't ours are left out.
+
+-- also mentioned, and defined by the kernel: Equiv
+same_motion : (r : ℝ) → (m : ℝ) → (l : ℝ) → (a : ℝ) → (pos : ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a) → DerivAt {1, 0} ℝ ℝ_field (λ x. ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) x) (λ x now. ◌*◌ {1} ℝ ℝ_field (◌^◌ {1} ℝ ℝ_field x (\nat 2)) (E² r m l x now)) a pos (◌*◌ {1} ℝ ℝ_field (rat {1} ℝ ℝ_field (◌//◌ (\nat 2) (\nat 1))) (◌*◌ {1} ℝ ℝ_field a (acceleration r m l a pos)))
+
+E² : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+E² = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌+◌ {1} ℝ ℝ_field (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4))) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3)))) (◌*◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field (𝟙 {1} ℝ ℝ_field) r) m) l) (◌^◌ {1} ℝ ℝ_field i (\nat 2)))) l
+
+acceleration : ℝ → ℝ → ℝ → (a : ℝ) → ◌<◌ {1} ℝ ℝ_field (𝟘 {1} ℝ ℝ_field) a → ℝ
+acceleration = λ r m l a pos. let i : ℝ = inv {1} ℝ ℝ_field a (inr pos) in ◌-◌ {1} ℝ ℝ_field (◌-◌ {1} ℝ ℝ_field l (◌*◌ {1} ℝ ℝ_field (½ {1} ℝ ℝ_field) (◌*◌ {1} ℝ ℝ_field m (◌^◌ {1} ℝ ℝ_field i (\nat 3))))) (◌*◌ {1} ℝ ℝ_field r (◌^◌ {1} ℝ ℝ_field i (\nat 4)))
+
+These names in full:
+
+DerivAt is reals.Analysis.Partial.DerivAt
+Equiv is Prim.Equiv
+E² is Rattle.kernel.specs.E²
+acceleration is Rattle.kernel.specs.acceleration
+inr is std.Logic.inr
+inv is reals.Field.CompleteField.inv
+rat is reals.Field.CompleteField.rat
+same_motion is Rattle.kernel.specs.Lemmas.Meaning.same_motion
+½ is reals.Field.CompleteField.½
+ℝ is reals.Dedekind.ℝ
+ℝ_field is reals.Dedekind.RealField.ℝ_field
+◌*◌ is reals.Field.CompleteField.◌*◌
+◌+◌ is reals.Field.CompleteField.◌+◌
+◌-◌ is reals.Field.CompleteField.◌-◌
+◌//◌ is native.Rat.Defs.◌//◌
+◌<◌ is reals.Field.CompleteField.◌<◌
+◌^◌ is reals.Field.CompleteField.◌^◌
+𝟘 is reals.Field.CompleteField.𝟘
+𝟙 is reals.Field.CompleteField.𝟙
+
+SHA-256 of the hashes of all 2774 definitions beneath it: ed6c0dfb8a990c8bf8f2baf19622d691a77f5672972a5c03cd8c72c0fde282b1

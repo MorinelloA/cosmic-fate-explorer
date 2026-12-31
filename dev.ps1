@@ -4,19 +4,20 @@
 
 .DESCRIPTION
     .\dev.ps1 check             tries all proofs about the kernel, in seconds. A pass is no verdict yet
-    .\dev.ps1 check at_most     the same, for the functions whose names begin like that
-    .\dev.ps1 build             builds the probe with a verdict and runs it
+    .\dev.ps1 check age         the same, for the functions whose names begin like that
+    .\dev.ps1 build             builds the programs with a verdict, and runs the probe
+    .\dev.ps1 ask "age ..."     puts a question to the kernel. docs/claims.md has examples
     .\dev.ps1 shell             opens a shell in the image
     .\dev.ps1 ci                does what GitHub does, from nothing: 'ci proofs', 'ci kernel' or both
     .\dev.ps1 review            writes kernel/reviewed as it should be now. Read the difference before you commit it
     .\dev.ps1 stop              stops the container that all commands but ci use, and keeps its state
     .\dev.ps1 clean             stops it and deletes its state
 
-    The first build or review takes about ten minutes, and so does ci each time.
+    The first build, ask or review takes about ten minutes, and ask shows nothing meanwhile. ci takes about 25 each time.
 #>
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('check', 'build', 'shell', 'ci', 'review', 'stop', 'clean')]
+    [ValidateSet('check', 'build', 'ask', 'shell', 'ci', 'review', 'stop', 'clean')]
     [string] $Command,
 
     [Parameter(Position = 1)]
@@ -47,9 +48,15 @@ switch ($Command) {
     }
     'build' {
         Start-Container
+        docker exec $name bazel build //cli
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
         docker exec $name bazel run //probe
         Write-Host "The probe ended with $LASTEXITCODE. It should be 42."
         exit [int]($LASTEXITCODE -ne 42)
+    }
+    'ask' {
+        Start-Container
+        $What | docker exec --interactive $name bazel run --noshow_progress --ui_event_filters=-info --show_result=0 //cli
     }
     'shell' {
         Start-Container

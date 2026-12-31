@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌≤◌
+from Rattle.cli.crate.given use main-given, write_number-given
+
+abbrev pub main {𝓁} : main-given {𝓁, _}
+main = record {
+  loop-count = λ now. now.length ≤ 160;
+  loop-byte = λ now. now.length ≤ 160;
+}
+
+abbrev pub write_number {𝓁} : write_number-given {𝓁, _}
+write_number = record {
+  loop-at = λ now. now.at ≤ 20;
+  loop-start = λ now. now.start ≤ 19;
+}

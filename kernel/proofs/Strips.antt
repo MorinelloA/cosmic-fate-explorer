@@ -1,0 +1,128 @@
+-- The arithmetic of the functions `strip` and `age`: whole numbers only, except for the last step, which hands the bounds
+-- over to the lemmas about real numbers.
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Int use SomeIf
+from Rattle.kernel.specs use AgeBetween, fraction, Takes
+from Rattle.kernel.specs.Lemmas.Age use Added, High, InStrip, Low, grain, less-at, more-at, more_of, small, total
+from RattleGenerated.Prelude use None, Option, Some
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from native.Nat use div-lt_iff_lt-mul, div-mul-le_self, lt-div-mul-add, mul-le-mul, mul_comm
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, 𝟘, 𝟙, ◌-◌ as ◌-ᵣ◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- what an answer `Some` says
+pub gave : (result : Option ℕ) (Holds : Type 0) (value v : ℕ) → SomeIf result Holds value → result ≡ Some v → Holds × (v ≡ value)
+gave result Holds value v h is = subst (λ o. SomeIf o Holds value) is h
+
+unwrap : Option (ℕ × ℕ) → ℕ × ℕ
+unwrap (Some it) = it
+unwrap None = (0, 0)
+
+pub same_pair {ℓ} : (P : ℕ → ℕ → Type ℓ) (a b c d : ℕ)
+    → ◌≡◌ {A = Option (ℕ × ℕ)} (Some (a, b)) (Some (c, d)) → P a b → P c d
+unfolding unwrap
+same_pair P a b c d same h = subst (λ (pair : ℕ × ℕ). P pair.0 pair.1) (ap unwrap same) h
+
+-- ---- one strip
+-- k² · u n² · fine² has at most 32 + 24 + 32 + 36 bits
+pub fits : (u n k nn unn fine2 kk g : ℕ)
+    → u ≤ 2 ^ 24 → n < 2 ^ 16 → k < 2 ^ 16
+    → nn ≡ n * n → unn ≡ u * nn → fine2 ≡ 262144 * 262144 → kk ≡ k * k → g ≡ unn * fine2
+    → kk * g < 2 ^ 128
+fits u n k nn unn fine2 kk g hu hn hk nn_is unn_is fine2_is kk_is g_is =
+    let kk-small : kk ≤ 2 ^ 32 = subst (λ z. z ≤ 2 ^ 32) (sym kk_is) (mul-le-mul {n₂ = 2 ^ 16} {m₂ = 2 ^ 16} omega omega) in
+    let nn-small : nn ≤ 2 ^ 32 = subst (λ z. z ≤ 2 ^ 32) (sym nn_is) (mul-le-mul {n₂ = 2 ^ 16} {m₂ = 2 ^ 16} omega omega) in
+    let unn-small : unn ≤ 2 ^ 56 = subst (λ z. z ≤ 2 ^ 56) (sym unn_is) (mul-le-mul {n₂ = 2 ^ 24} {m₂ = 2 ^ 32} hu nn-small) in
+    let g_is' : g ≡ unn * 2 ^ 36 = g_is ∙ ap (λ z. unn * z) fine2_is in
+    let g-small : g ≤ 2 ^ 92 = omega only (g_is', unn-small) in
+    let all : kk * g ≤ 2 ^ 32 * 2 ^ 92 = mul-le-mul {n₂ = 2 ^ 32} {m₂ = 2 ^ 92} kk-small g-small in
+    omega only (all)
+
+pub grain_is : (u n nn unn fine2 g : ℕ)
+    → nn ≡ n * n → unn ≡ u * nn → fine2 ≡ 262144 * 262144 → g ≡ unn * fine2 → g ≡ 262144 * 262144 * (u * (n * n))
+grain_is u n nn unn fine2 g nn_is unn_is fine2_is g_is =
+    g_is ∙ ap (λ z. unn * z) fine2_is ∙ ap (λ z. z * (262144 * 262144)) (unn_is ∙ ap (λ z. u * z) nn_is)
+    ∙ mul_comm (u * (n * n)) (262144 * 262144)
+
+mod _ (u r m x y n fine k : ℕ) where
+  pub low_is : (s fast above below next kk g : ℕ)
+      → next ≡ suc k → above ≡ more-at u r m x y n fine next → below ≡ less-at u r m x y n fine k
+      → (below ≤ above) × (fast ≡ above - below)
+      → kk ≡ k * k → g ≡ grain u r m x y n fine
+      → s * s * fast ≤ kk * g → Low u r m x y n fine k s
+  low_is s fast above below next kk g next_is above_is below_is gap kk_is g_is h =
+      let above_is' : above ≡ more-at u r m x y n fine (suc k) = above_is ∙ ap (more-at u r m x y n fine) next_is in
+      let parts : fast + below ≡ above = omega only (gap) in
+      let step : s * s * above ≤ kk * g + s * s * below =
+        subst (λ z. s * s * z ≤ kk * g + s * s * below) parts (omega only (h)) in
+      subst (λ z. s * s * z ≤ k * k * grain u r m x y n fine + s * s * less-at u r m x y n fine k) above_is'
+        (subst (λ z. s * s * above ≤ k * k * grain u r m x y n fine + s * s * z) below_is
+          (subst (λ z. s * s * above ≤ k * k * z + s * s * below) g_is
+            (subst (λ z. s * s * above ≤ z * g + s * s * below) kk_is step)))
+
+  pub high_is : (t s slow above below next kk g : ℕ)
+      → next ≡ suc k → above ≡ more-at u r m x y n fine k → below ≡ less-at u r m x y n fine next
+      → (below ≤ above) × (slow ≡ above - below)
+      → kk ≡ next * next → g ≡ grain u r m x y n fine → t ≡ s + 1
+      → kk * g < (s + 1) * (s + 1) * slow → High u r m x y n fine k t
+  high_is t s slow above below next kk g next_is above_is below_is gap kk_is g_is t_is h =
+      let parts : slow + below ≡ above = omega only (gap) in
+      let bound : kk * g ≤ t * t * slow = subst (λ z. kk * g ≤ z * z * slow) (sym t_is) (omega only (h)) in
+      let step : kk * g + t * t * below ≤ t * t * above =
+        subst (λ z. kk * g + t * t * below ≤ t * t * z) parts (omega only (bound)) in
+      let square : kk ≡ suc k * suc k = kk_is ∙ ap (λ z. z * z) next_is in
+      let below_is' : below ≡ less-at u r m x y n fine (suc k) = below_is ∙ ap (less-at u r m x y n fine) next_is in
+      subst (λ z. suc k * suc k * grain u r m x y n fine + t * t * less-at u r m x y n fine (suc k) ≤ t * t * z) above_is
+        (subst (λ z. suc k * suc k * grain u r m x y n fine + t * t * z ≤ t * t * above) below_is'
+          (subst (λ z. suc k * suc k * z + t * t * below ≤ t * t * above) g_is
+            (subst (λ z. z * g + t * t * below ≤ t * t * above) square step)))
+
+  -- ---- the sums
+  pub bounded : (lo hi s t : ℕ) → k < 2 ^ 16 → InStrip u r m x y n fine k s t → Added u r m x y n fine k lo hi
+      → (lo + s < 2 ^ 64) × (hi + t < 2 ^ 64)
+  bounded lo hi s t hk strip sums =
+      let old = small u r m x y n fine k lo hi sums in
+      (omega only (old, strip.2, hk), omega only (old, strip.3, hk))
+
+  pub one_more_strip : (lo hi s t k' lo' hi' : ℕ) → k' ≡ suc k → lo' ≡ lo + s → hi' ≡ hi + t
+      → InStrip u r m x y n fine k s t → Added u r m x y n fine k lo hi → Added u r m x y n fine k' lo' hi'
+  one_more_strip lo hi s t k' lo' hi' k'_is lo'_is hi'_is strip sums =
+      subst (λ z. Added u r m x y n fine z lo' hi') (sym k'_is)
+        (subst (λ z. Added u r m x y n fine (suc k) z hi') (sym lo'_is)
+          (subst (λ z. Added u r m x y n fine (suc k) (lo + s) z) (sym hi'_is) (more_of k lo hi s t strip sums)))
+
+-- ---- the end: from 1/(n · fine) to billionths
+pub quotient : (n k sum whole big : ℕ)
+    → ¬ (n ≡ 0) → k ≤ n → sum ≤ k * 2 ^ 32 → whole ≡ n * 262144 → big ≡ 1000000000 * sum
+    → big / whole < 2 ^ 63
+quotient n k sum whole big some top small whole_is big_is =
+    (div-lt_iff_lt-mul {k = whole} {x = big} {y = 2 ^ 63} omega).1 omega
+
+pub age_between : (u r m : ℕ) (l : ℤ) (x y n k lo hi whole big big' : ℕ)
+    → ¬ (u ≡ 0) → ¬ (r ≡ 0) → ¬ (n ≡ 0)
+    → x ≡ positive_part l → y ≡ negative_part l → k ≡ n
+    → whole ≡ n * 262144 → big ≡ 1000000000 * lo → big' ≡ 1000000000 * hi
+    → Added u r m x y n 262144 k lo hi
+    → AgeBetween u r m l (big / whole) (big' / whole + 1)
+age_between u r m l x y n k lo hi whole big big' hu hr hn x_is y_is k_is whole_is big_is big'_is sums =
+    let whole-pos : 0 < whole = omega only (hn, whole_is) in
+    let below : big / whole * (n * 262144) ≤ lo * 1000000000 =
+      subst (λ z. big / whole * z ≤ lo * 1000000000) whole_is (omega only (div-mul-le_self big whole, big_is)) in
+    let beyond : hi * 1000000000 ≤ (big' / whole + 1) * (n * 262144) =
+      subst (λ z. hi * 1000000000 ≤ (big' / whole + 1) * z) whole_is
+        (omega only (lt-div-mul-add {a = big'} whole-pos, big'_is)) in
+    let found =
+      total u r m x y n 262144 omega omega omega omega 1000000000 lo hi (big / whole) (big' / whole + 1) omega below beyond
+        (subst (λ z. Added u r m x y n 262144 z lo hi) k_is sums) in
+    let known =
+      subst
+        (λ z. (age : ℝ) × Takes (fraction r u) (fraction m u) (fraction z u -ᵣ fraction (negative_part l) u) 𝟘 𝟙 age
+          × In (fraction (big / whole) 1000000000) (fraction (big' / whole + 1) 1000000000) age)
+        x_is
+        (subst
+          (λ z. (age : ℝ) × Takes (fraction r u) (fraction m u) (fraction x u -ᵣ fraction z u) 𝟘 𝟙 age
+            × In (fraction (big / whole) 1000000000) (fraction (big' / whole + 1) 1000000000) age)
+          y_is found) in
+    (omega only (hu), known.0, known.1, known.2)

@@ -1,0 +1,106 @@
+-- The expansion rate as a polynomial: a⁴ E²(a) = r + m a + (1 - r - m - l) a² + l a⁴.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌
+from Rattle.kernel.specs use E², fraction
+from Rattle.kernel.specs.Lemmas.Numbers use clear, clear_both
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use OrderedField, inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, fold-rat, mul-inv, mul-pos, reify
+from reals.Field.Size use whole-add, whole-mul
+from reals.Field.Strict use inv-pos, ^-pos
+use reals.Rational.Rat as Q
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr
+from std.Path use refl, subst, sym, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  abbrev pub quartic : (r m l a : R) → R
+  quartic r m l a = r + m * a + (𝟙 - r - m - l) * a ^ 2 + l * a ^ 4
+
+  -- with i = 1/a
+  pub scale_up : (r m l a i : R)
+      → a * i ≡ 𝟙
+      → r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l ≡ i ^ 4 * quartic r m l a
+  scale_up = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let k = con Q.𝟙 ⊕ ⊖ (var 0) ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) in
+        let i = var 4 in
+        let p = var 3 ⊗ i in
+        to_≡
+          (lin
+            (multiple
+              (var 1 ⊗ (i ⊗ (i ⊗ i)) ⊕ k ⊗ (i ⊗ i) ⊗ (con Q.𝟙 ⊕ p)
+                ⊕ var 2 ⊗ (con Q.𝟙 ⊕ p ⊕ p ⊗ p ⊕ p ⊗ (p ⊗ p)))
+              (of_≡ e))
+            unfold follows in tt)
+
+  -- from today on, less radiation, less matter and more Λ make it larger
+  pub in_box : (r m l r' m' l' a : R)
+      → r ≤ r' → m ≤ m' → l' ≤ l → 𝟙 ≤ a → quartic r' m' l' a ≤ quartic r m l a
+  in_box = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m l h.
+        let a = var 6 in
+        let b = square (a ⊕ ⊖ (con Q.𝟙)) in
+        lin (r ✕ (h & b) & m ✕ (h & b) & l ✕ (square a ✕ (h & b))) unfold follows in tt
+
+pub positive_up : (r m l a : ℝ) (pos : 𝟘 < a) → 𝟘 < quartic r m l a → 𝟘 < E² r m l a pos
+positive_up r m l a pos h =
+    subst (λ z. 𝟘 < z) (sym (scale_up r m l a (inv a (inr pos)) (mul-inv a (inr pos))))
+      (mul-pos _ _ (^-pos (inv a (inr pos)) 4 (inv-pos a (inr pos) pos)) h)
+
+-- ---- the same on whole numbers, at the size p/q: radiation r/u, matter m/u and Λ (x - y)/u
+abbrev pub more : (u r m x y q p : ℕ) → ℕ
+more u r m x y q p =
+    r *ₙ (q *ₙ q *ₙ (q *ₙ q)) +ₙ m *ₙ (q *ₙ q *ₙ (q *ₙ p)) +ₙ (u +ₙ y) *ₙ (q *ₙ q *ₙ (p *ₙ p))
+      +ₙ x *ₙ (p *ₙ p *ₙ (p *ₙ p))
+
+abbrev pub less : (r m x y q p : ℕ) → ℕ
+less r m x y q p = (r +ₙ m +ₙ x) *ₙ (q *ₙ q *ₙ (p *ₙ p)) +ₙ y *ₙ (p *ₙ p *ₙ (p *ₙ p))
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  abbrev pub up : (U A B X Y N P : R) → R
+  up U A B X Y N P =
+      A * (N * N * (N * N)) + B * (N * N * (N * P)) + (U + Y) * (N * N * (P * P)) + X * (P * P * (P * P))
+
+  abbrev pub down : (A B X Y N P : R) → R
+  down A B X Y N P = (A + B + X) * (N * N * (P * P)) + Y * (P * P * (P * P))
+
+  pub up_and_down : (U N a P r m l A B X Y : R)
+      → N * a ≡ P → U * r ≡ A → U * m ≡ B → U * l ≡ X - Y
+      → U * (N * N * (N * N)) * quartic r m l a ≡ up U A B X Y N P - down A B X Y N P
+  up_and_down = over (algebra R) 11 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g h.
+        let U = var 0 in
+        let N = var 1 in
+        let P = var 3 in
+        let t = N ⊗ var 2 in
+        let nn = N ⊗ N in
+        let pp = P ⊗ P in
+        let k = U ⊗ (con Q.𝟙 ⊕ ⊖ (var 4) ⊕ ⊖ (var 5) ⊕ ⊖ (var 6)) in
+        to_≡
+          (lin
+            (multiple
+              (U ⊗ var 5 ⊗ (nn ⊗ N) ⊕ k ⊗ (nn ⊗ (t ⊕ P)) ⊕ U ⊗ var 6 ⊗ ((t ⊕ P) ⊗ (t ⊗ t ⊕ pp))) (of_≡ e)
+              & multiple (nn ⊗ nn ⊕ ⊖ (nn ⊗ pp)) (of_≡ f)
+              & multiple (nn ⊗ (N ⊗ P) ⊕ ⊖ (nn ⊗ pp)) (of_≡ g)
+              & multiple (pp ⊗ pp ⊕ ⊖ (nn ⊗ pp)) (of_≡ h))
+            unfold follows in tt)
+
+pub more-up : (u r m x y q p : ℕ)
+    → whole {R = ℝ} (more u r m x y q p) ≡ up (whole u) (whole r) (whole m) (whole x) (whole y) (whole q) (whole p)
+more-up u r m x y q p = simp (whole-mul, whole-add) refl
+
+pub less-down : (r m x y q p : ℕ)
+    → whole {R = ℝ} (less r m x y q p) ≡ down (whole r) (whole m) (whole x) (whole y) (whole q) (whole p)
+less-down r m x y q p = simp (whole-mul, whole-add) refl
+
+pub quartic-whole : (u r m x y q p : ℕ) → 0 <ₙ u → 0 <ₙ q
+    → whole (u *ₙ (q *ₙ q *ₙ (q *ₙ q)))
+        * quartic (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q)
+      ≡ whole (more u r m x y q p) - whole (less r m x y q p)
+quartic-whole u r m x y q p hu hq =
+    simp (whole-mul, whole-add)
+      (up_and_down (whole u) (whole q) (fraction p q) (whole p) (fraction r u) (fraction m u)
+        (fraction x u - fraction y u) (whole r) (whole m) (whole x) (whole y) (clear p q hq) (clear r u hu)
+        (clear m u hu) (clear_both x y u hu))

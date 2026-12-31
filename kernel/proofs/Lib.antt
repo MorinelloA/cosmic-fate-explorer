@@ -1,7 +1,132 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.kernel.specs.Lemmas.Fractions use holds
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-pub ruleset default_tactic = (auto, holds)
+pub mod Strips
+
+from Rattle.kernel.crate.needs use
+    age-cast-result-2-goal, age-cast-result-goal, age-loop-k-init-goal, age-loop-k-preserved-goal,
+    age-overflow_add-high-goal, age-overflow_add-low-goal, age-overflow_add-result-goal,
+    age-returns-clause-claim-goal, expands_forever-returns-clause-claim-goal, strip-overflow_mul-s-goal,
+    strip-returns-goal, turns_back-returns-clause-claim-goal
+from Rattle.kernel.crate.proofs.Strips use
+    age_between, bounded, fits, gave, grain_is, high_is, low_is, one_more_strip, quotient, same_pair
+from Rattle.kernel.specs use AgeBetween
+from Rattle.kernel.specs.Lemmas.Age use InStrip, none, small
+from Rattle.kernel.specs.Lemmas.Box use sinking_below_zero, speeding, squared, stopping
+from std.Logic use inl, inr
+from std.Path use sym, ◌∙◌, ◌≡◌
+
+-- ---- it expands forever
+pub expands_forever-returns-clause-claim {𝓁} : expands_forever-returns-clause-claim-goal {𝓁}
+expands_forever-returns-clause-claim known said =
+    let args = known.args in
+    let x_is = known.parts-x.ensures.value.0 in
+    elim known.after-if-is_box.branch [
+      | inl way ↦
+        let box = known.is_box.ensures.value way.if-is_box.is in
+        let nothing = sym known.parts-x.ensures.value.1 ∙ way.if-y-eq0.is in
+        elim way.after-if-speeds_up.branch [
+          | inl first ↦
+            speeding args.unit args.radiation args.matter args.lambda box _ x_is nothing
+              (way.speeds_up.ensures.value first.if-speeds_up.is)
+          | inr second ↦
+            squared args.unit args.radiation args.matter args.lambda box _ args.hint.0 args.hint.1 args.hint.2 x_is nothing
+              (second.squares.ensures.value second.if-squares.is)
+        ]
+      | inr way ↦ let bad : ⊥ = cc only (said, way.value-is) in absurd bad
+    ]
+
+-- ---- it turns back
+pub turns_back-returns-clause-claim {𝓁} : turns_back-returns-clause-claim-goal {𝓁}
+turns_back-returns-clause-claim known said =
+    let args = known.args in
+    let x_is = known.parts-x.ensures.value.0 in
+    let y_is = known.parts-x.ensures.value.1 in
+    elim known.after-if-is_box.branch [
+      | inl way ↦
+        let box = known.is_box.ensures.value way.if-is_box.is in
+        elim way.after-if-sinks.branch [
+          | inl first ↦
+            sinking_below_zero args.unit args.radiation args.matter args.lambda box _ x_is
+              (way.sinks.ensures.value first.if-sinks.is)
+          | inr second ↦
+            stopping args.unit args.radiation args.matter args.lambda box _ _ args.hint.0 args.hint.1 x_is y_is
+              (second.stops.ensures.value second.if-stops.is)
+        ]
+      | inr way ↦ let bad : ⊥ = cc only (said, way.value-is) in absurd bad
+    ]
+
+-- ---- its age
+pub age-loop-k-init {𝓁} : age-loop-k-init-goal {𝓁}
+age-loop-k-init known = none
+
+pub age-overflow_add-low {𝓁} : age-overflow_add-low-goal {𝓁}
+age-overflow_add-low known =
+    (bounded _ _ _ _ _ _ _ _ _ _ known.in_ok-s.field-0.0 known.in_ok-s.field-0.1 known.ranges-loop-k.k
+      (known.strip-s.ensures.value _ _ known.in_ok-s.is) known.loop-k.invariant).0
+
+pub age-overflow_add-high {𝓁} : age-overflow_add-high-goal {𝓁}
+age-overflow_add-high known =
+    (bounded _ _ _ _ _ _ _ _ _ _ known.in_ok-s.field-0.0 known.in_ok-s.field-0.1 known.ranges-loop-k.k
+      (known.strip-s.ensures.value _ _ known.in_ok-s.is) known.loop-k.invariant).1
+
+pub age-loop-k-preserved {𝓁} : age-loop-k-preserved-goal {𝓁}
+age-loop-k-preserved known =
+    one_more_strip _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ omega known.low.is known.high.is
+      (known.strip-s.ensures.value _ _ known.in_ok-s.is) known.loop-k.invariant
+
+pub age-cast-result {𝓁} : age-cast-result-goal {𝓁}
+age-cast-result known =
+    omega only
+      (quotient known.args.strips known.loop-k.k known.loop-k.low _ _ known.if-strips-eq0.is known.loop-k.is-between
+        (small _ _ _ _ _ _ _ _ _ _ known.loop-k.invariant).0 (known.whole.is ∙ known.by32.ensures.value)
+        known.by64.ensures.value.0)
+
+pub age-cast-result-2 {𝓁} : age-cast-result-2-goal {𝓁}
+age-cast-result-2 known =
+    omega only
+      (quotient known.args.strips known.loop-k.k known.loop-k.high _ _ known.if-strips-eq0.is known.loop-k.is-between
+        (small _ _ _ _ _ _ _ _ _ _ known.loop-k.invariant).1 (known.whole.is ∙ known.by32.ensures.value)
+        known.by64-2.ensures.value.0)
+
+pub age-overflow_add-result {𝓁} : age-overflow_add-result-goal {𝓁}
+age-overflow_add-result known =
+    omega only
+      (quotient known.args.strips known.loop-k.k known.loop-k.high _ _ known.if-strips-eq0.is known.loop-k.is-between
+        (small _ _ _ _ _ _ _ _ _ _ known.loop-k.invariant).1 (known.whole.is ∙ known.by32.ensures.value)
+        known.by64-2.ensures.value.0)
+
+pub age-returns-clause-claim {𝓁} : age-returns-clause-claim-goal {𝓁}
+age-returns-clause-claim known low high same =
+    let args = known.args in
+    same_pair (AgeBetween args.unit args.radiation args.matter args.lambda) _ _ _ _ same
+      (age_between args.unit args.radiation args.matter args.lambda _ _ args.strips _ _ _ _ _ _ known.if-unit-eq0.is
+        known.if-radiation-eq0.is known.if-strips-eq0.is known.parts-x.ensures.value.0 known.parts-x.ensures.value.1
+        (omega only (known.loop-k.is-between, known.loop-k-test.is)) (known.whole.is ∙ known.by32.ensures.value)
+        known.by64.ensures.value.0 known.by64-2.ensures.value.0 known.loop-k.invariant)
+
+-- ---- a strip
+pub strip-overflow_mul-s {𝓁} : strip-overflow_mul-s-goal {𝓁}
+strip-overflow_mul-s known =
+    fits _ _ _ _ _ _ _ _ known.requires.0 known.ranges.n known.ranges.k known.by16.ensures.value
+      known.by32.ensures.value known.by32-2.ensures.value known.by16-2.ensures.value known.grain.is
+
+pub strip-returns {𝓁} : strip-returns-goal {𝓁}
+strip-returns known s t same =
+    let args = known.args in
+    let next = known.next.is ∙ omega in
+    let fast = gave _ _ _ _ known.checked_sub-fast.ensures.value known.in_ok-fast.is in
+    let slow = gave _ _ _ _ known.checked_sub-slow.ensures.value known.in_ok-slow.is in
+    let s-root = known.root-s.ensures.value _ known.in_ok-s.is in
+    let t-root = known.root.ensures.value _ known.in_ok-root.is in
+    let grain =
+      grain_is args.u args.n _ _ _ _ known.by16.ensures.value known.by32.ensures.value known.by32-2.ensures.value
+        known.grain.is in
+    same_pair (InStrip args.u args.r args.m args.x args.y args.n 262144 args.k) _ _ _ _ same
+      (low_is args.u args.r args.m args.x args.y args.n 262144 args.k _ _ _ _ _ _ _ next known.more.ensures.value.0
+          known.less.ensures.value.0 fast known.by16-2.ensures.value grain s-root.0,
+        high_is args.u args.r args.m args.x args.y args.n 262144 args.k _ _ _ _ _ _ _ _ next known.more-2.ensures.value.0
+          known.less-2.ensures.value.0 slow known.by16-3.ensures.value grain known.t.is t-root.1,
+        s-root.2, omega only (known.t.is, t-root.2))

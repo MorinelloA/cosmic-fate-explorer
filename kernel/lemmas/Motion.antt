@@ -1,0 +1,77 @@
+-- The derivative behind `same_motion` in Meaning.antt: a² E² at the size a, with E² from the first Friedmann equation.
+from Rattle.kernel.specs use E², acceleration
+from reals.Analysis.Deriv use constant, identity
+from reals.Analysis.Partial use
+    DerivAt, DerivAt-add, DerivAt-mul, DerivAt-of_DerivEverywhere, DerivAt-same, Near-map, inv_deriv
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use OrderedField, abs, inv, neg, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤±◌
+from reals.Field.FieldLaws use algebra, fold-rat, mul-inv, reify
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Linear use lin, multiple, of_≡, over, to_≡
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr, ∥∥₁_map
+from std.Path use subst₂, ◌≡◌
+
+-- ---- functions of a size, which is above 0
+fixed : (c a : ℝ) (pos : 𝟘 < a) → DerivAt (λ x (now : 𝟘 < x). c) a pos 𝟘
+fixed c = DerivAt-of_DerivEverywhere (λ x. c) (λ x. 𝟘) λ p q. constant c
+
+itself : (a : ℝ) (pos : 𝟘 < a) → DerivAt (λ x (now : 𝟘 < x). x) a pos 𝟙
+itself = DerivAt-of_DerivEverywhere (λ x. x) (λ x. 𝟙) λ p q. identity
+
+inverse : (a : ℝ) (pos : 𝟘 < a)
+    → DerivAt (λ x (now : 𝟘 < x). inv x (inr now)) a pos (neg (inv a (inr pos) * inv a (inr pos)))
+inverse a pos ε p = ∥∥₁_map (inv_deriv a (inr pos) ε p) λ (δ, q, near). (δ, q, λ y k s. near y (inr k) s)
+
+written_otherwise : (f g : (x : ℝ) → 𝟘 < x → ℝ)
+    → ((x : ℝ) (now : 𝟘 < x) → f x now ≡ g x now)
+    → (a : ℝ) (pos : 𝟘 < a) (d : ℝ) → DerivAt f a pos d → DerivAt g a pos d
+written_otherwise f g same a pos d h ε p =
+    Near-map a _ _
+      (λ y k near. subst₂ (λ u v. u - v - (y - a) * d ≤± rat ε * abs (y - a)) (same y k) (same a pos) near)
+      (h ε p)
+
+-- ---- algebra, for i = 1/a
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  multiplied : (r m l a i : R)
+      → a * i ≡ 𝟙
+      → i * (r * i + m) + (𝟙 - r - m - l + l * (a * a))
+        ≡ a ^ 2 * (r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l)
+  multiplied = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let i = var 4 in
+        let k = con Q.𝟙 ⊕ ⊖ (var 0) ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) in
+        to_≡
+          (lin (multiple (⊖ ((var 0 ⊗ (i ⊗ i) ⊕ var 1 ⊗ i ⊕ k) ⊗ (var 3 ⊗ i ⊕ con Q.𝟙))) (of_≡ e))
+            unfold follows in tt)
+
+  collected : (r m l a i : R)
+      → a * i ≡ 𝟙
+      → neg (i * i) * (r * i + m) + i * (𝟘 * i + r * neg (i * i) + 𝟘) + (𝟘 + (𝟘 * (a * a) + l * (𝟙 * a + a * 𝟙)))
+        ≡ rat (2 // 1) * (a * (l - ½ * (m * i ^ 3) - r * i ^ 4))
+  collected = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let i = var 4 in
+        to_≡
+          (lin (multiple (var 1 ⊗ (i ⊗ i) ⊕ con (2 // 1) ⊗ (var 0 ⊗ (i ⊗ i ⊗ i))) (of_≡ e))
+            unfold follows in tt)
+
+pub growth : (r m l a : ℝ) (pos : 𝟘 < a)
+    → DerivAt (λ x now. x ^ 2 * E² r m l x now) a pos (rat (2 // 1) * (a * acceleration r m l a pos))
+growth r m l a pos =
+    let I : (x : ℝ) → 𝟘 < x → ℝ = λ x now. inv x (inr now) in
+    let k : ℝ = 𝟙 - r - m - l in
+    let one =
+      DerivAt-mul I (λ x now. r * I x now + m) a pos _ _ (inverse a pos)
+        (DerivAt-add (λ x now. r * I x now) (λ x now. m) a pos _ _
+          (DerivAt-mul (λ x now. r) I a pos _ _ (fixed r a pos) (inverse a pos)) (fixed m a pos)) in
+    let other =
+      DerivAt-add (λ x now. k) (λ x now. l * (x * x)) a pos _ _ (fixed k a pos)
+        (DerivAt-mul (λ x now. l) (λ x now. x * x) a pos _ _ (fixed l a pos)
+          (DerivAt-mul (λ x now. x) (λ x now. x) a pos _ _ (itself a pos) (itself a pos))) in
+    DerivAt-same _ a pos _ _ (collected r m l a (I a pos) (mul-inv a (inr pos)))
+      (written_otherwise (λ x now. I x now * (r * I x now + m) + (k + l * (x * x))) _
+        (λ x now. multiplied r m l x (I x now) (mul-inv x (inr now))) a pos _
+        (DerivAt-add (λ x now. I x now * (r * I x now + m)) (λ x now. k + l * (x * x)) a pos _ _ one other))

@@ -1,0 +1,57 @@
+-- What the claims mean for the kernel's answers. The program in kernel/probe relies on it.
+from Prim.Native.Nat use ℕ, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs use AgeBetween, Everywhere, ExpandsForever, Takes, TurnsBack, fraction, signed
+from Rattle.kernel.specs.Lemmas.Meaning use age_of_radiation, not_both, one_time
+from Rattle.kernel.specs.Lemmas.Numbers use clear
+from RattleIntegers.Integer use pos, ℤ
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use OrderedField, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, fold-rat, reify, ≤_refl
+from reals.Field.Size use mul_mono, whole-add, whole_nonneg
+from reals.Rational.Rat use ◌//◌
+from reals.Rational.RatLaws use nat_reflects
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, to_≡
+from reals.Solver.Poly use con, follows
+from std.Path use subst, subst₂, ◌≡◌
+
+-- No box gets both answers, since there is a universe in it.
+pub never_both : (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ)
+    → Everywhere TurnsBack unit radiation matter lambda
+    → Everywhere ExpandsForever unit radiation matter lambda
+    → ⊥
+never_both unit radiation matter lambda back forever =
+    let r = fraction radiation.0 unit in
+    let m = fraction matter.0 unit in
+    let l = signed lambda.0 unit in
+    not_both r m l (back.4 r m l (≤_refl r, back.1) (≤_refl m, back.2) (≤_refl l) back.3)
+      (forever.4 r m l (≤_refl r, forever.1) (≤_refl m, forever.2) (≤_refl l) forever.3)
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  nothing_less : 𝟘 {R = R} - 𝟘 ≡ 𝟘
+  nothing_less = go 𝟘
+    where
+      go : (x : R) → 𝟘 {R = R} - 𝟘 ≡ 𝟘
+      go = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  halved : (x y : R) → x ≡ y + y → x * ½ ≡ y
+  halved = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (con (1 // 2)) (of_≡ e)) unfold follows in tt)
+
+whole_reflects : (a b : ℕ) → whole {R = ℝ} a ≤ whole b → a ≤ₙ b
+whole_reflects a b h = nat_reflects a b ((algebra ℝ).rat_reflects _ _ h)
+
+-- The bounds for the age of a universe of radiation alone enclose half a billion billionths.
+pub half_a_billion : (low high : ℕ) → AgeBetween 1 1 0 (pos 0) low high → (low ≤ₙ 500000000) × (500000000 ≤ₙ high)
+half_a_billion low high (some, age, takes, i) =
+    let same : age ≡ ½ =
+      one_time 𝟙 𝟘 𝟘 𝟘 𝟙 (≤_refl 𝟘) age ½ (subst (λ l. Takes 𝟙 𝟘 l 𝟘 𝟙 age) nothing_less takes) age_of_radiation in
+    let billion : ℕ = 1000000000 in
+    let half : whole {R = ℝ} billion * ½ ≡ whole 500000000 = halved _ _ (whole-add 500000000 500000000) in
+    let b₀ = whole_nonneg ℝ billion in
+    let below : whole billion * fraction low billion ≤ whole billion * ½ =
+      mul_mono (whole billion) _ _ b₀ (subst (λ z. fraction low billion ≤ z) same i.0) in
+    let beyond : whole billion * ½ ≤ whole billion * fraction high billion =
+      mul_mono (whole billion) _ _ b₀ (subst (λ z. z ≤ fraction high billion) same i.1) in
+    (whole_reflects low 500000000 (subst₂ (λ x y. x ≤ y) (clear low billion omega) half below),
+      whole_reflects 500000000 high (subst₂ (λ x y. x ≤ y) half (clear high billion omega) beyond))

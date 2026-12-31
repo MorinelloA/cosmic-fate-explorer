@@ -1,0 +1,224 @@
+-- Two tests on whole numbers. If one of them passes at the corner of a box with the most radiation, the most matter and the
+-- least Λ, then every universe of the box expands forever.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs use ExpandsForever, fraction
+from Rattle.kernel.specs.Lemmas.Numbers use at_least, both, clear, fraction_nonneg, next_whole, one_more
+from Rattle.kernel.specs.Lemmas.Rate use in_box, quartic
+from Rattle.kernel.specs.Lemmas.Time use expands_forever
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use OrderedField, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, algebra, fold-rat, mul_nonneg, reify, ≤_trans
+from reals.Field.Size use mul_cancel, whole-add, whole-mul, whole-pos, whole_mono, whole_nonneg, zero-≤-one
+from reals.Field.Strict use pos_of_mul-pos, zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Linear use decide, lin, over, square, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Path use ap, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- ---- one corner is enough
+pub from_corner : (r' m' l' c : ℝ)
+    → 𝟘 ≤ l'
+    → 𝟘 < c
+    → ((a : ℝ) → 𝟙 ≤ a → c ≤ quartic r' m' l' a)
+    → (r m l : ℝ) → 𝟘 ≤ r → r ≤ r' → 𝟘 ≤ m → m ≤ m' → l' ≤ l → ExpandsForever r m l
+from_corner r' m' l' c hl' some corner r m l r₀ hr m₀ hm hl =
+    expands_forever r m l c r₀ m₀ (≤_trans _ _ _ hl' hl) some
+      λ a h. ≤_trans _ _ _ (corner a h) (in_box r m l r' m' l' a hr hm hl h)
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- ---- the first test: the expansion speeds up already today
+  above_one : (r m l a : R)
+      → 𝟘 ≤ r → 𝟘 ≤ m → m + rat (2 // 1) * r ≤ rat (2 // 1) * l → 𝟙 ≤ a → 𝟙 ≤ quartic r m l a
+  above_one = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m l h.
+        let a = var 3 in
+        let b = a ⊕ ⊖ (con Q.𝟙) in
+        lin
+          (l ✕ (square a ✕ (h & square b)) & r ✕ square (a ⊗ a ⊕ ⊖ (con Q.𝟙))
+            & m ✕ (square (a ⊗ b) & h ✕ square b & square b) & h & square b)
+          unfold follows in tt
+
+  twice : (U r m l : R)
+      → U * m + rat (2 // 1) * (U * r) ≤ rat (2 // 1) * (U * l)
+      → U * (m + rat (2 // 1) * r) ≤ U * (rat (2 // 1) * l)
+  twice = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- ---- the second test: quartic = l (a - c)² (a² + 2 c a + e) + A a² + B a + C
+  abbrev part-A : (r m l c e : R) → R
+  part-A r m l c e = 𝟙 - r - m - l - l * (e - rat (3 // 1) * (c * c))
+  abbrev part-B : (r m l c e : R) → R
+  part-B r m l c e = m - rat (2 // 1) * (l * c * (c * c - e))
+  abbrev part-C : (r m l c e : R) → R
+  part-C r m l c e = r - l * (c * c) * e
+
+  above_parts : (r m l c e a : R)
+      → 𝟘 ≤ l * ((a - c) * (a - c)) * (a * a + rat (2 // 1) * (c * a) + e)
+      → 𝟘 ≤ part-A r m l c e
+      → 𝟘 ≤ part-B r m l c e
+      → 𝟙 ≤ a
+      → part-A r m l c e + part-B r m l c e + part-C r m l c e ≤ quartic r m l a
+  above_parts = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ t A B h.
+        lin (t & A ✕ (h & square (var 5 ⊕ ⊖ (con Q.𝟙))) & B ✕ h) unfold follows in tt
+
+  nonneg_square : (a c : R) → 𝟘 ≤ (a - c) * (a - c)
+  nonneg_square = over (algebra R) 2 _ λ ρ.
+      simp (reify, fold-rat ρ) (lin (square (var 0 ⊕ ⊖ (var 1))) unfold follows in tt)
+
+  nonneg_factor : (a c e : R) → 𝟘 ≤ a → 𝟘 ≤ c → 𝟘 ≤ e → 𝟘 ≤ a * a + rat (2 // 1) * (c * a) + e
+  nonneg_factor = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ a c e. lin (square (var 0) & c ✕ a & e) unfold follows in tt
+
+  A_is : (U D r m l c e : R)
+      → U * (D * D) * part-A r m l c e
+        ≡ U * (D * D) + rat (3 // 1) * (U * l) * (D * c * (D * c))
+          - ((U * r + U * m + U * l) * (D * D) + U * l * (D * D * e))
+  A_is = over (algebra R) 7 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  B_is : (U D r m l c e : R)
+      → U * (D * D * D) * part-B r m l c e
+        ≡ U * m * (D * D * D) + rat (2 // 1) * (U * l) * (D * c * (D * D * e))
+          - rat (2 // 1) * (U * l) * (D * c * (D * c) * (D * c))
+  B_is = over (algebra R) 7 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  S_is : (U D r m l c e : R)
+      → U * (D * D * (D * D)) * (part-A r m l c e + part-B r m l c e + part-C r m l c e)
+        ≡ U * (D * D * (D * D)) + rat (3 // 1) * (U * l) * (D * c * (D * c) * (D * D))
+            + rat (2 // 1) * (U * l) * (D * c * (D * D * e) * D)
+          - (U * l * (D * D * (D * D)) + U * l * (D * D * e * (D * D))
+              + rat (2 // 1) * (U * l) * (D * c * (D * c) * (D * c) * D)
+              + U * l * (D * c * (D * c) * (D * D * e)))
+  S_is = over (algebra R) 7 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+abbrev pub SpeedsUp : (r m l : ℕ) → Type 0
+SpeedsUp r m l = m +ₙ 2 *ₙ r ≤ₙ 2 *ₙ l
+
+-- The hint is c/d and e/d². Whoever proposes it needs no trust.
+abbrev pub Squares : (u r m l c e d : ℕ) → Type 0
+Squares u r m l c e d =
+    ((r +ₙ m +ₙ l) *ₙ (d *ₙ d) +ₙ l *ₙ e ≤ₙ u *ₙ (d *ₙ d) +ₙ 3 *ₙ l *ₙ (c *ₙ c))
+    × (2 *ₙ l *ₙ (c *ₙ c *ₙ c) ≤ₙ m *ₙ (d *ₙ d *ₙ d) +ₙ 2 *ₙ l *ₙ (c *ₙ e))
+    × (l *ₙ (d *ₙ d *ₙ (d *ₙ d)) +ₙ l *ₙ (e *ₙ (d *ₙ d)) +ₙ 2 *ₙ l *ₙ (c *ₙ c *ₙ c *ₙ d) +ₙ l *ₙ (c *ₙ c *ₙ e)
+        <ₙ u *ₙ (d *ₙ d *ₙ (d *ₙ d)) +ₙ 3 *ₙ l *ₙ (c *ₙ c *ₙ (d *ₙ d)) +ₙ 2 *ₙ l *ₙ (c *ₙ e *ₙ d))
+
+-- What a passed test says about the universes of a box, whose corner this is
+abbrev pub Corner : (u r m l : ℕ) → Type 1
+Corner u r m l =
+    (r' m' l' : ℝ)
+    → 𝟘 ≤ r' → r' ≤ fraction r u
+    → 𝟘 ≤ m' → m' ≤ fraction m u
+    → fraction l u ≤ l'
+    → ExpandsForever r' m' l'
+
+pub speeds_up : (u r m l : ℕ) → 0 <ₙ u → SpeedsUp r m l → Corner u r m l
+speeds_up u r m l hu h =
+    from_corner _ _ _ 𝟙 (fraction_nonneg l u) (zero-lt-one ℝ) λ a.
+      above_one (fraction r u) (fraction m u) (fraction l u) a (fraction_nonneg r u) (fraction_nonneg m u)
+        (mul_cancel (whole u) _ _ (whole-pos ℝ u hu) (twice (whole u) _ _ _ scaled))
+  where
+    two : ℝ
+    two = rat (2 // 1)
+
+    plain : whole m + rat (2 // 1) * whole r ≤ rat (2 // 1) * whole {R = ℝ} l
+    plain =
+        subst₂ (λ x y. x ≤ y) (whole-add m (2 *ₙ r) ∙ ap (λ x. whole m + x) (whole-mul 2 r)) (whole-mul 2 l)
+          (whole_mono ℝ _ _ h)
+
+    scaled : whole u * fraction m u + rat (2 // 1) * (whole u * fraction r u) ≤ rat (2 // 1) * (whole u * fraction l u)
+    scaled =
+        subst (λ x. x + rat (2 // 1) * (whole u * fraction r u) ≤ rat (2 // 1) * (whole u * fraction l u))
+          (sym (clear m u hu))
+          (subst (λ x. whole m + rat (2 // 1) * x ≤ rat (2 // 1) * (whole u * fraction l u)) (sym (clear r u hu))
+            (subst (λ x. whole m + rat (2 // 1) * whole r ≤ rat (2 // 1) * x) (sym (clear l u hu)) plain))
+
+mod _ (u r m l c e d : ℕ) (hu : 0 <ₙ u) (hd : 0 <ₙ d) where
+  abbrev U : ℝ
+  U = whole u
+  abbrev D : ℝ
+  D = whole d
+  abbrev R : ℝ
+  R = fraction r u
+  abbrev M : ℝ
+  M = fraction m u
+  abbrev L : ℝ
+  L = fraction l u
+  abbrev C : ℝ
+  C = fraction c d
+  abbrev E : ℝ
+  E = fraction e (d *ₙ d)
+
+  clear_e : D * D * E ≡ whole e
+  clear_e = subst (λ z. z * E ≡ whole e) (whole-mul d d) (clear e (d *ₙ d) (both d d hd hd))
+
+  read_off : (S : (C' E' R' M' L' : ℝ) → Type 1)
+      → S (D * C) (D * D * E) (U * R) (U * M) (U * L)
+      → S (whole c) (whole e) (whole r) (whole m) (whole l)
+  read_off S h =
+      subst (λ x. S x (whole e) (whole r) (whole m) (whole l)) (clear c d hd)
+        (subst (λ x. S (D * C) x (whole r) (whole m) (whole l)) clear_e
+          (subst (λ x. S (D * C) (D * D * E) (whole r) (whole m) x) (clear l u hu)
+            (subst (λ x. S (D * C) (D * D * E) (whole r) x (U * L)) (clear m u hu)
+              (subst (λ x. S (D * C) (D * D * E) x (U * M) (U * L)) (clear r u hu) h))))
+
+  A-whole : whole (u *ₙ (d *ₙ d)) * part-A R M L C E
+      ≡ whole (u *ₙ (d *ₙ d) +ₙ 3 *ₙ l *ₙ (c *ₙ c)) - whole ((r +ₙ m +ₙ l) *ₙ (d *ₙ d) +ₙ l *ₙ e)
+  A-whole =
+      simp (whole-mul, whole-add)
+        (read_off
+          (λ C' E' R' M' L'.
+            U * (D * D) * part-A R M L C E
+              ≡ U * (D * D) + rat (3 // 1) * L' * (C' * C') - ((R' + M' + L') * (D * D) + L' * E'))
+          (A_is U D R M L C E))
+
+  B-whole : whole (u *ₙ (d *ₙ d *ₙ d)) * part-B R M L C E
+      ≡ whole (m *ₙ (d *ₙ d *ₙ d) +ₙ 2 *ₙ l *ₙ (c *ₙ e)) - whole (2 *ₙ l *ₙ (c *ₙ c *ₙ c))
+  B-whole =
+      simp (whole-mul, whole-add)
+        (read_off
+          (λ C' E' _ M' L'.
+            U * (D * D * D) * part-B R M L C E
+              ≡ M' * (D * D * D) + rat (2 // 1) * L' * (C' * E') - rat (2 // 1) * L' * (C' * C' * C'))
+          (B_is U D R M L C E))
+
+  S-whole : whole (u *ₙ (d *ₙ d *ₙ (d *ₙ d))) * (part-A R M L C E + part-B R M L C E + part-C R M L C E)
+      ≡ whole
+          (u *ₙ (d *ₙ d *ₙ (d *ₙ d)) +ₙ 3 *ₙ l *ₙ (c *ₙ c *ₙ (d *ₙ d)) +ₙ 2 *ₙ l *ₙ (c *ₙ e *ₙ d))
+        - whole
+          (l *ₙ (d *ₙ d *ₙ (d *ₙ d)) +ₙ l *ₙ (e *ₙ (d *ₙ d)) +ₙ 2 *ₙ l *ₙ (c *ₙ c *ₙ c *ₙ d)
+            +ₙ l *ₙ (c *ₙ c *ₙ e))
+  S-whole =
+      simp (whole-mul, whole-add)
+        (read_off
+          (λ C' E' _ _ L'.
+            U * (D * D * (D * D)) * (part-A R M L C E + part-B R M L C E + part-C R M L C E)
+              ≡ U * (D * D * (D * D)) + rat (3 // 1) * L' * (C' * C' * (D * D))
+                  + rat (2 // 1) * L' * (C' * E' * D)
+                - (L' * (D * D * (D * D)) + L' * (E' * (D * D)) + rat (2 // 1) * L' * (C' * C' * C' * D)
+                    + L' * (C' * C' * E')))
+          (S_is U D R M L C E))
+
+  pub squares : Squares u r m l c e d → Corner u r m l
+  squares h =
+      from_corner R M L (part-A R M L C E + part-B R M L C E + part-C R M L C E) (fraction_nonneg l u) some
+        λ a h.
+          above_parts R M L C E a
+            (mul_nonneg _ _ (mul_nonneg _ _ (fraction_nonneg l u) (nonneg_square a C))
+              (nonneg_factor a C E (≤_trans _ _ _ (zero-≤-one ℝ) h) (fraction_nonneg c d) (fraction_nonneg e (d *ₙ d))))
+            A₀ B₀ h
+    where
+      A₀ : 𝟘 ≤ part-A R M L C E
+      A₀ =
+          mul_cancel (whole (u *ₙ (d *ₙ d))) 𝟘 _ (whole-pos ℝ _ (both u _ hu (both d d hd hd)))
+            (at_least _ _ _ _ A-whole (whole_mono ℝ _ _ h.0))
+
+      B₀ : 𝟘 ≤ part-B R M L C E
+      B₀ =
+          mul_cancel (whole (u *ₙ (d *ₙ d *ₙ d))) 𝟘 _ (whole-pos ℝ _ (both u _ hu (both _ d (both d d hd hd) hd)))
+            (at_least _ _ _ _ B-whole (whole_mono ℝ _ _ h.1))
+
+      some : 𝟘 < part-A R M L C E + part-B R M L C E + part-C R M L C E
+      some =
+          pos_of_mul-pos (whole (u *ₙ (d *ₙ d *ₙ (d *ₙ d)))) _ (whole_nonneg ℝ _)
+            (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more _ _ _ _ S-whole (next_whole _ _ h.2)))

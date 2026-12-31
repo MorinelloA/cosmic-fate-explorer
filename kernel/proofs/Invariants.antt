@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.crate.given use age-given
+from Rattle.kernel.specs.Lemmas.Age use Added
+from Rattle.kernel.types use FINE
+
+abbrev pub age {𝓁} : age-given {𝓁, _}
+age = record {
+  loop-k = λ now. Added now.unit now.radiation now.matter now.x now.y now.strips FINE now.k now.low now.high;
+}

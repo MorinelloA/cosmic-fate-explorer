@@ -1,11 +1,225 @@
-//! The trusted kernel. So far it holds one small function, on which the checks in `tools/guard` are tried out.
+//! The trusted kernel. `specs/Lib.antt` says what its functions claim, and `docs/claims.md` explains that with examples.
+//!
+//! Densities are whole numbers of 1/`unit`. No argument is trusted, and every function is total. A bad hint can
+//! only turn a yes into a no.
 #![total]
 #![targets("x86_64-linux")]
 
-/// Whether the fraction a/b is at most c/d. A zero below the line gets the answer no.
-pub fn at_most(a: u64, b: u64, c: u64, d: u64) -> bool
-    ensures exact { (result ≡ true) ↔ specs.Passes a b c d }
-    ensures claim { result ≡ true → specs.AtMost a b c d }
+ghost { from RattleIntegers.Integer use negative_part, positive_part };
+ghost { from Rattle.kernel.specs.Lemmas.Age use InStrip };
+ghost { from Rattle.kernel.specs.Lemmas.Box use IsBox };
+ghost { from Rattle.kernel.specs.Lemmas.Forever use SpeedsUp, Squares };
+ghost { from Rattle.kernel.specs.Lemmas.Rate use less, more };
+ghost { from Rattle.kernel.specs.Lemmas.Turning use Stops, rising, sinking };
+
+/// Whether every universe of a box expands forever. A no claims nothing.
+pub fn expands_forever<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    hint: (u16, u32, u16),
+) -> bool
+where
+    i >= 1,
+    logic i
+    ensures claim { result ≡ true → specs.Everywhere specs.ExpandsForever unit radiation matter lambda }
 {
-    b > 0 && d > 0 && a as u128 * d as u128 <= c as u128 * b as u128
+    let (x, y) = parts(lambda.0);
+    is_box(unit, radiation, matter, lambda)
+        && y == 0
+        && (speeds_up(radiation.1, matter.1, x)
+            || squares(unit, radiation.1, matter.1, x, hint.0, hint.1, hint.2))
+}
+
+/// Whether every universe of a box stops expanding and turns back. A no claims nothing.
+pub fn turns_back<level i>(
+    unit: u32,
+    radiation: (u32, u32),
+    matter: (u32, u32),
+    lambda: (i32, i32),
+    hint: (u16, u16),
+) -> bool
+where
+    i >= 1,
+    logic i
+    ensures claim { result ≡ true → specs.Everywhere specs.TurnsBack unit radiation matter lambda }
+{
+    let (x, y) = parts(lambda.1);
+    is_box(unit, radiation, matter, lambda)
+        && (sinks(unit, radiation.1, matter.1, x)
+            || stops(unit, radiation.0, radiation.1, matter.0, matter.1, x, y, hint.0, hint.1))
+}
+
+/// Two bounds for the age of a universe, in billionths of a Hubble time. More strips bring them closer together.
+pub fn age<level i>(unit: u32, radiation: u32, matter: u32, lambda: i32, strips: u16) -> Option<(u64, u64)>
+where
+    i >= 1,
+    logic i
+    ensures claim { (low high : ℕ) → result ≡ Some (low, high) → specs.AgeBetween unit radiation matter lambda low high }
+{
+    if unit == 0 || unit > 1 << 24 || radiation == 0 || strips == 0 {
+        return None;
+    }
+    let (x, y) = parts(lambda);
+    let (mut low, mut high) = (0, 0);
+    for k in 0..strips {
+        let (s, t) = strip(unit, radiation, matter, x, y, strips, k)?;
+        low += s;
+        high += t;
+    }
+    let whole = by32(strips as u32, FINE) as u128;
+    Some(((by64(BILLION, low) / whole) as u64, (by64(BILLION, high) / whole) as u64 + 1))
+}
+
+const BILLION: u32 = 1_000_000_000;
+
+// ---- A box of universes
+
+fn is_box(unit: u32, radiation: (u32, u32), matter: (u32, u32), lambda: (i32, i32)) -> bool
+    ensures { result ≡ true → IsBox unit radiation matter lambda }
+{
+    unit > 0 && radiation.0 <= radiation.1 && matter.0 <= matter.1 && lambda.0 < lambda.1
+}
+
+/// A number is its positive part minus its negative part, and one of the two is 0.
+fn parts(n: i32) -> (u32, u32)
+    ensures { (result.0 ≡ positive_part n) × (result.1 ≡ negative_part n) }
+{
+    if n >= 0 { (n.unsigned_abs(), 0) } else { (0, n.unsigned_abs()) }
+}
+
+// ---- Products that can't overflow, because the result's type is wide enough
+
+#[inline]
+fn by16(a: u16, b: u16) -> u32
+    ensures { result ≡ a * b }
+{
+    a as u32 * b as u32
+}
+
+#[inline]
+fn by32(a: u32, b: u32) -> u64
+    ensures { result ≡ a * b }
+{
+    a as u64 * b as u64
+}
+
+/// The bound leaves room for a sum of many.
+#[inline]
+fn by64(a: u32, b: u64) -> u128
+    ensures { (result ≡ a * b) × (result < 2 ^ 96) }
+{
+    a as u128 * b as u128
+}
+
+// ---- It expands forever
+
+/// The expansion speeds up already today.
+fn speeds_up(r: u32, m: u32, l: u32) -> bool
+    ensures { result ≡ true → SpeedsUp r m l }
+{
+    m as u64 + 2 * r as u64 <= 2 * l as u64
+}
+
+/// The hint `c/d` and `e/d²` shows how to write the expansion rate with squares, so that it can't reach zero.
+fn squares(u: u32, r: u32, m: u32, l: u32, c: u16, e: u32, d: u16) -> bool
+    ensures { result ≡ true → (0 < d) × Squares u r m l c e d }
+{
+    let (cc, cd, dd) = (by16(c, c), by16(c, d), by16(d, d));
+    let ccc = by32(c as u32, cc);
+    let ddd = by32(d as u32, dd);
+    let ce = by32(c as u32, e);
+    let first = by64(r, dd as u64) + by64(m, dd as u64) + by64(l, dd as u64) + by64(l, e as u64)
+        <= by64(u, dd as u64) + 3 * by64(l, cc as u64);
+    let second = 2 * by64(l, ccc) <= by64(m, ddd) + 2 * by64(l, ce);
+    let dddd = by32(dd, dd);
+    let third = by64(l, dddd) + by64(l, by32(e, dd)) + 2 * by64(l, by32(cc, cd)) + by64(l, by32(cc, e))
+        < by64(u, dddd) + 3 * by64(l, by32(cc, dd)) + 2 * by64(l, by32(e, cd));
+    d > 0 && first && second && third
+}
+
+// ---- It turns back
+
+/// Λ is below zero, and the curvature doesn't make up for it.
+fn sinks(u: u32, r: u32, m: u32, x: u32) -> bool
+    ensures { result ≡ true → (x ≡ 0) × (r + m ≤ u) }
+{
+    x == 0 && r as u64 + m as u64 <= u as u64
+}
+
+/// The expansion ends before the size is the hint `p/q`.
+fn stops(u: u32, r1: u32, r2: u32, m1: u32, m2: u32, x: u32, y: u32, p: u16, q: u16) -> bool
+    ensures { result ≡ true → (0 < q) × Stops u r1 r2 m1 m2 x y p q }
+{
+    q > 0
+        && 3 * q as u32 <= 2 * p as u32
+        && more(u, r1, m1, x, y, q, p) <= less(r1, m1, x, y, q, p)
+        && sinking(r2, m2, x, p) < rising(u, r2, m2, y, p, q)
+}
+
+// ---- With radiation r/u, matter m/u, Λ = (x - y)/u and the size a = p/q: u q⁴ a⁴ E²(a) is `more` minus `less`, and
+// u q² a⁵ times how fast E² falls is `rising` minus `sinking`.
+
+fn more(u: u32, r: u32, m: u32, x: u32, y: u32, q: u16, p: u16) -> u128
+    ensures { (result ≡ more u r m x y q p) × (result < 2 ^ 99) }
+{
+    let (qq, qp, pp) = (by16(q, q), by16(q, p), by16(p, p));
+    let qqpp = by32(qq, pp);
+    by64(r, by32(qq, qq)) + by64(m, by32(qq, qp)) + (by64(u, qqpp) + by64(y, qqpp)) + by64(x, by32(pp, pp))
+}
+
+fn less(r: u32, m: u32, x: u32, y: u32, q: u16, p: u16) -> u128
+    ensures { (result ≡ less r m x y q p) × (result < 2 ^ 99) }
+{
+    let pp = by16(p, p);
+    let qqpp = by32(by16(q, q), pp);
+    by64(r, qqpp) + by64(m, qqpp) + by64(x, qqpp) + by64(y, by32(pp, pp))
+}
+
+fn rising(u: u32, r: u32, m: u32, y: u32, p: u16, q: u16) -> u128
+    ensures { result ≡ rising u r m y p q }
+{
+    let pp = by16(p, p) as u64;
+    4 * by64(r, by16(q, q) as u64) + 3 * by64(m, by16(p, q) as u64) + 2 * (by64(u, pp) + by64(y, pp))
+}
+
+fn sinking(r: u32, m: u32, x: u32, p: u16) -> u128
+    ensures { result ≡ sinking r m x p }
+{
+    let pp = by16(p, p) as u64;
+    2 * (by64(r, pp) + by64(m, pp) + by64(x, pp))
+}
+
+// ---- Its age
+
+/// The bounds of a strip are whole numbers of 1/`FINE`.
+const FINE: u32 = 1 << 18;
+
+/// The time that the universe takes to grow from the size `k/n` to `(k + 1)/n` lies between `s/(n FINE)` and
+/// `t/(n FINE)`, for the two numbers `(s, t)` that this returns.
+fn strip(u: u32, r: u32, m: u32, x: u32, y: u32, n: u16, k: u16) -> Option<(u64, u64)>
+    requires { (u ≤ 2 ^ 24) × (k < n) }
+    ensures { (s t : ℕ) → result ≡ Some (s, t) → InStrip u r m x y n types.FINE k s t }
+{
+    let next = k + 1;
+    let fast = more(u, r, m, x, y, n, next).checked_sub(less(r, m, x, y, n, k))?;
+    let slow = more(u, r, m, x, y, n, k).checked_sub(less(r, m, x, y, n, next))?;
+    let grain = by32(u, by16(n, n)) as u128 * by32(FINE, FINE) as u128;
+    let s = root(by16(k, k) as u128 * grain, fast)?;
+    let t = root(by16(next, next) as u128 * grain, slow)? + 1;
+    Some((s, t))
+}
+
+/// The whole part of the root of `a/b`, unless it needs more than 32 bits
+fn root(a: u128, b: u128) -> Option<u64>
+    ensures {
+        (s : ℕ) → result ≡ Some s → (s * s * b ≤ a) × (a < (s + 1) * (s + 1) * b) × (s < 2 ^ 32)
+    }
+{
+    let quotient = a.checked_div(b)?;
+    if quotient > u64::MAX as u128 {
+        return None;
+    }
+    Some((quotient as u64).isqrt())
 }

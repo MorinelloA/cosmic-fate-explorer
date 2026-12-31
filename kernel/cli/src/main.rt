@@ -1,0 +1,144 @@
+//! Reads questions from its input, one a line, and writes the kernel's answers to its output.
+//!
+//!     expands_forever UNIT R1 R2 M1 M2 L1 L2 C E D     yes or no
+//!     turns_back UNIT R1 R2 M1 M2 L1 L2 P Q            yes or no
+//!     age UNIT R M L STRIPS                            two numbers, or none
+//!
+//! It ends with the status 1 at the first line that isn't a question, and with 2 if it can't read or write. The kernel's
+//! answers are proved. That this program passes on the right numbers is only tested, with `examples.txt`.
+#![targets("x86_64-linux")]
+
+use std::io;
+use std::os::linux;
+
+const OUTPUT: u32 = 1;
+const ERRORS: u32 = 2;
+
+/// Every question is shorter.
+const LONGEST: usize = 160;
+
+#[derive(Clone, Copy)]
+enum Answer {
+    Fate(bool),
+    Age(Option<(u64, u64)>),
+}
+
+#[unconfined]
+fn main() -> u8
+    spec { λ run. limited_to (λ _. call_named "read" ∪ call_on "write" 1 ∪ call_on "write" 2) this-clauses run }
+{
+    let mut line = [0; LONGEST];
+    let mut length = 0;
+    let mut buffer = [0; 4096];
+    loop {
+        let count = linux::read(0, &mut buffer);
+        if count < 0 || count as usize > buffer.len() {
+            return 2;
+        }
+        if count == 0 {
+            return if length == 0 { 0 } else { respond(line.split_at(length).0) };
+        }
+        for &byte in buffer.split_at(count as usize).0 {
+            if byte == b'\n' {
+                let status = respond(line.split_at(length).0);
+                if status != 0 {
+                    return status;
+                }
+                length = 0;
+            } else if length < LONGEST {
+                line[length] = byte;
+                length += 1;
+            } else {
+                return refuse(&line);
+            }
+        }
+    }
+}
+
+/// Answers one line, and returns the status that the program should end with if it isn't 0.
+#[unconfined]
+fn respond(line: &[u8]) -> u8
+    spec { λ run. limited_to (λ _ _. call_on "write" 1 ∪ call_on "write" 2) this-clauses run }
+{
+    let Some(answer) = ask(line) else {
+        return refuse(line);
+    };
+    let written = match answer {
+        Answer::Fate(true) => write(OUTPUT, b"yes\n"),
+        Answer::Fate(false) => write(OUTPUT, b"no\n"),
+        Answer::Age(None) => write(OUTPUT, b"none\n"),
+        Answer::Age(Some((low, high))) => write_number(low, b' ') && write_number(high, b'\n'),
+    };
+    if written { 0 } else { 2 }
+}
+
+#[unconfined]
+fn refuse(line: &[u8]) -> u8
+    spec { λ run. limited_to (λ _ _. call_on "write" 2) this-clauses run }
+{
+    let _ = write(ERRORS, b"This isn't a question: ");
+    let _ = write(ERRORS, line);
+    let _ = write(ERRORS, b"\n");
+    1
+}
+
+/// Puts the question to the kernel, unless a word is missing, too much, or not a number of the right kind.
+fn ask(line: &[u8]) -> Option<Answer>
+    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+{
+    let mut words = str::from_utf8(line).ok()?.split_ascii_whitespace();
+    let question = words.next()?;
+    let unit = words.next()?.parse().ok()?;
+    let answer = if question == "age" {
+        let (radiation, matter) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        let (lambda, strips) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        Answer::Age(kernel::age(unit, radiation, matter, lambda, strips))
+    } else {
+        let radiation = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        let matter = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        let lambda = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        if question == "expands_forever" {
+            let hint = (words.next()?.parse().ok()?, words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+            Answer::Fate(kernel::expands_forever(unit, radiation, matter, lambda, hint))
+        } else if question == "turns_back" {
+            let hint = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+            Answer::Fate(kernel::turns_back(unit, radiation, matter, lambda, hint))
+        } else {
+            return None;
+        }
+    };
+    if words.next().is_some() { None } else { Some(answer) }
+}
+
+/// Writes a number, and then the byte `end`.
+#[unconfined]
+fn write_number(mut n: u64, end: u8) -> bool
+    spec { λ run. limited_to (λ _ _ _. call_on "write" 1) this-clauses run }
+{
+    let mut text = [b'0'; 21];
+    text[20] = end;
+    let mut at = 20;
+    while at > 0 {
+        at -= 1;
+        text[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    let mut start = 0;
+    while start < 19 && text[start] == b'0' {
+        start += 1;
+    }
+    write(OUTPUT, text.split_at(start).1)
+}
+
+#[unconfined]
+fn write(file: u32, mut text: &[u8]) -> bool
+    spec { λ run. limited_to (λ _ file _. call_on "write" file) this-clauses run }
+{
+    while text.len() > 0 {
+        let Ok(count) = io::write(file, text) else {
+            return false;
+        };
+        text = text.split_at(count).1;
+    }
+    true
+}

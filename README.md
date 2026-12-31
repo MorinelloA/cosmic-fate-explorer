@@ -2,12 +2,14 @@
 
 [![checks](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml)
 
-Does the universe expand forever, or does it end? The answer depends on a few measured numbers. This project will let you move them, and its answers will come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), checks each one, and a proof checker confirms that the kernel does what it claims.
+Does the universe expand forever, or does it turn back one day? The answer depends on a few measured numbers. This project will let you move them, and its answers will come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), checks each one, and a proof checker confirms that the kernel does what it claims.
 
-**Under construction.** There is no web page yet, and nothing about cosmology is proved. What exists is the ground to build on:
+**Under construction.** There is no web page yet. What exists:
 
+- a kernel with three functions. Two of them can confirm that every universe in a whole range expands forever, or that every one turns back. The third gives two bounds for the age of a universe. [What they claim](docs/claims.md), with examples,
+- the proofs of these claims, for all real numbers in the range and without an axiom,
+- a small [command-line program](kernel/cli/src/main.rt) that asks the kernel,
 - a toolchain that GitHub compiles from its pinned source, and that has to come out with known hashes,
-- a kernel with one small function, `at_most`, which compares two fractions, and a proof that its answer is right for the real numbers,
 - [checks](docs/checks.md) that refuse a build without a real proof behind it, and 17 planted fakes that they have to catch.
 
 A proof here is about a model of the universe. It is never evidence about the real one. [TRUST.md](TRUST.md) says what you have to believe all the same.
@@ -16,9 +18,10 @@ A proof here is about a model of the universe. It is never evidence about the re
 
 | | |
 |---|---|
-| [`kernel/specs/Lib.antt`](kernel/specs/Lib.antt) | What is claimed. Start here |
-| [`kernel/src/lib.rt`](kernel/src/lib.rt) | The program, with its contract |
-| [`kernel/lemmas/`](kernel/lemmas), [`kernel/proofs/`](kernel/proofs) | The mathematics behind it, and the proof about the program |
+| [`docs/claims.md`](docs/claims.md) | What is claimed, in words and numbers. Start here |
+| [`kernel/specs/Lib.antt`](kernel/specs/Lib.antt) | The same as definitions, which is what counts |
+| [`kernel/src/lib.rt`](kernel/src/lib.rt) | The kernel, with its contracts |
+| [`kernel/lemmas/`](kernel/lemmas), [`kernel/proofs/`](kernel/proofs) | The mathematics behind it, and the proofs about the kernel |
 | [`kernel/reviewed/`](kernel/reviewed) | The statements that a person has to read and approve. A change to one of them stops the checks |
 | [`kernel/canaries/`](kernel/canaries) | The fakes |
 | [`tools/guard/`](tools/guard) | The checks. [How they work](docs/checks.md) |
@@ -30,8 +33,9 @@ You need Docker and about 20 GB of free space. On Windows:
 
 ```powershell
 .\dev.ps1 check    # tries all proofs, in seconds once the container runs
-.\dev.ps1 build    # builds a program with a verdict and runs it, about ten minutes the first time
+.\dev.ps1 build    # builds the programs with a verdict, about ten minutes the first time
 .\dev.ps1 ci       # does what GitHub does, from nothing
+.\dev.ps1 ask 'age 10000000 922 3153000 6846078 65535'    # the age of a universe with Planck's numbers
 ```
 
 `Get-Help .\dev.ps1 -Detailed` lists the other commands. Elsewhere, the same two jobs are:

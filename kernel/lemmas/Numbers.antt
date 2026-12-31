@@ -1,0 +1,49 @@
+-- Whole numbers and fractions, as real numbers.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌ as ◌*ₙ◌, ◌<◌ as ◌<ₙ◌
+from Rattle.kernel.specs use fraction
+from native.Rat use //-mul, //_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use OrderedField, whole, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, fold-rat, mul_comm, rat-mul, rat_mono, reify
+from reals.Field.Size use mul-sub, whole-suc, whole_mono
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from reals.Solver.Linear use lin, of_≡, over, ◌&◌
+from reals.Solver.Poly use follows
+from std.Path use ap, ap₂, subst, sym, ◌∙◌, ◌≡◌
+
+pub both : (a b : ℕ) → 0 <ₙ a → 0 <ₙ b → 0 <ₙ a *ₙ b
+both zero _ h _ = elim h [ ]
+both (suc _) zero _ k = elim k [ ]
+both (suc a) (suc b) _ _ = omega
+
+-- unit · (n/unit) = n
+pub clear : (n unit : ℕ) → 0 <ₙ unit → whole {R = ℝ} unit * fraction n unit ≡ whole n
+clear n unit some =
+    mul_comm (whole unit) (rat (n // unit)) ∙ sym (rat-mul (n // unit) (Q.nat unit)) ∙ ap rat (//-mul n unit some)
+
+pub clear_both : (x y unit : ℕ) → 0 <ₙ unit
+    → whole {R = ℝ} unit * (fraction x unit - fraction y unit) ≡ whole x - whole y
+clear_both x y unit some =
+    mul-sub (whole unit) (fraction x unit) (fraction y unit) ∙ ap₂ ◌-◌ (clear x unit some) (clear y unit some)
+
+pub fraction_nonneg : (n unit : ℕ) → 𝟘 {R = ℝ} ≤ fraction n unit
+fraction_nonneg n unit = rat_mono ℝ Q.𝟘 (n // unit) (//_nonneg n unit)
+
+pub next_whole : (x y : ℕ) → x <ₙ y → whole {R = ℝ} x + 𝟙 ≤ whole y
+next_whole x y h = subst (λ z. z ≤ whole y) (whole-suc x) (whole_mono ℝ _ _ h)
+
+-- What follows for x from a comparison of the whole numbers A and B, where D · x = A - B.
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  pub at_least : (D x A B : R) → D * x ≡ A - B → B ≤ A → D * 𝟘 ≤ D * x
+  at_least = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h. lin (of_≡ e & h) unfold follows in tt
+
+  pub not_more : (D x A B : R) → D * x ≡ A - B → A ≤ B → D * x ≤ D * 𝟘
+  not_more = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h. lin (of_≡ e & h) unfold follows in tt
+
+  pub one_more : (D x A B : R) → D * x ≡ A - B → B + 𝟙 ≤ A → 𝟙 ≤ D * x
+  one_more = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h. lin (of_≡ e & h) unfold follows in tt

@@ -1,0 +1,264 @@
+-- Why a universe that stops expanding needs only a limited time for that. On the way to the size t, where it stops, a⁴ E² is
+-- at least a constant times t - a. So the pace is at most a constant times the slope of -2√(t - a), which can't grow by more
+-- than 2√(t - 1).
+from Rattle.kernel.specs use Takes
+from Rattle.kernel.specs.Lemmas.Rate use quartic
+from Rattle.kernel.specs.Lemmas.Time use pace, pace_nonneg, solves, steady, takes
+from reals.Analysis.Continuous use Uniform, Uniform-add, Uniform-after, Uniform-const, Uniform-id, Uniform-neg
+from reals.Analysis.Deriv use Deriv, scaled
+from reals.Analysis.Integral use fundamental, ∫, ∫_mono
+from reals.Analysis.Inverse use IsInv-inv_from, Uniform-inv, inv_from
+from reals.Analysis.Rules use Uniform-mul
+from reals.Analysis.Sqrt use
+    Uniform-sqrt, sqrt, sqrt-mul-sqrt_of_nonneg, sqrt-pos, sqrt_mono, sqrt_nonneg
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, inv, neg, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌≤±◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, algebra, fold-rat, mul-inv, mul-pos, mul_nonneg, reify, ≤_of_<, ≤_trans
+from reals.Field.Size use zero-≤-one
+from reals.Field.Strict use inv-pos, pos_of_mul-pos, sub-pos, zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr
+from std.Path use refl, subst, sym, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- u is √(t - x), v is √(t - y) and w is 1/u: how far -2√(t - a) is from its tangent
+  bend : (t x y u v w : R)
+      → u * u ≡ t - x → v * v ≡ t - y → u * w ≡ 𝟙
+      → neg (v + v) - neg (u + u) - (y - x) * w ≡ (u - v) * (u - v) * w
+  bend = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g.
+        to_≡
+          (lin (multiple (var 5) (of_≡ e) & multiple (var 5) (of_≡ f) & multiple (var 3 ⊕ ⊖ (var 4)) (of_≡ g))
+            unfold follows in tt)
+
+  width : (t x y u v : R) → u * u ≡ t - x → v * v ≡ t - y → (u - v) * (u + v) ≡ y - x
+  width = over (algebra R) 5 _ λ ρ.
+      simp reify λ e f. to_≡ (lin (of_≡ e & of_≡ f) unfold follows in tt)
+
+  cubed : (u v w : R) → u * w ≡ 𝟙 → (u - v) * (u - v) * w ≡ (u - v) * u * ((u - v) * u) * (w * w * w)
+  cubed = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let d = var 0 ⊕ ⊖ (var 1) in
+        let w = var 2 in
+        to_≡ (lin (multiple (d ⊗ d ⊗ w ⊗ (con Q.𝟙 ⊕ var 0 ⊗ w)) (of_≡ e)) unfold follows in tt)
+
+  smaller : (d u v w : R)
+      → 𝟘 ≤ u → 𝟘 ≤ v → 𝟘 ≤ w → d * u * (d * u) * (w * w * w) ≤ d * (u + v) * (d * (u + v)) * (w * w * w)
+  smaller = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u v w.
+        let s = square (var 0 ⊗ var 3) in
+        lin ((w ✕ s) ✕ (u ✕ v) & w ✕ square (var 0 ⊗ var 2 ⊗ var 3)) unfold follows in tt
+
+  steeper : (s w e : R) → 𝟘 ≤ w → w ≤ e → s * s * (w * w * w) ≤ e * e * e * (s * s)
+  steeper = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ w h.
+        let s = var 0 in
+        let g = var 2 ⊕ ⊖ (var 1) in
+        lin (h ✕ square (s ⊗ var 1) & w ✕ square (s ⊗ g) & h ✕ square (s ⊗ g)) unfold follows in tt
+
+  bent_down : (x y w : R) → 𝟘 ≤ w → 𝟘 ≤ (x - y) * (x - y) * w
+  bent_down = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ w. lin (w ✕ square (var 0 ⊕ ⊖ (var 1))) unfold follows in tt
+
+  cube_nonneg : (e : R) → 𝟘 ≤ e → 𝟘 ≤ e * e * e
+  cube_nonneg = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ e. lin (e ✕ square (var 0)) unfold follows in tt
+
+  -- one bound for all three parts of a derivative
+  value_in : (h H e c : R) → 𝟘 ≤ h → h ≤ H → 𝟘 ≤ e → 𝟘 ≤ c → neg (h + h) ≤± H + H + e + c
+  value_in = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h k e c.
+        (lin (h & k & e & c) unfold follows in tt, lin (h & k & e & c) unfold follows in tt)
+
+  slope_in : (w H e c : R) → 𝟘 ≤ w → w ≤ e → 𝟘 ≤ H → 𝟘 ≤ c → w ≤± H + H + e + c
+  slope_in = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ w k h c.
+        (lin (w & k & h & c) unfold follows in tt, lin (w & k & h & c) unfold follows in tt)
+
+  rest_in : (d H e c s : R) → 𝟘 ≤ d → d ≤ c * (s * s) → 𝟘 ≤ H → 𝟘 ≤ e → 𝟘 ≤ c → d ≤± (H + H + e + c) * (s * s)
+  rest_in = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ d k h e c.
+        let s = square (var 4) in
+        (lin (d & k & h ✕ s & e ✕ s & c ✕ s) unfold follows in tt,
+          lin (d & k & h ✕ s & e ✕ s & c ✕ s) unfold follows in tt)
+
+  -- 1/d is the greatest 1/h
+  greatest : (d e h w : R) → d * e ≡ 𝟙 → h * w ≡ 𝟙 → d ≤ h → 𝟘 ≤ w → 𝟘 ≤ e → w ≤ e
+  greatest = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ f g h w e.
+        lin (h ✕ (w ✕ e) & multiple (var 3) (of_≡ f) & multiple (var 1) (of_≡ g)) unfold follows in tt
+
+  -- the pace p, with p² q = a² and q at least C (t - a)
+  held : (p q C t a u z : R)
+      → p * p * q ≡ a * a → C * (t - a) ≤ q → u * u ≡ t - a → z * z ≡ C → 𝟘 ≤ a → a ≤ t
+      → p * z * u * (p * z * u) ≤ t * t
+  held = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h f g a k.
+        let p = var 0 in
+        let u = var 5 in
+        lin
+          (square p ✕ h & of_≡ e & multiple (p ⊗ p ⊗ var 2) (of_≡ f) & multiple (p ⊗ p ⊗ (u ⊗ u)) (of_≡ g) & a ✕ k
+            & square (var 3 ⊕ ⊖ (var 4)))
+          unfold follows in tt
+
+  freed : (p z u j w t : R) → z * j ≡ 𝟙 → u * w ≡ 𝟙 → 𝟘 ≤ j → 𝟘 ≤ w → p * z * u ≤ t → p ≤ t * j * w
+  freed = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f j w h.
+        let p = var 0 in
+        lin (h ✕ (j ✕ w) & multiple (p ⊗ (var 2 ⊗ var 4)) (of_≡ e) & multiple p (of_≡ f)) unfold follows in tt
+
+  no_more : (K x y : R) → 𝟘 ≤ K → 𝟘 ≤ x → K * neg (x + x) - K * neg (y + y) ≤ K * (y + y)
+  no_more = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ k x. lin (k ✕ x) unfold follows in tt
+
+  farther : (t a b : R) → a ≤ b → t - b ≤ t - a
+  farther = over (algebra R) 3 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  farther_times : (C t a b : R) → 𝟘 ≤ C → a ≤ b → C * (t - b) ≤ C * (t - a)
+  farther_times = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ c h. lin (c ✕ h) unfold follows in tt
+
+mod _ (r m l t C : ℝ) (late : 𝟙 < t) (some : 𝟘 < C)
+    (near : (a : ℝ) → 𝟙 ≤ a → a ≤ t → C * (t - a) ≤ quartic r m l a) where
+  z : ℝ
+  z = sqrt C
+
+  z-pos : 𝟘 < z
+  unfolding z
+  z-pos = sqrt-pos C some
+
+  j : ℝ
+  j = inv z (inr z-pos)
+
+  j₀ : 𝟘 ≤ j
+  unfolding j
+  j₀ = ≤_of_< _ _ (inv-pos z (inr z-pos) z-pos)
+
+  t₀ : 𝟘 ≤ t
+  t₀ = ≤_trans _ _ _ (zero-≤-one ℝ) (≤_of_< _ _ late)
+
+  K : ℝ
+  K = t * j
+
+  K₀ : 𝟘 ≤ K
+  unfolding K
+  K₀ = mul_nonneg _ _ t₀ j₀
+
+  h : ℝ → ℝ
+  h a = sqrt (t - a)
+
+  pub limit : ℝ
+  limit = K * (h 𝟙 + h 𝟙)
+
+  mod _ (b : ℝ) (hb : 𝟙 ≤ b) (before : b < t) where
+    gap : 𝟘 < t - b
+    gap = sub-pos b t before
+
+    d-pos : 𝟘 < h b
+    unfolding h
+    d-pos = sqrt-pos _ gap
+
+    e : ℝ
+    e = inv (h b) (inr d-pos)
+
+    e₀ : 𝟘 ≤ e
+    unfolding e
+    e₀ = ≤_of_< _ _ (inv-pos (h b) (inr d-pos) d-pos)
+
+    left : (a : ℝ) → In 𝟙 b a → In (t - b) (t - 𝟙) (t - a)
+    left a i = (farther t a b i.1, farther t 𝟙 a i.0)
+
+    h-in : (a : ℝ) → In 𝟙 b a → In (h b) (h 𝟙) (h a)
+    unfolding h
+    h-in a i = (sqrt_mono _ _ (left a i).0, sqrt_mono _ _ (left a i).1)
+
+    h₀ : (a : ℝ) → 𝟘 ≤ h a
+    unfolding h
+    h₀ a = sqrt_nonneg _
+
+    h² : (a : ℝ) → In 𝟙 b a → h a * h a ≡ t - a
+    unfolding h
+    h² a i = sqrt-mul-sqrt_of_nonneg _ (≤_trans _ _ _ (≤_of_< _ _ gap) (left a i).0)
+
+    -- 1/h, which is the slope of -2 h
+    w : ℝ → ℝ
+    w a = inv_from (h b) d-pos (h a)
+
+    unit : (a : ℝ) → In 𝟙 b a → h a * w a ≡ 𝟙
+    unfolding w
+    unit a i =
+        let k = inr (<_of_<_of_≤ _ _ _ d-pos (h-in a i).0) in
+        subst (λ x. h a * x ≡ 𝟙) (IsInv-inv_from (h b) (h 𝟙) d-pos (h a) k (h-in a i)) (mul-inv (h a) k)
+
+    w₀ : (a : ℝ) → In 𝟙 b a → 𝟘 ≤ w a
+    w₀ a i = ≤_of_< _ _ (pos_of_mul-pos (h a) (w a) (h₀ a) (subst (λ x. 𝟘 < x) (sym (unit a i)) (zero-lt-one ℝ)))
+
+    w-most : (a : ℝ) → In 𝟙 b a → w a ≤ e
+    unfolding e
+    w-most a i = greatest (h b) e (h a) (w a) (mul-inv (h b) (inr d-pos)) (unit a i) (h-in a i).0 (w₀ a i) e₀
+
+    steady-w : Uniform 𝟙 b w
+    unfolding w h
+    steady-w =
+        Uniform-after 𝟙 b (h b) (h 𝟙) (inv_from (h b) d-pos) h h-in
+          (Uniform-inv (h b) (h 𝟙) _ d-pos (IsInv-inv_from (h b) (h 𝟙) d-pos))
+          (Uniform-after 𝟙 b (t - b) (t - 𝟙) sqrt (λ a. t - a) left (Uniform-sqrt _ _)
+            (Uniform-add 𝟙 b (λ _. t) (λ a. neg a) (Uniform-const 𝟙 b t) (Uniform-neg 𝟙 b (λ a. a) (Uniform-id 𝟙 b))))
+
+    slope : Deriv 𝟙 b (λ a. neg (h a + h a)) w
+    slope = record {
+      bound = h 𝟙 + h 𝟙 + e + e * e * e;
+      value = λ a i. value_in (h a) (h 𝟙) e (e * e * e) (h₀ a) (h-in a i).1 e₀ (cube_nonneg e e₀);
+      slope = λ a i. slope_in (w a) (h 𝟙) e (e * e * e) (w₀ a i) (w-most a i) (h₀ 𝟙) (cube_nonneg e e₀);
+      rest = λ x y i k.
+        let u = h x in
+        let v = h y in
+        let far = width t x y u v (h² x i) (h² y k) in
+        let most : (u - v) * (u - v) * w x ≤ e * e * e * ((y - x) * (y - x)) =
+          subst (λ s. (u - v) * (u - v) * w x ≤ e * e * e * (s * s)) far
+            (≤_trans _ _ _
+              (subst (λ s. s ≤ (u - v) * (u + v) * ((u - v) * (u + v)) * (w x * w x * w x)) (sym (cubed u v (w x) (unit x i)))
+                (smaller (u - v) u v (w x) (h₀ x) (h₀ y) (w₀ x i)))
+              (steeper ((u - v) * (u + v)) (w x) e (w₀ x i) (w-most x i))) in
+        subst (λ s. s ≤± (h 𝟙 + h 𝟙 + e + e * e * e) * ((y - x) * (y - x)))
+          (sym (bend t x y u v (w x) (h² x i) (h² y k) (unit x i)))
+          (rest_in _ (h 𝟙) e (e * e * e) (y - x) (bent_down u v (w x) (w₀ x i)) most (h₀ 𝟙) e₀ (cube_nonneg e e₀));
+    }
+
+    -- the universe grows to the size b
+    c-pos : 𝟘 < C * (t - b)
+    c-pos = mul-pos _ _ some gap
+
+    away : (a : ℝ) → In 𝟙 b a → C * (t - b) ≤ quartic r m l a
+    away a i =
+        ≤_trans _ _ _ (farther_times C t a b (≤_of_< _ _ some) i.1)
+          (near a i.0 (≤_trans _ _ _ i.1 (≤_of_< _ _ before)))
+
+    p : ℝ → ℝ
+    p = pace r m l (C * (t - b)) c-pos
+
+    slower : (a : ℝ) → In 𝟙 b a → p a ≤ K * w a
+    unfolding p K j z
+    slower a i =
+        let a₀ = ≤_trans _ _ _ (zero-≤-one ℝ) i.0 in
+        let k = ≤_trans _ _ _ i.1 (≤_of_< _ _ before) in
+        let p₀ = pace_nonneg r m l (C * (t - b)) c-pos 𝟙 b (zero-≤-one ℝ) hb away a i in
+        let sq = solves r m l (C * (t - b)) c-pos 𝟙 b (zero-≤-one ℝ) hb away a i in
+        freed (p a) z (h a) j (w a) t (mul-inv z (inr z-pos)) (unit a i) j₀ (w₀ a i)
+          (Order.≤_of_squares (algebra ℝ) _ _ t₀
+            (held (p a) (quartic r m l a) C t a (h a) z sq (near a i.0 k) (h² a i)
+              (sqrt-mul-sqrt_of_nonneg C (≤_of_< _ _ some)) a₀ k))
+
+    pub arrives : (time : ℝ) × Takes r m l 𝟙 b time × (time ≤ limit)
+    unfolding p limit
+    arrives =
+        let even = steady r m l (C * (t - b)) c-pos 𝟙 b (zero-≤-one ℝ) hb away in
+        let even' = Uniform-mul 𝟙 b (λ _. K) w hb (Uniform-const 𝟙 b K) steady-w in
+        (∫ 𝟙 b p hb even, takes r m l (C * (t - b)) c-pos 𝟙 b (zero-≤-one ℝ) hb away _ refl,
+          ≤_trans _ _ _ (∫_mono 𝟙 b p (λ a. K * w a) hb even even' slower)
+            (subst (λ x. x ≤ K * (h 𝟙 + h 𝟙))
+              (sym (fundamental 𝟙 b (λ a. K * neg (h a + h a)) (λ a. K * w a) hb even' (scaled K slope)))
+              (no_more K (h b) (h 𝟙) K₀ (h₀ b))))

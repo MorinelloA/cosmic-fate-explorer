@@ -1,0 +1,328 @@
+-- A test on whole numbers for a box of universes. If it passes, every universe of the box stops expanding and turns back.
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs use TurnsBack, fraction
+use Rattle.kernel.specs.Lemmas.Arriving as Arriving
+from Rattle.kernel.specs.Lemmas.Numbers use both, clear, clear_both, fraction_nonneg, next_whole, not_more, one_more
+from Rattle.kernel.specs.Lemmas.Rate use in_box, less, more, quartic, quartic-whole, scale_up
+from Rattle.kernel.specs.Lemmas.Time use back_down
+from reals.Analysis.Deriv use constant, plus, power, scaled
+from reals.Analysis.Root use Increasing, preimage
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use
+    In, OrderedField, inv, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, <_of_gap, <_trans, algebra, fold-rat, mul-inv, mul-one, mul-pos, mul_comm, rat_mono, reify, ≤_of_<,
+    ≤_trans
+from reals.Field.Size use mul_cancel, whole-add, whole-mul, whole-pos, whole_mono, whole_nonneg, ½-pos
+from reals.Field.Strict use
+    inv-lt-inv, inv-pos, inv_anti, inv_unique, pos_of_mul-pos, sub-pos, zero-lt-one, ^-pos
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+from reals.Rational.RatLaws use leb→≤
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr
+from std.Path use ap, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- ---- one universe
+-- Below, s stands for 1/a, u for 1/w and k for the curvature. Seen as a function of s, E² is
+-- r s⁴ + m s³ + k s² + l, and 1/s² times its slope grows with s.
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- a⁵ times how fast E² falls with a
+  abbrev pub fall : (r m l a : R) → R
+  fall r m l a = rat (4 // 1) * r + rat (3 // 1) * (m * a) + rat (2 // 1) * ((𝟙 - r - m - l) * a ^ 2)
+
+  -- from u on, E² grows with s by at least this much
+  rises : (r m k l u x y : R)
+      → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ u → u ≤ x → x ≤ y
+      → r * x ^ 4 + m * x ^ 3 + k * x ^ 2 + l
+          + (y - x) * (½ * (x + y) * (rat (4 // 1) * (r * u ^ 2) + rat (3 // 1) * (m * u) + rat (2 // 1) * k))
+        ≤ r * y ^ 4 + m * y ^ 3 + k * y ^ 2 + l
+  rises = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m z p d.
+        lin (r ✕ (d ✕ ((z & p & d) ✕ ((p & d) ✕ (z & p & d)))) & m ✕ (d ✕ ((z & p & d) ✕ (p & d))))
+          unfold follows in tt
+
+  fall_scaled : (r m l w u : R)
+      → w * u ≡ 𝟙
+      → rat (4 // 1) * (r * u ^ 2) + rat (3 // 1) * (m * u) + rat (2 // 1) * (𝟙 - r - m - l)
+        ≡ u ^ 2 * fall r m l w
+  fall_scaled = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e.
+        let k = con Q.𝟙 ⊕ ⊖ (var 0) ⊕ ⊖ (var 1) ⊕ ⊖ (var 2) in
+        let u = var 4 in
+        let p = var 3 ⊗ u in
+        to_≡
+          (lin (multiple (con (3 // 1) ⊗ (var 1 ⊗ u) ⊕ con (2 // 1) ⊗ (k ⊗ (con Q.𝟙 ⊕ p))) (of_≡ e))
+            unfold follows in tt)
+
+  not_above : (z q : R) → 𝟘 ≤ z → q ≤ 𝟘 → z * q ≤ 𝟘
+  not_above = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ z q. lin (z ✕ q) unfold follows in tt
+
+  today : (r m l : R) → r * 𝟙 ^ 4 + m * 𝟙 ^ 3 + (𝟙 - r - m - l) * 𝟙 ^ 2 + l ≡ 𝟙
+  today = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  -- the turnaround is strictly later than today
+  strictly : (r m l s : R)
+      → r * s ^ 4 + m * s ^ 3 + (𝟙 - r - m - l) * s ^ 2 + l ≡ 𝟘
+      → (𝟙 - s) * (r * (𝟙 + s) * (𝟙 + s * s) + m * (𝟙 + s + s * s) + (𝟙 - r - m - l) * (𝟙 + s)) ≡ 𝟙
+  strictly = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+  pulled_back : (r m k l u s : R)
+      → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ u → u ≤ s
+      → r * s ^ 4 + m * s ^ 3 + k * s ^ 2 + l ≡ 𝟘
+      → l - ½ * (m * s ^ 3) - r * s ^ 4
+          + ½ * (s * s) * (rat (4 // 1) * (r * u ^ 2) + rat (3 // 1) * (m * u) + rat (2 // 1) * k)
+        ≤ 𝟘
+  pulled_back = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m z p e.
+        lin (r ✕ (square (var 5) ✕ (p ✕ (z & p))) & m ✕ (square (var 5) ✕ p) & of_≡ e) unfold follows in tt
+
+  sum-pos : (x y : R) → 𝟘 ≤ x → 𝟘 < y → 𝟘 < x + y
+  sum-pos x y h k = <_of_<_of_≤ _ _ _ k (go x y h)
+    where
+      go : (x y : R) → 𝟘 ≤ x → y ≤ x + y
+      go = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  nonneg_gap : (s : R) → s ≤ 𝟙 → 𝟘 ≤ 𝟙 - s
+  nonneg_gap = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  there_and_back : (x y : R) → x + (y - x) ≤ y
+  there_and_back = over (algebra R) 2 _ λ ρ. simp reify (decide unfold follows in tt)
+
+  -- a⁴ E² (called Q) at the size a = 1/i on the way to the turnaround t = 1/s, where F is E² at a and q is from above
+  climb : (a i s t q F Q : R)
+      → a * i ≡ 𝟙 → t * s ≡ 𝟙 → 𝟘 + (i - s) * (½ * (s + i) * q) ≤ F → a ^ 4 * F ≡ Q
+      → 𝟙 ≤ a → a ≤ t → 𝟘 ≤ s → 𝟘 ≤ q
+      → ½ * (q * s) * (t - a) ≤ Q
+  climb = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e g f h b d s q.
+        let a = var 0 in
+        let aa = a ⊗ a in
+        let ai = a ⊗ var 1 in
+        let half = con (1 // 2) in
+        let c = square (a ⊕ ⊖ (con Q.𝟙)) in
+        lin
+          (square aa ✕ f & of_≡ h
+            & multiple (half ⊗ var 4 ⊗ aa ⊗ (ai ⊕ con Q.𝟙)) (of_≡ e)
+            & multiple (half ⊗ var 4 ⊗ aa ⊗ (a ⊗ var 2 ⊕ con Q.𝟙)) (of_≡ g)
+            & (q ✕ s ✕ d) ✕ (b & c) & (q ✕ s ✕ d) ✕ (s ✕ (b & c & b ✕ c)) & (q ✕ s ✕ d) ✕ s)
+          unfold follows in tt
+
+  fall_in_box : (r m l r' m' l' w : R)
+      → r ≤ r' → m ≤ m' → l ≤ l' → rat (3 // 2) ≤ w → fall r' m' l' w ≤ fall r m l w
+  fall_in_box = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m l h.
+        let b = var 6 ⊕ ⊖ (con (3 // 2)) in
+        lin (r ✕ (h & square b) & r & m ✕ (h & square b) & l ✕ square (var 6)) unfold follows in tt
+
+-- The size w ≥ 1 can't be reached, and E² still falls there.
+pub turns : (r m l w : ℝ)
+    → 𝟘 ≤ r → 𝟘 ≤ m → 𝟙 ≤ w → quartic r m l w ≤ 𝟘 → 𝟘 < fall r m l w → TurnsBack r m l
+turns r m l w hr hm hw halts falls =
+    let w-pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) hw in
+    let u : ℝ = inv w (inr w-pos) in
+    let u-pos : 𝟘 < u = inv-pos w (inr w-pos) w-pos in
+    let uw : w * u ≡ 𝟙 = mul-inv w (inr w-pos) in
+    let k : ℝ = 𝟙 - r - m - l in
+    let one : inv 𝟙 (inr (zero-lt-one ℝ)) ≡ 𝟙 = inv_unique 𝟙 𝟙 _ (mul-one 𝟙) in
+    let u≤1 : u ≤ 𝟙 =
+      subst (λ z. u ≤ z) one (inv_anti 𝟙 w (inr (zero-lt-one ℝ)) (inr w-pos) (zero-lt-one ℝ) hw) in
+    let q : ℝ = rat (4 // 1) * (r * u ^ 2) + rat (3 // 1) * (m * u) + rat (2 // 1) * k in
+    let q-pos : 𝟘 < q =
+      subst (λ z. 𝟘 < z) (sym (fall_scaled r m l w u uw)) (mul-pos _ _ (^-pos u 2 u-pos) falls) in
+    let f : ℝ → ℝ = λ s. r * s ^ 4 + m * s ^ 3 + k * s ^ 2 + l in
+    let up : Increasing u 𝟙 f = λ x y i j h.
+      let x-pos = <_of_<_of_≤ _ _ _ u-pos i.0 in
+      <_of_gap (f x) (f y) _
+        (mul-pos _ _ (sub-pos x y h)
+          (mul-pos _ _ (mul-pos ½ _ (½-pos ℝ) (sum-pos x y (≤_of_< _ _ x-pos) (<_trans _ _ _ x-pos h))) q-pos))
+        (rises r m k l u x y hr hm (≤_of_< _ _ u-pos) i.0 (≤_of_< _ _ h)) in
+    let low : f u ≤ 𝟘 =
+      subst (λ z. z ≤ 𝟘) (sym (scale_up r m l w u uw)) (not_above _ _ (≤_of_< _ _ (^-pos u 4 u-pos)) halts) in
+    let high : 𝟘 ≤ f 𝟙 = subst (λ z. 𝟘 ≤ z) (sym (today r m l)) (≤_of_< _ _ (zero-lt-one ℝ)) in
+    let (s, inside, root) =
+      preimage u 𝟙 f _
+        (plus (plus (plus (scaled r (power 3)) (scaled m (power 2))) (scaled k (power 1))) (constant l)) up u≤1 𝟘
+        (low, high) in
+    let s-pos : 𝟘 < s = <_of_<_of_≤ _ _ _ u-pos inside.0 in
+    let t : ℝ = inv s (inr s-pos) in
+    let back-again : (pos : 𝟘 < t) → inv t (inr pos) ≡ s = λ pos.
+      inv_unique t s (inr pos) (mul_comm t s ∙ mul-inv s (inr s-pos)) in
+    let gap : ℝ = r * (𝟙 + s) * (𝟙 + s * s) + m * (𝟙 + s + s * s) + k * (𝟙 + s) in
+    let product : (𝟙 - s) * gap ≡ 𝟙 = strictly r m l s root in
+    let gap-pos : 𝟘 < gap =
+      pos_of_mul-pos (𝟙 - s) gap (nonneg_gap s inside.1) (subst (λ z. 𝟘 < z) (sym product) (zero-lt-one ℝ)) in
+    let s<1 : s < 𝟙 =
+      <_of_gap s 𝟙 (𝟙 - s)
+        (pos_of_mul-pos gap (𝟙 - s) (≤_of_< _ _ gap-pos)
+          (subst (λ z. 𝟘 < z) (sym (mul_comm gap (𝟙 - s) ∙ product)) (zero-lt-one ℝ)))
+        (there_and_back s 𝟙) in
+    let t-pos : 𝟘 < t = inv-pos s (inr s-pos) s-pos in
+    let late : 𝟙 < t = subst (λ z. z < t) one (inv-lt-inv s 𝟙 (inr s-pos) (inr (zero-lt-one ℝ)) s-pos s<1) in
+    let C : ℝ = ½ * (q * s) in
+    let C-pos : 𝟘 < C = mul-pos ½ _ (½-pos ℝ) (mul-pos q s q-pos s-pos) in
+    let near : (a : ℝ) → 𝟙 ≤ a → a ≤ t → C * (t - a) ≤ quartic r m l a = λ a h before.
+      let pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) h in
+      let i : ℝ = inv a (inr pos) in
+      let s≤i : s ≤ i = subst (λ z. z ≤ i) (back-again t-pos) (inv_anti a t (inr pos) (inr t-pos) pos before) in
+      climb a i s t q (f i) (quartic r m l a) (mul-inv a (inr pos)) (mul_comm t s ∙ mul-inv s (inr s-pos))
+        (subst (λ z. z + (i - s) * (½ * (s + i) * q) ≤ f i) root
+          (rises r m k l u s i hr hm (≤_of_< _ _ u-pos) inside.0 s≤i))
+        (back_down a i (quartic r m l a) (f i) (mul-inv a (inr pos)) (scale_up r m l a i (mul-inv a (inr pos)))) h
+        before (≤_of_< _ _ s-pos) (≤_of_< _ _ q-pos) in
+    record {
+      turnaround = t;
+      larger = late;
+      limit = Arriving.limit r m l t C late C-pos near;
+      reaches = Arriving.arrives r m l t C late C-pos near;
+      stops = λ pos. ap f (back-again pos) ∙ root;
+      slows_down = λ pos.
+        subst (λ z. l - ½ * (m * z ^ 3) - r * z ^ 4 < 𝟘) (sym (back-again pos))
+          (<_of_gap _ _ _ (mul-pos _ _ (mul-pos ½ _ (½-pos ℝ) (mul-pos s s s-pos s-pos)) q-pos)
+            (pulled_back r m k l u s hr hm (≤_of_< _ _ u-pos) inside.0 root))
+    }
+
+-- ---- a box
+-- With the least radiation, the least matter and the most Λ, the universe stops before the size w, and with the most of all
+-- three, E² still falls there.
+pub turns_in_box : (r₁ r₂ m₁ m₂ l₂ w : ℝ)
+    → 𝟘 ≤ r₁ → 𝟘 ≤ m₁ → rat (3 // 2) ≤ w
+    → quartic r₁ m₁ l₂ w ≤ 𝟘
+    → 𝟘 < fall r₂ m₂ l₂ w
+    → (r m l : ℝ) → In r₁ r₂ r → In m₁ m₂ m → l ≤ l₂ → TurnsBack r m l
+unfolding Q.leb ◌//◌
+turns_in_box r₁ r₂ m₁ m₂ l₂ w hr hm hw halts falls r m l ir im hl =
+    let w-late : 𝟙 ≤ w = ≤_trans _ _ _ (rat_mono ℝ Q.𝟙 (3 // 2) (leb→≤ Q.𝟙 (3 // 2) tt)) hw in
+    turns r m l w (≤_trans _ _ _ hr ir.0) (≤_trans _ _ _ hm im.0) w-late
+      (≤_trans _ _ _ (in_box r₁ m₁ l₂ r m l w ir.0 im.0 hl w-late) halts)
+      (<_of_<_of_≤ _ _ _ falls (fall_in_box r m l r₂ m₂ l₂ w ir.1 im.1 hl hw))
+
+-- ---- every Λ below zero, if radiation and matter are at most critical
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- with n = -Λ and i = 1/n, the universe can't reach the size 1 + i
+  out_of_reach : (r m n i : R) → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ i → n * i ≡ 𝟙 → quartic r m (neg n) (𝟙 + i) ≤ 𝟘
+  out_of_reach = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m h e.
+        let i = var 3 in
+        let w = con (1 // 1) ⊕ i in
+        lin
+          (multiple (⊖ (w ⊗ w ⊗ (con (2 // 1) ⊕ i))) (of_≡ e) & r ✕ (h & square i) & m ✕ (h & square i) & h
+            & square i & h ✕ square i & square w & h ✕ square w)
+          unfold follows in tt
+
+  still_falling : (r m n i : R)
+      → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ n → 𝟘 ≤ i → r + m ≤ 𝟙 → 𝟙 ≤ fall r m (neg n) (𝟙 + i)
+  still_falling = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m n h d.
+        let i = var 3 in lin (r & m & m ✕ h & n & d & (n & d) ✕ (h & square i)) unfold follows in tt
+
+  twice_neg : (l : R) → neg (𝟘 - l) ≡ l
+  twice_neg = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  later : (i : R) → 𝟘 ≤ i → 𝟙 ≤ 𝟙 + i
+  later = over (algebra R) 1 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  at_most_one : (U r m r' m' : R)
+      → 𝟘 ≤ U → r' ≤ r → m' ≤ m → U * r + U * m ≤ U → U * (r' + m') ≤ U * 𝟙
+  at_most_one = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u h k s. lin (u ✕ h & u ✕ k & s) unfold follows in tt
+
+negative : (r m l : ℝ) → 𝟘 ≤ r → 𝟘 ≤ m → r + m ≤ 𝟙 → l < 𝟘 → TurnsBack r m l
+negative r m l hr hm h below =
+    let n : ℝ = 𝟘 - l in
+    let some : 𝟘 < n = sub-pos l 𝟘 below in
+    let i : ℝ = inv n (inr some) in
+    let hi : 𝟘 ≤ i = ≤_of_< _ _ (inv-pos n (inr some) some) in
+    subst (λ z. TurnsBack r m z) (twice_neg l)
+      (turns r m (neg n) (𝟙 + i) hr hm (later i hi) (out_of_reach r m n i hr hm hi (mul-inv n (inr some)))
+        (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (still_falling r m n i hr hm (≤_of_< _ _ some) hi h)))
+
+pub below_zero : (u r m : ℕ) → 0 <ₙ u → r +ₙ m ≤ₙ u
+    → (r' m' l' : ℝ)
+    → 𝟘 ≤ r' → r' ≤ fraction r u
+    → 𝟘 ≤ m' → m' ≤ fraction m u
+    → l' < 𝟘
+    → TurnsBack r' m' l'
+below_zero u r m hu h r' m' l' r₀ hr m₀ hm =
+    negative r' m' l' r₀ m₀
+      (mul_cancel (whole u) _ _ (whole-pos ℝ u hu)
+        (at_most_one (whole u) (fraction r u) (fraction m u) r' m' (whole_nonneg ℝ u) hr hm
+          (subst₂ (λ x y. x + y ≤ whole u) (sym (clear r u hu)) (sym (clear m u hu))
+            (subst (λ x. x ≤ whole u) (whole-add r m) (whole_mono ℝ _ _ h)))))
+
+-- ---- the test: Λ is at most (x - y)/u, and the hint is the size p/q
+-- u q² times `fall` is the difference of these two.
+abbrev pub rising : (u r m y p q : ℕ) → ℕ
+rising u r m y p q = 4 *ₙ r *ₙ (q *ₙ q) +ₙ 3 *ₙ m *ₙ (p *ₙ q) +ₙ 2 *ₙ (u +ₙ y) *ₙ (p *ₙ p)
+
+abbrev pub sinking : (r m x p : ℕ) → ℕ
+sinking r m x p = 2 *ₙ (r +ₙ m +ₙ x) *ₙ (p *ₙ p)
+
+abbrev pub Stops : (u r₁ r₂ m₁ m₂ x y p q : ℕ) → Type 0
+Stops u r₁ r₂ m₁ m₂ x y p q =
+    (3 *ₙ q ≤ₙ 2 *ₙ p)
+    × (more u r₁ m₁ x y q p ≤ₙ less r₁ m₁ x y q p)
+    × (sinking r₂ m₂ x p <ₙ rising u r₂ m₂ y p q)
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  late : (Q a P : R) → Q * a ≡ P → rat (3 // 1) * Q ≤ rat (2 // 1) * P → Q * rat (3 // 2) ≤ Q * a
+  late = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ e h. lin (of_≡ e & h) unfold follows in tt
+
+  fall-whole : (U q a P r m l A B X Y : R)
+      → q * a ≡ P → U * r ≡ A → U * m ≡ B → U * l ≡ X - Y
+      → U * (q * q) * fall r m l a
+        ≡ rat (4 // 1) * A * (q * q) + rat (3 // 1) * B * (P * q) + rat (2 // 1) * (U + Y) * (P * P)
+          - rat (2 // 1) * (A + B + X) * (P * P)
+  fall-whole = over (algebra R) 11 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f g h.
+        let U = var 0 in
+        let q = var 1 in
+        let P = var 3 in
+        let qa = q ⊗ var 2 in
+        let k = U ⊗ (con Q.𝟙 ⊕ ⊖ (var 4) ⊕ ⊖ (var 5) ⊕ ⊖ (var 6)) in
+        let two = con (2 // 1) in
+        to_≡
+          (lin
+            (multiple (con (3 // 1) ⊗ (U ⊗ var 5 ⊗ q) ⊕ two ⊗ (k ⊗ (qa ⊕ P))) (of_≡ e)
+              & multiple (con (4 // 1) ⊗ (q ⊗ q) ⊕ ⊖ (two ⊗ (P ⊗ P))) (of_≡ f)
+              & multiple (con (3 // 1) ⊗ (P ⊗ q) ⊕ ⊖ (two ⊗ (P ⊗ P))) (of_≡ g)
+              & multiple (⊖ (two ⊗ (P ⊗ P))) (of_≡ h))
+            unfold follows in tt)
+
+mod _ (u r m x y p q : ℕ) (hu : 0 <ₙ u) (hq : 0 <ₙ q) where
+  fall_is : whole (u *ₙ (q *ₙ q)) * fall (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q)
+      ≡ whole (rising u r m y p q) - whole (sinking r m x p)
+  fall_is =
+      simp (whole-mul, whole-add)
+        (fall-whole (whole u) (whole q) (fraction p q) (whole p) (fraction r u) (fraction m u)
+          (fraction x u - fraction y u) (whole r) (whole m) (whole x) (whole y) (clear p q hq) (clear r u hu)
+          (clear m u hu) (clear_both x y u hu))
+
+  falling : sinking r m x p <ₙ rising u r m y p q
+      → 𝟘 < fall (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q)
+  falling h =
+      pos_of_mul-pos (whole (u *ₙ (q *ₙ q))) _ (whole_nonneg ℝ _)
+        (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (one_more _ _ _ _ fall_is (next_whole _ _ h)))
+
+  halted : more u r m x y q p ≤ₙ less r m x y q p
+      → quartic (fraction r u) (fraction m u) (fraction x u - fraction y u) (fraction p q) ≤ 𝟘
+  halted h =
+      mul_cancel (whole (u *ₙ (q *ₙ q *ₙ (q *ₙ q)))) _ 𝟘
+        (whole-pos ℝ _ (both u _ hu (both _ _ (both q q hq hq) (both q q hq hq))))
+        (not_more _ _ _ _ (quartic-whole u r m x y q p hu hq) (whole_mono ℝ _ _ h))
+
+pub stops : (u r₁ r₂ m₁ m₂ x y p q : ℕ) → 0 <ₙ u → 0 <ₙ q → Stops u r₁ r₂ m₁ m₂ x y p q
+    → (r m l : ℝ)
+    → In (fraction r₁ u) (fraction r₂ u) r
+    → In (fraction m₁ u) (fraction m₂ u) m
+    → l ≤ fraction x u - fraction y u
+    → TurnsBack r m l
+stops u r₁ r₂ m₁ m₂ x y p q hu hq h =
+    turns_in_box _ _ _ _ _ (fraction p q) (fraction_nonneg r₁ u) (fraction_nonneg m₁ u)
+      (mul_cancel (whole q) _ _ (whole-pos ℝ q hq)
+        (late (whole q) (fraction p q) (whole p) (clear p q hq)
+          (subst₂ (λ x y. x ≤ y) (whole-mul 3 q) (whole-mul 2 p) (whole_mono ℝ _ _ h.0))))
+      (halted u r₁ m₁ x y p q hu hq h.1) (falling u r₂ m₂ x y p q hu hq h.2)

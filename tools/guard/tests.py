@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -171,23 +172,39 @@ ERROR: Build did NOT complete successfully
 """
 
     def test_the_complaints_about_one_target(self):
-        self.assertEqual(kernel.complaints(self.LOG, "//:kernel"), {"at_most returns-clause-exact"})
-        self.assertEqual(kernel.complaints(self.LOG, "//probe"),
+        nowhere = Path("nowhere")
+        self.assertEqual(kernel.complaints(self.LOG, "//:kernel", nowhere), {"at_most returns-clause-exact"})
+        self.assertEqual(kernel.complaints(self.LOG, "//probe", nowhere),
                          {"part-two returns-clause-small", "part-two two-ends", "probe/proofs/Guarantee.antt"})
-        self.assertEqual(kernel.complaints(self.LOG, "//other"), set())
+        self.assertEqual(kernel.complaints(self.LOG, "//other", nowhere), set())
+
+    def test_an_error_in_a_proof_by_hand_leaves_its_goal_open(self):
+        proofs = ("from A use b\n\nmod _ where\n\n-- a comment\npub part-two-returns-clause-small {l} : goal {l}\n"
+                  "part-two-returns-clause-small known =\n    wrong known\n\nhelper : A\nhelper = b\n\npub f-returns : goal\nf-returns = b\n")
+        for line, complaint in [(6, "part-two returns-clause-small"), (8, "part-two returns-clause-small"), (9, "part-two returns-clause-small"),
+                                (11, "helper"), (13, "f returns"), (14, "f returns"), (1, "from"), (3, "mod")]:
+            with self.subTest(line=line), tempfile.TemporaryDirectory() as folder:
+                Path(folder, "proofs").mkdir()
+                Path(folder, "proofs/Lib.antt").write_text(proofs, encoding="utf-8")
+                log = f"ERROR: Checking the theorem of //:kernel failed\nerror: it has no field `a`\n  --> proofs/Lib.antt:{line}:5\n"
+                self.assertEqual(kernel.complaints(log, "//:kernel", Path(folder)), {"proofs/Lib.antt", complaint})
+                for hidden in ("{-\nf-returns\n-}\n", 'text = "\nf-returns\n"\n'):
+                    Path(folder, "proofs/Lib.antt").write_text(hidden * 9 + proofs, encoding="utf-8")
+                    self.assertEqual(kernel.complaints(log, "//:kernel", Path(folder)), {"proofs/Lib.antt"}, "only looks like a name")
 
     def test_a_damage_counts_only_for_the_right_reason(self):
         class Bazel:
             """The honest contract says A. A build says what `answers` has for the damaged text."""
             log = ""
             def refusal(self, target):
-                check, goals, self.contract = answers[Path(self.folder, "file").read_text(encoding="utf-8")]
+                check, goals, self.contract = answers[Path(self.folder, "src/lib.rt").read_text(encoding="utf-8")]
                 self.log = f"ERROR: Checking the theorem of {target}:{target[2:]} failed\nerror: `f` has goals\n" + goals
                 return check and Fault(check, "")
 
+        honest = {"src/lib.rt": "fn f()\n    ensures one { A }\n{\n    good\n}\n\nfn g()\n    ensures one { A }\n{\n    fine\n}\n", "f.antt": "f = good\n"}
         right = "    goal returns-clause-one, line 1 : A\n"
         wanted = {("C15", "//it", "f returns-clause-one")}
-        damage = kernel.Damage("C15", "f is wrong", "file", "good", "bad", "//it")
+        damage = kernel.Damage("C15", "f is wrong", "src/lib.rt", "good", "bad", "//it")
         for reason, damages, answer, faults in [
             ("the clause fails", [damage], ("C2", right, "A"), []),
             ("nothing fails", [damage], (None, "", "A"), ["C15", "C15"]),
@@ -197,30 +214,140 @@ ERROR: Build did NOT complete successfully
             ("a damage for another check", [damage._replace(check="C10")], ("C2", right, "B"), ["C10", "C15"]),
             ("a damage to another target", [damage._replace(stops="//that")], ("C2", right, "A"), ["C15", "C15"]),
             ("there is no damage", [], None, ["C15"]),
+            ("the proof is damaged, and not the body", [damage._replace(file="f.antt")], ("C2", right, "A"), ["C15", "C15"]),
+            ("a new proof comes with it", [damage._replace(proof=("f.antt", "good", "bad"))], ("C2", right, "A"), ["C15", "C15"]),
+            ("another function is damaged", [damage._replace(old="fine")], ("C2", right, "A"), ["C15", "C15"]),
+            ("the header is damaged, and not the body", [damage._replace(old="f()", new="f(a: u8)")], ("C2", right, "A"), ["C15", "C15"]),
         ]:
             with (self.subTest(reason), tempfile.TemporaryDirectory() as folder,
                   mock.patch.object(kernel, "contract_files", lambda bazel: getattr(bazel, "contract", "A"))):
-                answers = {"bad": answer}
+                answers = {honest["src/lib.rt"].replace(one.old, one.new): answer for one in damages}
                 bazel = Bazel()
                 bazel.folder = Path(folder)
-                Path(folder, "file").write_text("good", encoding="utf-8")
+                Path(folder, "src").mkdir()
+                for name, text in honest.items():
+                    Path(folder, name).write_text(text, encoding="utf-8")
                 found = quiet(lambda: list(kernel.damage_faults(bazel, damages, wanted)))
                 self.assertEqual([fault.check for fault in found], faults, found)
-                self.assertEqual(Path(folder, "file").read_text(encoding="utf-8"), "good", "the damage stays")
+                self.assertEqual(Path(folder, "src/lib.rt").read_text(encoding="utf-8"), honest["src/lib.rt"], "the damage stays")
+
+    def test_what_a_damage_changes(self):
+        source = """const K: u8 = 1;
+
+/// Returns its argument
+fn f(a: u8) -> u8
+    ensures { result ≡ a }
+{
+    let b = a;
+
+    b
+}
+
+// ---- Another part
+
+#[inline]
+pub fn g<level i>(
+    a: u8,
+) -> u8
+where
+    i >= 1,
+    ensures {
+        result ≡ 3
+    }
+{
+    3
+}
+"""
+        body, header, neither = ("f", "body"), ("f", "header"), ("", "")
+        damage = kernel.Damage("C15", "", "src/lib.rt", "", "", "//it")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "src/lib.rt")
+            path.parent.mkdir()
+            path.write_text(source, encoding="utf-8")
+            for old, new, place in [
+                ("b = a", "b = 0", body), ("\n    b\n", "\n    0\n", body), ("    let b = a;\n\n    b", "    0", body), ("{\n    let b", "{\n    let c", body),
+                ("    3\n", "    4\n", ("g", "body")), ("result ≡ a", "result ≡ 0", header), ("    ensures { result ≡ a }\n", "", header),
+                ("(a: u8)", "(a: u16)", header), ("        result ≡ 3", "        result ≡ 4", ("g", "header")), ("i >= 1", "i >= 2", ("g", "header")),
+                ("K: u8 = 1", "K: u8 = 2", neither), ("const K", "static K", neither), ("its argument", "nothing", neither), ("fn f", "fn h", neither),
+                ("    3\n}", "    3", neither), ("    3\n", "    3\n}\n\nfn h() -> u8\n{\n    4\n", neither), ("    3\n", "4\n", neither),
+                ("ensures { result ≡ a }\n{\n    let b = a;", "{\n    let b = 0;", neither), ("#[inline]", "", neither), ("no such text", "", neither),
+                ("    b\n}\n\n// ---- Another", "    0\n}\n\n// ---- The other", neither),
+                (source[:source.index("= a;")], source[:source.index("= a;")].replace("1", "2").replace("let b", "let c"), neither),
+            ]:
+                with self.subTest(old, new=new):
+                    self.assertEqual(damage._replace(old=old, new=new).place(Path(folder)), place)
+            for odd in ("fn f() -> u8\n    ensures\n{\n    a ≡ a\n}\n{\n    3\n}\n", "fn f() -> u8\n    ensures\n{\n    a ≡ a\n}\n// then\n    { 3 }\n",
+                        "fn f() -> u8\n    ensures\n{\n    a ≡ a\n} {\n    3\n}\n", "fn f() -> u8\n    ensures\n{\n    a ≡ a\n}\n/* */ {\n    3\n}\n",
+                        "fn f() -> u8\n    ensures\n{\n    a ≡ a\n}\nensures one { 3 ≡ 3 }\n{\n    3\n}\n",
+                        "fn  f() -> u8\n{\n    a ≡ a\n}\n", "    fn f() -> u8\n{\n    a ≡ a\n}\n", "fn f() -> u8 { a ≡ a }\n"):
+                with self.subTest(odd):
+                    path.write_text(odd, encoding="utf-8")
+                    self.assertEqual(damage._replace(old="a ≡ a", new="a ≡ a + 1").place(Path(folder)), neither, "is this a contract or a body?")
+            path.write_text("fn f() -> u8 { 3 }\nfn g()\n{\n    a ≡ a\n}\n", encoding="utf-8")
+            self.assertEqual(damage._replace(old="a ≡ a", new="a ≡ a + 1").place(Path(folder)), ("g", "body"), "this isn't in f")
+            for name, function in [("src/main.rt", "f"), ("src/part.rt", "part-f"), ("canaries/x/src/part/more.rt", "part-more-f")]:
+                Path(folder, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(folder, name).write_text(source, encoding="utf-8")
+                self.assertEqual(damage._replace(file=name, old="b = a", new="b = 0").place(Path(folder)), (function, "body"))
+
+    def test_a_damage_with_its_proof(self):
+        damage = kernel.Damage("C10", "the claim says less", "lib.rt", "a claim", "a weak claim", "//probe", ("Lib.antt", "a proof", "another proof"))
+        same_file = damage._replace(proof=("lib.rt", "a proof", "another proof"))
+        with tempfile.TemporaryDirectory() as folder:
+            honest = {"lib.rt": "a claim, a proof", "Lib.antt": "a proof"}
+            now = lambda: {name: Path(folder, name).read_text(encoding="utf-8") for name in honest}
+            for name, text in honest.items():
+                Path(folder, name).write_text(text, encoding="utf-8")
+            with damage.done(Path(folder)):
+                self.assertEqual(now(), {"lib.rt": "a weak claim, a proof", "Lib.antt": "another proof"})
+            self.assertEqual(now(), honest)
+            with same_file.done(Path(folder)):
+                self.assertEqual(now(), {"lib.rt": "a weak claim, another proof", "Lib.antt": "a proof"})
+            self.assertEqual(now(), honest)
+            for wrong in (damage._replace(old="no claim"), damage._replace(proof=("Lib.antt", "no proof", "")), damage._replace(old="a")):
+                with self.subTest(wrong), self.assertRaises(SystemExit), wrong.done(Path(folder)):
+                    pass
+                self.assertEqual(now(), honest)
+
+    def test_the_examples_have_to_be_right(self):
+        """This program says yes to everything but `quiet`."""
+        for examples, exists, faults in [
+            ("one = yes\ntwo = yes\n", True, 0), ("one = yes\ntwo = no\n", True, 1), ("quiet = yes\n", True, 1), ("quiet = yes\ntwo = yes\n", True, 1),
+            ("one = yes\n", False, 1),
+        ]:
+            with self.subTest(examples, exists=exists), tempfile.TemporaryDirectory() as folder:
+                Path(folder, "cli").mkdir()
+                Path(folder, "cli/examples.txt").write_text(examples, encoding="utf-8")
+                if exists:
+                    Path(folder, "cli/cli").write_text("#!/bin/sh\nwhile read -r line; do [ $line = quiet ] || echo yes; done\n", encoding="utf-8")
+                    Path(folder, "cli/cli").chmod(0o755)
+                found = list(kernel.example_faults(mock.Mock(folder=Path(folder), output=Path(folder))))
+                self.assertEqual([fault.check for fault in found], ["C13"] * faults, found)
+
+    def test_every_function_has_to_be_damaged(self):
+        wanted = kernel.wanted_complaints({"f": ["one", "two"]}, {"part-g": [], "h": ["three"]})
+        self.assertEqual({(check, complaint) for check, _, complaint in wanted}, {
+            ("C9", "probe/proofs/Guarantee.antt"), ("C9", "cli/proofs/Guarantee.antt"), ("C10", "f returns-clause-one"), ("C10", "f returns-clause-two"),
+            ("C10", "f f-allowed"), ("C10", "f f-effects"), ("C10", "f f-ends"),
+            ("C15", "f returns-clause-one"), ("C15", "f returns-clause-two"), ("C15", "part-g returns"), ("C15", "h returns-clause-three")})
 
     def test_a_weaker_contract_and_a_weaker_claim(self):
-        contract = kernel.Damage("C10", "the contract says less", "src/lib.rt", "good", "bad", "//probe")
+        contract = kernel.Damage("C10", "the contract says less", "src/part.rt", "good", "bad", "//probe")
         claim = kernel.Damage("C9", "the claim says less", "probe/src/main.rt", "good", "bad", "//probe")
-        guarantee = "probe/proofs/Guarantee.antt"
-        for damage, complaint, changed, faults in [
-            (contract, "part-two two-ends", True, 0), (contract, "part-two two-ends", False, 2), (claim, guarantee, False, 0),
-            (claim, guarantee, True, 2), (claim._replace(file=guarantee), guarantee, False, 2),
+        guarantee, clause, end = "probe/proofs/Guarantee.antt", "part-two returns-clause-small", "part-two two-ends"
+        own, other = "fn two()\n    ensures small { good }\n{\n}\n", "fn one()\n    ensures small { good }\n{\n}\n"
+        for damage, text, complaint, changed, proved, faults in [
+            (contract, own, clause, True, True, 0), (contract, own, end, True, True, 0), (contract, "good", end, True, True, 0),
+            (contract, own, clause, False, True, 2), (contract, other, clause, True, True, 2), (contract, "good", clause, True, True, 2),
+            (contract, own, clause, True, False, 2), (claim, "good", guarantee, False, True, 0), (claim, "good", guarantee, True, True, 2),
+            (claim._replace(file=guarantee), "good", guarantee, False, True, 2),
         ]:
-            with (self.subTest(damage, changed=changed), tempfile.TemporaryDirectory() as folder,
+            with (self.subTest(damage, text=text, complaint=complaint, changed=changed, proved=proved), tempfile.TemporaryDirectory() as folder,
                   mock.patch.object(kernel, "contract_files", mock.Mock(side_effect=["A", "B" if changed else "A"]))):
                 Path(folder, damage.file).parent.mkdir(parents=True)
-                Path(folder, damage.file).write_text("good", encoding="utf-8")
-                bazel = mock.Mock(folder=Path(folder), log=self.LOG, refusal=lambda target: Fault("C2", ""))
+                Path(folder, damage.file).write_text(text, encoding="utf-8")
+                bazel = mock.Mock(folder=Path(folder), log=self.LOG,
+                                  refusal=lambda target: None if target == "//:kernel" and proved else Fault("C2", ""))
                 found = quiet(lambda: list(kernel.damage_faults(bazel, [damage], {(damage.check, "//probe", complaint)})))
                 self.assertEqual(len(found), faults, found)
 
@@ -234,13 +361,41 @@ ERROR: Build did NOT complete successfully
             ({f"f-{part}" for part in parts | {"ensures-one", "ensures-unnamed-2"}}, 1, {"f": ["one", "unnamed-2"]}),
             ({f"f-{part}" for part in parts | {"ensures-one"}} | {"Thing"}, 1, {"f": ["one"]}),
         ]:
-            with self.subTest(exports), self.library(exports) as bazel:
-                found = kernel.contracts(bazel)
-                self.assertEqual((len(found[0]), found[1]), (faults, functions))
+            for whole in (True, False):
+                with self.subTest(exports, whole=whole), self.library(exports, whole) as bazel:
+                    found = kernel.contracts(bazel)
+                    self.assertEqual((len(found[0]), found[1]), (faults, functions))
+
+    def test_what_a_module_offers(self):
+        """A module that Rattle cut in pieces has no names of its own. It passes on those of its pieces."""
+        use = {"at": "..", "fixity": None, "home": 144, "of": "Rattle-kernel-contracts.piece'100001.f-contract", "pub": True,
+               "spelling": "f-contract", "unfoldable": False}
+        empty = {"derived": [], "exports": [], "globals": [], "modules": [], "uses": []}
+        for change, names in [
+            ({}, {}),
+            ({"uses": [use]}, {"f-contract": "Rattle-kernel-contracts.piece'100001.f-contract"}),
+            ({"uses": [{**use, "pub": False}]}, {}),
+            ({"exports": [{"spelling": "g-contract", "global": 0, "pub": True}]}, {"g-contract": "Rattle-kernel-contracts.g-contract"}),
+            ({"modules": [["inner", "Rattle-kernel-contracts.inner", True]]}, {"['inner', 'Rattle-kernel-contracts.inner', True]": mock.ANY}),
+            ({"derived": [{"data": "D"}]}, {"{'data': 'D'}": mock.ANY}),
+            ({"blocks": [["inner", 0, []]]}, {"['inner', 0, []]": mock.ANY}),
+        ]:
+            with self.subTest(change), tempfile.TemporaryDirectory() as folder:
+                module = Path(folder, "Rattle-kernel-contracts.oantt")
+                module.write_bytes(b"--@ antt-checked 58\n--@ interface " + kernel.json.dumps(empty | change).encode() + b"\n\xff\x00")
+                self.assertEqual(kernel.offered(module), names)
+
+    def test_no_public_function_escapes_the_guard(self):
+        for source, faults in [("pub fn f() {}\n", 0), ("", 1), ("pub fn f() {}\npub fn g() {}\n", 1), ("pub fn g() {}\n", 1), ("fn f() {}\n", 1)]:
+            with self.subTest(source), self.library({"f-contract", "f-ensures-one"}) as bazel:
+                Path(bazel.folder, "src/lib.rt").write_text(source, encoding="utf-8")
+                self.assertEqual([fault.check for fault in kernel.contracts(bazel)[0]], ["C10"] * faults)
 
     def test_nothing_else_is_public(self):
         for line, faults in [
-            ("pub fn f() -> u8 {", 0), ("pub mod part;", 0), ("pub(crate) fn g() {}", 0), ("fn public() {}", 0), ("    pub(super) const A: u8 = 1;", 0),
+            ("pub mod part;", 0), ("pub(crate) fn g() {}", 0), ("fn public() {}", 0), ("    pub(super) const A: u8 = 1;", 0),
+            ("#[inline]", 0), ("#![total]", 0), ('#![targets("x86_64-linux")]', 0), ("pub fn  g() {}", 1), ("pub  fn g() {}", 1), ("pub fn", 1),
+            ("#[cfg(test)]", 1), ("#", 1), ("#[inline] #[test]", 1), ("#[global_allocator]", 1), ('#![targets("x86_64-linux", "aarch64-linux")]', 1),
             ("pub static F: fn() = f;", 1), ("pub use std::cmp::max;", 1), ("pub const A: u8 = 1;", 1), ("pub struct A;", 1), ("pub", 1),
             ("hide!(pub A);", 1), ("macro_rules! hide {", 1), ("#[unsafe(no_mangle)]", 1), ('#[unsafe(export_name = "f")]', 1), ('pub extern "C" fn f() {}', 1),
         ]:
@@ -250,13 +405,20 @@ ERROR: Build did NOT complete successfully
                 self.assertEqual([fault.check for fault in kernel.contracts(bazel)[0]], ["C10"] * 2 * faults)
 
     @contextlib.contextmanager
-    def library(self, exports):
-        """A build of a kernel that exports these names."""
-        text = "--@ interface " + kernel.json.dumps({"exports": [{"spelling": name} for name in exports]})
+    def library(self, names, whole=True):
+        """A build of a kernel whose contracts are these names, in one module or in a piece of it."""
+        interface = {"derived": [], "exports": [], "modules": [], "uses": []}
+        contracts = interface | ({"exports": [{"spelling": name} for name in names]} if whole else
+                                 {"uses": [{"spelling": name, "of": f"piece.{name}", "pub": True} for name in names]})
         with (tempfile.TemporaryDirectory() as folder, mock.patch.object(kernel, "second_kernel", lambda *_: ([], "", "")),
-              mock.patch.object(kernel, "explained", lambda *_: ([], "")),
-              mock.patch.object(kernel, "contract_files", lambda _: {"Rattle-kernel-contracts.oantt": f"-- first\n{text}\n".encode()})):
+              mock.patch.object(kernel, "explained", lambda *_: ([], ""))):
+            for module, text in [("kernel.contracts.cache/Rattle-kernel-contracts.oantt", contracts),
+                                 ("kernel.theorem.cache/Rattle-kernel-crate-theorems.oantt", interface)]:
+                Path(folder, module).parent.mkdir()
+                Path(folder, module).write_text(f"-- first\n--@ interface {kernel.json.dumps(text)}\n", encoding="utf-8")
             Path(folder, "src/more").mkdir(parents=True)
+            functions = [name.removesuffix("-contract").rpartition("-")[2] for name in names if name.endswith("-contract")]
+            Path(folder, "src/lib.rt").write_text("".join(f"pub fn {name}() {{}}\n" for name in functions), encoding="utf-8")
             Path(folder, "kernel.rti").touch()
             yield mock.Mock(folder=Path(folder), output=Path(folder), refusal=lambda _: None)
 
@@ -282,6 +444,22 @@ ERROR: Build did NOT complete successfully
                     self.assertEqual([fault.check for fault in common.pin_faults()], ["C14"])
             Path(folder, "kernel/a.antt").write_bytes(b"\xff")
             self.assertEqual([fault.check for fault in common.pin_faults()], ["C14"], "this isn't text")
+
+
+class Pages(unittest.TestCase):
+    def test_the_page_about_the_claims_quotes_them(self):
+        """docs/claims.md has each definition, each public contract and the examples, word for word."""
+        read = lambda name: Path(name).read_text(encoding="utf-8")
+        quotes = {language: [part.strip("\n") for text in re.findall(rf"^```{language}\n(.*?)^```", read("docs/claims.md"), re.M | re.S)
+                             for part in text.split("\n\n")] for language in ("agda", "rust", "text")}
+        definitions = re.sub(r"^--.*\n", "", read("kernel/specs/Lib.antt").partition("\npub mod Lemmas\n")[2], flags=re.M)
+        self.assertEqual(sorted(quotes["agda"]), sorted(part.strip("\n") for part in definitions.split("\n\n")))
+        source = "".join(read(path) for path in Path("kernel/src").rglob("*.rt"))
+        public = [function["header"] for function in kernel.FUNCTION.finditer(source) if function[0].startswith("pub ")]
+        self.assertEqual(len(public), len(re.findall(r"\bpub fn ", source)))
+        clauses = re.compile(r"^.*\b(?:allows|ensures|panics_only_if|requires|spec|total_if)\b.*$", re.M)
+        self.assertEqual(sorted(quotes["rust"]), sorted(clause for header in public for clause in clauses.findall(header)))
+        self.assertEqual(quotes["text"], [read("kernel/cli/examples.txt").strip("\n")])
 
 
 if __name__ == "__main__":

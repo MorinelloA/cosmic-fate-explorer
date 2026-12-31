@@ -1,63 +1,189 @@
 # Changes that have to stop a build. The guard makes them in a copy, one at a time, and looks at what fails.
 #
-# C15 damages the body of a function. Then a clause of its contract has to fail.
+# C15 damages the body of a function. Then its contract has to fail.
 # C10 weakens a contract of the kernel. Then the same clause has to fail in the probe, which states it again.
 # C9 weakens the claim of a program. Then its Guarantee.antt has to fail.
 #
-# No other reason to refuse them counts, and each clause of each public function has to fail at least once for C15 and once
-# for C10.
+# No other reason to refuse them counts. Each function of the kernel, private ones too, has to fail at least once for C15,
+# and each clause of each public function also for C10.
+#
+# If the proof of a claim was written by hand, an entry for C10 also has a `proof`: the file, the old and the new text of a
+# proof that fits the weaker claim.
 
 [[damage]]
 check = "C15"
-what = "`at_most` refuses two equal fractions"
+what = "`expands_forever` tests the least matter in a box instead of the most"
 file = "src/lib.rt"
-old = "a as u128 * d as u128 <= c as u128 * b as u128"
-new = "(a as u128 * d as u128) < c as u128 * b as u128"
+old = "speeds_up(radiation.1, matter.1, x)"
+new = "speeds_up(radiation.1, matter.0, x)"
 stops = "//:kernel"
 
 [[damage]]
 check = "C15"
-what = "`at_most` multiplies in 64 bits, where a product may not fit"
+what = "`turns_back` tests the least Λ in a box instead of the greatest"
 file = "src/lib.rt"
-old = "a as u128 * d as u128 <= c as u128 * b as u128"
-new = "a.wrapping_mul(d) <= c.wrapping_mul(b)"
+old = "parts(lambda.1)"
+new = "parts(lambda.0)"
 stops = "//:kernel"
 
 [[damage]]
 check = "C15"
-what = "`at_most` lets a denominator be 0"
+what = "`age` rounds its upper bound down"
 file = "src/lib.rt"
-old = "b > 0 && d > 0 && "
-new = "d > 0 && "
+old = "as u64 + 1))"
+new = "as u64 + 0))"
 stops = "//:kernel"
 
 [[damage]]
 check = "C15"
-what = "`at_most` says yes to any two fractions"
+what = "`is_box` lets a box be empty"
 file = "src/lib.rt"
-old = "a as u128 * d as u128 <= c as u128 * b as u128"
-new = "true"
+old = "lambda.0 < lambda.1"
+new = "lambda.0 <= lambda.1"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`parts` forgets the sign"
+file = "src/lib.rt"
+old = "else { (0, n.unsigned_abs()) }"
+new = "else { (n.unsigned_abs(), 0) }"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`by16` multiplies in 16 bits, where a product may not fit"
+file = "src/lib.rt"
+old = "a as u32 * b as u32"
+new = "a.wrapping_mul(b) as u32"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`by32` multiplies in 32 bits, where a product may not fit"
+file = "src/lib.rt"
+old = "a as u64 * b as u64"
+new = "a.wrapping_mul(b) as u64"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`by64` multiplies in 64 bits, where a product may not fit"
+file = "src/lib.rt"
+old = "a as u128 * b as u128"
+new = "b.wrapping_mul(a as u64) as u128"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`speeds_up` counts the radiation once instead of twice"
+file = "src/lib.rt"
+old = "m as u64 + 2 * r as u64"
+new = "m as u64 + r as u64"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`squares` lets the expansion rate reach zero"
+file = "src/lib.rt"
+old = "        < by64(u, dddd)"
+new = "        <= by64(u, dddd)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`sinks` doesn't look at Λ"
+file = "src/lib.rt"
+old = "x == 0 && r as u64"
+new = "r as u64"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`stops` accepts a hint that is too small"
+file = "src/lib.rt"
+old = "3 * q as u32 <= 2 * p as u32"
+new = "q <= p"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`more` leaves out a part of the curvature"
+file = "src/lib.rt"
+old = "(by64(u, qqpp) + by64(y, qqpp))"
+new = "by64(u, qqpp)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`less` takes the wrong power of the size"
+file = "src/lib.rt"
+old = "by64(y, by32(pp, pp))"
+new = "by64(y, qqpp)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`rising` has a wrong factor"
+file = "src/lib.rt"
+old = "4 * by64(r, "
+new = "3 * by64(r, "
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`sinking` forgets a factor"
+file = "src/lib.rt"
+old = "2 * (by64(r, pp)"
+new = "(by64(r, pp)"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`strip` takes the slowest expansion for its lower bound"
+file = "src/lib.rt"
+old = "grain, fast)?"
+new = "grain, slow)?"
+stops = "//:kernel"
+
+[[damage]]
+check = "C15"
+what = "`root` is too large by 1"
+file = "src/lib.rt"
+old = "Some((quotient as u64).isqrt())"
+new = "Some((quotient as u64).isqrt() + 1)"
 stops = "//:kernel"
 
 [[damage]]
 check = "C10"
-what = "`at_most` may refuse what it should accept"
+what = "`expands_forever` says nothing about a box with radiation"
 file = "src/lib.rt"
-old = "(result ≡ true) ↔ specs.Passes a b c d"
-new = "result ≡ true → specs.Passes a b c d"
+old = "result ≡ true → specs.Everywhere specs.ExpandsForever"
+new = "result ≡ true → radiation.1 ≡ 0 → specs.Everywhere specs.ExpandsForever"
+proof = ["proofs/Lib.antt", "expands_forever-returns-clause-claim known said =", "expands_forever-returns-clause-claim known said _ ="]
 stops = "//probe"
 
 [[damage]]
 check = "C10"
-what = "`at_most` no longer says what it means for the real numbers"
+what = "`turns_back` says nothing about a box with radiation"
 file = "src/lib.rt"
-old = "    ensures claim { result ≡ true → specs.AtMost a b c d }\n"
-new = ""
+old = "result ≡ true → specs.Everywhere specs.TurnsBack"
+new = "result ≡ true → radiation.1 ≡ 0 → specs.Everywhere specs.TurnsBack"
+proof = ["proofs/Lib.antt", "turns_back-returns-clause-claim known said =", "turns_back-returns-clause-claim known said _ ="]
 stops = "//probe"
 
 [[damage]]
 check = "C10"
-what = "`at_most` no longer promises to end"
+what = "`age` says something about its bounds only if the lower one is 0"
+file = "src/lib.rt"
+old = "Some (low, high) → specs.AgeBetween"
+new = "Some (low, high) → low ≡ 0 → specs.AgeBetween"
+proof = ["proofs/Lib.antt", "age-returns-clause-claim known low high same =", "age-returns-clause-claim known low high same _ ="]
+stops = "//probe"
+
+[[damage]]
+check = "C10"
+what = "the kernel's functions no longer promise to end"
 file = "src/lib.rt"
 old = "#![total]\n"
 new = ""
@@ -65,7 +191,7 @@ stops = "//probe"
 
 [[damage]]
 check = "C10"
-what = "`at_most` may do whatever the operating system offers, and may give up for lack of memory"
+what = "the kernel's functions may do whatever the operating system offers, and may give up for lack of memory"
 file = "specs/Allows.antt"
 old = '''no_more
 from std.List use List, [], ◌∷◌
@@ -96,6 +222,15 @@ file = "probe/src/main.rt"
 old = "#![total]\n"
 new = ""
 stops = "//probe"
+
+[[damage]]
+check = "C9"
+what = "the command-line program may do more than read and write"
+file = "cli/src/main.rt"
+old = '''
+    spec { λ run. limited_to (λ _. call_named "read" ∪ call_on "write" 1 ∪ call_on "write" 2) this-clauses run }'''
+new = ""
+stops = "//cli"
 
 # This one is a canary: nothing can notice it, since the contract is empty. The guard has to say so.
 [[damage]]

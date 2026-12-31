@@ -1,17 +1,83 @@
--- What the kernel claims. A reader starts here.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌≤◌
+-- What the kernel claims. A reader starts here. The page docs/claims.md explains it, with examples in numbers.
+--
+-- A universe is given by three numbers: how dense its radiation (r), its matter (m) and its Λ (l) are today, as fractions of
+-- the critical density. Curvature is what is missing from 1. Its size is 1 today, and times are in Hubble times.
+--
+-- "PDG" stands for the chapter "Big-Bang Cosmology" of the Review of Particle Physics, edition of 2026:
+-- https://pdg.lbl.gov/2026/reviews/rpp2026-rev-bbang-cosmology.pdf
+from Prim.Native.Nat use ℕ, ◌<◌ as ◌<ₙ◌
+from RattleIntegers.Integer use negative_part, positive_part, ℤ
+from reals.Analysis.Continuous use Uniform
+from reals.Analysis.Integral use ∫
+from reals.Analysis.Sqrt use sqrt
 from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_field
-from reals.Field.CompleteField use rat, ◌≤◌ as ◌≤ᴿ◌
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, inv, rat, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from reals.Rational.Rat use ◌//◌
+from std.Logic use inr
+from std.Path use ◌≡◌
 
 pub mod Allows
 pub mod Lemmas
 
--- What the program compares: whole numbers, with both sides multiplied by both denominators.
-abbrev pub Passes : ℕ → ℕ → ℕ → ℕ → Type 0
-Passes a b c d = (0 < b) × (0 < d) × (a * d ≤ c * b)
+-- The square of the expansion rate at the size a, if today's rate is 1. The rate is how fast the size grows, divided by the
+-- size. This is the first Friedmann equation, PDG 22.8, with the densities as in PDG 22.26, where 1 + z is 1/a.
+abbrev pub E² : (r m l a : ℝ) → 𝟘 < a → ℝ
+E² r m l a pos = let i = inv a (inr pos) in r * i ^ 4 + m * i ^ 3 + (𝟙 - r - m - l) * i ^ 2 + l
 
--- What that means: the real number a/b is at most the real number c/d.
-abbrev pub AtMost : ℕ → ℕ → ℕ → ℕ → Type 0
-AtMost a b c d = rat {R = ℝ} (a // b) ≤ᴿ rat (c // d)
+-- How fast that growth speeds up, again divided by the size. Below zero, it slows down. This is the second Friedmann
+-- equation, PDG 22.9, with the same densities.
+abbrev pub acceleration : (r m l a : ℝ) → 𝟘 < a → ℝ
+acceleration r m l a pos = let i = inv a (inr pos) in l - ½ * (m * i ^ 3) - r * i ^ 4
+
+-- Growing from one size to another takes this time: the integral of 1/(a E(a)). PDG 22.29 has it for the age.
+pub record Takes (r m l from to time : ℝ) : Type 1 where
+  pub pace : ℝ → ℝ
+  pub is : (a : ℝ) (pos : 𝟘 < a) → In from to a → a * sqrt (E² r m l a pos) * pace a ≡ 𝟙
+  pub steady : Uniform from to pace
+  pub order : from ≤ to
+  pub adds_up : ∫ from to pace order steady ≡ time
+
+-- The universe reaches every size, however large, and at every time from today on it has one.
+pub record ExpandsForever (r m l : ℝ) : Type 1 where
+  pub reaches : (size : ℝ) → 𝟙 ≤ size → (time : ℝ) × Takes r m l 𝟙 size time
+  pub lasts : (time : ℝ) → 𝟘 ≤ time → (size : ℝ) × Takes r m l 𝟙 size time
+
+-- The universe expands up to a larger size, and within a limited time it comes as close to it as one likes. There it is like a
+-- ball at the top of its flight: the growth has stopped, and the acceleration points back. So it begins to shrink. On the
+-- border between the two fates, there are universes with neither.
+pub record TurnsBack (r m l : ℝ) : Type 1 where
+  pub turnaround : ℝ
+  pub larger : 𝟙 < turnaround
+  pub limit : ℝ
+  pub reaches : (size : ℝ) → 𝟙 ≤ size → size < turnaround → (time : ℝ) × Takes r m l 𝟙 size time × (time ≤ limit)
+  pub stops : (pos : 𝟘 < turnaround) → E² r m l turnaround pos ≡ 𝟘
+  pub slows_down : (pos : 𝟘 < turnaround) → acceleration r m l turnaround pos < 𝟘
+
+-- n/unit as a real number. A signed n is its positive part minus its negative part, and one of the two is 0.
+abbrev pub fraction : ℕ → ℕ → ℝ
+fraction n unit = rat (n // unit)
+
+abbrev pub signed : ℤ → ℕ → ℝ
+signed n unit = fraction (positive_part n) unit - fraction (negative_part n) unit
+
+-- The unit isn't 0, no range is empty, and every universe in them has the fate. The upper end of l's range is left out.
+abbrev pub Everywhere : (fate : (r m l : ℝ) → Type 1) (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) → Type 1
+Everywhere fate unit radiation matter lambda =
+    (0 <ₙ unit)
+    × (fraction radiation.0 unit ≤ fraction radiation.1 unit)
+    × (fraction matter.0 unit ≤ fraction matter.1 unit)
+    × (signed lambda.0 unit < signed lambda.1 unit)
+    × ((r m l : ℝ)
+      → In (fraction radiation.0 unit) (fraction radiation.1 unit) r
+      → In (fraction matter.0 unit) (fraction matter.1 unit) m
+      → signed lambda.0 unit ≤ l → l < signed lambda.1 unit
+      → fate r m l)
+
+-- The unit isn't 0, and the universe has an age, the time that it took to grow from size 0 to size 1. The age lies between low
+-- and high billionths.
+abbrev pub AgeBetween : (unit radiation matter : ℕ) (lambda : ℤ) (low high : ℕ) → Type 1
+AgeBetween unit radiation matter lambda low high =
+    (0 <ₙ unit)
+    × (age : ℝ) × Takes (fraction radiation unit) (fraction matter unit) (signed lambda unit) 𝟘 𝟙 age
+    × In (fraction low 1000000000) (fraction high 1000000000) age

@@ -1,0 +1,115 @@
+-- From tests on whole numbers to the claims about every universe of a box.
+from Prim.Native.Nat use ℕ, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌
+from Rattle.kernel.specs use Everywhere, ExpandsForever, TurnsBack, fraction, signed
+from Rattle.kernel.specs.Lemmas.Forever use Corner, SpeedsUp, Squares, speeds_up, squares
+from Rattle.kernel.specs.Lemmas.Numbers use clear, clear_both, fraction_nonneg, next_whole
+from Rattle.kernel.specs.Lemmas.Turning use Stops, below_zero, stops
+from RattleIntegers.Integer use negative_part, positive_part, ℤ, ◌<ℤ◌
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use In, OrderedField, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use <_of_<_of_≤, algebra, fold-rat, mul-zero, reify, ≤_antisymm, ≤_of_<, ≤_trans
+from reals.Field.Size use mul_cancel, whole-add, whole-pos, whole_mono, ≤_of_≡
+from reals.Field.Strict use <_of_part_of_gap, zero-lt-one
+from reals.Solver.Linear use lin, of_≡, over, ◌&◌
+from reals.Solver.Poly use follows
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  apart : (U a b A A' B B' : R)
+      → U * a ≡ A - A' → U * b ≡ B - B' → A + B' + 𝟙 ≤ B + A' → 𝟙 - 𝟘 ≤ U * (b - a)
+  apart = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e f h. lin (h & of_≡ e & of_≡ (sym f)) unfold follows in tt
+
+  without : (x y y' : R) → y ≡ 𝟘 → y' ≡ 𝟘 → x ≤ x - y
+  without = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ e _. lin (of_≡ e) unfold follows in tt
+
+  not_above : (x y z : R) → x ≡ 𝟘 → 𝟘 ≤ y → z < x - y → z < 𝟘
+  not_above x y z e h k = <_of_<_of_≤ _ _ _ k (go x y e h)
+    where
+      go : (x y : R) → x ≡ 𝟘 → 𝟘 ≤ y → x - y ≤ 𝟘
+      go = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e h. lin (h & of_≡ e) unfold follows in tt
+
+fraction_mono : (a b unit : ℕ) → 0 <ₙ unit → a ≤ₙ b → fraction a unit ≤ fraction b unit
+fraction_mono a b unit some h =
+    mul_cancel (whole unit) _ _ (whole-pos ℝ unit some)
+      (subst₂ (λ x y. x ≤ y) (sym (clear a unit some)) (sym (clear b unit some)) (whole_mono ℝ a b h))
+
+signed_mono : (a b : ℤ) (unit : ℕ) → 0 <ₙ unit → a <ℤ b → signed a unit < signed b unit
+signed_mono a b unit some h =
+    <_of_part_of_gap unit 𝟘 𝟙 _ _ (zero-lt-one ℝ)
+      (apart (whole unit) (signed a unit) (signed b unit) (whole (positive_part a)) (whole (negative_part a))
+        (whole (positive_part b)) (whole (negative_part b)) (clear_both _ _ unit some) (clear_both _ _ unit some)
+        (subst₂ (λ x y. x + 𝟙 ≤ y) (whole-add _ _) (whole-add _ _) (next_whole _ _ h.by_parts)))
+
+fraction-zero : (n unit : ℕ) → 0 <ₙ unit → n ≡ 0 → fraction n unit ≡ 𝟘
+fraction-zero n unit some e =
+    ≤_antisymm _ _
+      (mul_cancel (whole unit) _ _ (whole-pos ℝ unit some)
+        (≤_of_≡ _ _ (clear n unit some ∙ ap whole e ∙ sym (mul-zero (whole unit)))))
+      (fraction_nonneg n unit)
+
+-- What the arguments of the kernel's functions have to be like: no range is empty.
+abbrev pub IsBox : (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) → Type 0
+IsBox unit radiation matter lambda =
+    (0 <ₙ unit) × (radiation.0 ≤ₙ radiation.1) × (matter.0 ≤ₙ matter.1) × (lambda.0 <ℤ lambda.1)
+
+mod _ (unit : ℕ) (radiation matter : ℕ × ℕ) (lambda : ℤ × ℤ) (box : IsBox unit radiation matter lambda) where
+  everywhere : (fate : (r m l : ℝ) → Type 1)
+      → ((r m l : ℝ)
+        → In (fraction radiation.0 unit) (fraction radiation.1 unit) r
+        → In (fraction matter.0 unit) (fraction matter.1 unit) m
+        → signed lambda.0 unit ≤ l → l < signed lambda.1 unit
+        → fate r m l)
+      → Everywhere fate unit radiation matter lambda
+  everywhere fate all =
+      (box.0, fraction_mono _ _ unit box.0 box.1, fraction_mono _ _ unit box.0 box.2,
+        signed_mono _ _ unit box.0 box.3, all)
+
+  -- ---- it expands forever. Λ's lower end is l/unit, and not negative.
+  from_corner : (l : ℕ)
+      → l ≡ positive_part lambda.0
+      → negative_part lambda.0 ≡ 0
+      → Corner unit radiation.1 matter.1 l
+      → Everywhere ExpandsForever unit radiation matter lambda
+  from_corner l l_is e corner =
+      everywhere ExpandsForever λ r m l' ir im low _.
+        corner r m l' (≤_trans _ _ _ (fraction_nonneg radiation.0 unit) ir.0) ir.1
+          (≤_trans _ _ _ (fraction_nonneg matter.0 unit) im.0) im.1
+          (subst (λ k. fraction k unit ≤ l') (sym l_is)
+            (≤_trans _ _ _ (without _ _ 𝟘 (fraction-zero _ unit box.0 e) refl) low))
+
+  pub speeding : (l : ℕ)
+      → l ≡ positive_part lambda.0
+      → negative_part lambda.0 ≡ 0
+      → SpeedsUp radiation.1 matter.1 l
+      → Everywhere ExpandsForever unit radiation matter lambda
+  speeding l l_is e h = from_corner l l_is e (speeds_up unit _ _ _ box.0 h)
+
+  pub squared : (l c e d : ℕ)
+      → l ≡ positive_part lambda.0
+      → negative_part lambda.0 ≡ 0
+      → (0 <ₙ d) × Squares unit radiation.1 matter.1 l c e d
+      → Everywhere ExpandsForever unit radiation matter lambda
+  squared l c e d l_is none h = from_corner l l_is none (squares unit _ _ _ c e d box.0 h.0 h.1)
+
+  -- ---- it turns back. Λ's upper end is (x - y)/unit, and x or y is 0.
+  pub sinking_below_zero : (x : ℕ)
+      → x ≡ positive_part lambda.1
+      → (x ≡ 0) × (radiation.1 +ₙ matter.1 ≤ₙ unit)
+      → Everywhere TurnsBack unit radiation matter lambda
+  sinking_below_zero x x_is h =
+      everywhere TurnsBack λ r m l ir im _ high.
+        below_zero unit _ _ box.0 h.1 r m l (≤_trans _ _ _ (fraction_nonneg radiation.0 unit) ir.0) ir.1
+          (≤_trans _ _ _ (fraction_nonneg matter.0 unit) im.0) im.1
+          (not_above _ _ l (fraction-zero _ unit box.0 (sym x_is ∙ h.0)) (fraction_nonneg _ unit) high)
+
+  pub stopping : (x y p q : ℕ)
+      → x ≡ positive_part lambda.1
+      → y ≡ negative_part lambda.1
+      → (0 <ₙ q) × Stops unit radiation.0 radiation.1 matter.0 matter.1 x y p q
+      → Everywhere TurnsBack unit radiation matter lambda
+  stopping x y p q x_is y_is h =
+      everywhere TurnsBack λ r m l ir im _ high.
+        stops unit _ _ _ _ _ _ p q box.0 h.0 h.1 r m l ir im
+          (≤_of_< _ _ (subst₂ (λ x y. l < fraction x unit - fraction y unit) (sym x_is) (sym y_is) high))

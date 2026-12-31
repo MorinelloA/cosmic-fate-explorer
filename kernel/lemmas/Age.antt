@@ -1,0 +1,477 @@
+-- The time from size 0 to size 1, between two whole numbers: n strips, and in each of them a lower and an upper bound for the
+-- pace, in units of 1/fine.
+from Prim.Native.Nat use suc, ℕ, ◌*◌ as ◌*ₙ◌, ◌+◌ as ◌+ₙ◌, ◌<◌ as ◌<ₙ◌, ◌≤◌ as ◌≤ₙ◌, ◌^◌ as ◌^ₙ◌
+from Rattle.kernel.specs use Takes, fraction
+from Rattle.kernel.specs.Lemmas.Numbers use both, clear, clear_both, fraction_nonneg, next_whole
+from Rattle.kernel.specs.Lemmas.Rate use down, less, less-down, more, more-up, quartic, up, up_and_down
+use Rattle.kernel.specs.Lemmas.Time as Time
+from reals.Analysis.Continuous use Uniform, Uniform-narrow
+from reals.Analysis.Derivative use ∫-split
+from reals.Analysis.Integral use ∫
+from reals.Analysis.Limits use In-∫
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, OrderedField, inv, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, algebra, fold-rat, mul-inv, mul-zero, mul_comm, mul_nonneg, not-≤_of_<, reify, ≤_antisymm, ≤_refl,
+    ≤_stable, ≤_trans
+from reals.Field.Size use
+    mul_cancel, square_nonneg, whole-add, whole-mul, whole-pos, whole-suc, whole_mono, whole_nonneg, zero-≤-one, ≤_cases
+from reals.Field.Strict use inv-pos, pos_of_mul-pos, zero-lt-one
+from reals.Solver.Linear use decide, lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use follows, var, ◌⊗◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- ---- algebra: `up` and `down` grow with the size, so the ends of a strip bound them in it
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  up_mono : (U A B X Y N x y : R)
+      → 𝟘 ≤ U → 𝟘 ≤ B → 𝟘 ≤ X → 𝟘 ≤ Y → 𝟘 ≤ N → 𝟘 ≤ x → x ≤ y → up U A B X Y N x ≤ up U A B X Y N y
+  up_mono = over (algebra R) 8 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u b l m n x h.
+        let s = square (var 5) in
+        let t = x & h in
+        lin (b ✕ s ✕ n ✕ h & (u & m) ✕ s ✕ h ✕ t & l ✕ h ✕ t ✕ (square (var 6) & square (var 7)))
+          unfold follows in tt
+
+  down_mono : (A B X Y N x y : R)
+      → 𝟘 ≤ A → 𝟘 ≤ B → 𝟘 ≤ X → 𝟘 ≤ Y → 𝟘 ≤ x → x ≤ y → down A B X Y N x ≤ down A B X Y N y
+  down_mono = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ a b l m x h.
+        lin
+          ((a & b & l) ✕ square (var 4) ✕ h ✕ (x & h) & m ✕ h ✕ (x & h) ✕ (square (var 5) & square (var 6)))
+          unfold follows in tt
+
+  -- F f is at most S in a strip that ends at y, where U N⁴ · quartic is at least ux - dy
+  above : (U N F S t f q ux dy ut dt y : R)
+      → 𝟘 ≤ U → 𝟘 ≤ N * t → N * t ≤ y
+      → f * f * q ≡ t * t
+      → U * (N * N * (N * N)) * q ≡ ut - dt
+      → ux ≤ ut → dt ≤ dy
+      → y * y * (F * F * (U * (N * N))) + S * S * dy ≤ S * S * ux
+      → (ux - dy) * (F * f * (F * f)) ≤ (ux - dy) * (S * S)
+  above = over (algebra R) 12 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u z h e e' i j c.
+        let F = var 2 in
+        let f = var 5 in
+        lin
+          (square (F ⊗ f) ✕ (i & j) & multiple (F ⊗ f ⊗ (F ⊗ f)) (of_≡ e')
+            & multiple (F ⊗ F ⊗ (var 0 ⊗ (var 1 ⊗ var 1 ⊗ (var 1 ⊗ var 1)))) (of_≡ e)
+            & square (F ⊗ var 1) ✕ u ✕ h ✕ (z & h) & c)
+          unfold follows in tt
+
+  -- and at least S in a strip that starts at x, where U N⁴ · quartic is at most uy - dx
+  under : (U N F S t f q uy dx ut dt x : R)
+      → 𝟘 ≤ U → 𝟘 ≤ x → x ≤ N * t
+      → f * f * q ≡ t * t
+      → U * (N * N * (N * N)) * q ≡ ut - dt
+      → ut ≤ uy → dx ≤ dt
+      → S * S * uy ≤ x * x * (F * F * (U * (N * N))) + S * S * dx
+      → (uy - dx) * (S * S) ≤ (uy - dx) * (F * f * (F * f))
+  under = over (algebra R) 12 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u z h e e' i j c.
+        let F = var 2 in
+        let f = var 5 in
+        lin
+          (square (F ⊗ f) ✕ (i & j) & multiple (F ⊗ f ⊗ (F ⊗ f)) (of_≡ e')
+            & multiple (F ⊗ F ⊗ (var 0 ⊗ (var 1 ⊗ var 1 ⊗ (var 1 ⊗ var 1)))) (of_≡ e)
+            & square (F ⊗ var 1) ✕ u ✕ h ✕ (z & h) & c)
+          unfold follows in tt
+
+  gap : (S u d c : R) → c + S * S * d ≤ S * S * u → c ≤ S * S * (u - d)
+  gap = over (algebra R) 4 _ λ ρ. simp reify λ h. lin h unfold follows in tt
+
+  wider : (ux dy ut dt uy dx : R) → ux ≤ ut → ut ≤ uy → dx ≤ dt → dt ≤ dy → ux - dy ≤ uy - dx
+  wider = over (algebra R) 6 _ λ ρ.
+      simp reify λ a b c d. lin (a & b & c & d) unfold follows in tt
+
+  stretch : (N w K J t : R) → w * N ≡ 𝟙 → 𝟘 ≤ N → In (K * w) (J * w) t → In K J (N * t)
+  stretch = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e n i.
+        (lin (n ✕ i.0 & multiple (var 2) (of_≡ e)) unfold follows in tt,
+          lin (n ✕ i.1 & multiple (var 3) (of_≡ e)) unfold follows in tt)
+
+  mul-≤ : (a b c : R) → 𝟘 ≤ c → a ≤ b → a * c ≤ b * c
+  mul-≤ = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ c h. lin (c ✕ h) unfold follows in tt
+
+  -- one strip of width d = 1/N more, with a pace between p and q, in units of 1/(N F)
+  sum : (S N F d A C B lo hi s t p q : R)
+      → d * N ≡ 𝟙 → S ≡ N * F → 𝟘 ≤ S → F * p ≡ s → F * q ≡ t → B ≡ A + C
+      → In lo hi (S * A) → In (p * d) (q * d) C → In (lo + s) (hi + t) (S * B)
+  sum = over (algebra R) 13 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e g z i j b h c.
+        let S = var 0 in
+        let F = var 2 in
+        let dp = var 3 ⊗ var 11 in
+        let dq = var 3 ⊗ var 12 in
+        (lin
+            (h.0 & z ✕ c.0 & multiple S (of_≡ b) & multiple dp (of_≡ g) & multiple (F ⊗ var 11) (of_≡ e) & of_≡ i)
+            unfold follows in tt,
+          lin
+            (h.1 & z ✕ c.1 & multiple S (of_≡ b) & multiple dq (of_≡ g) & multiple (F ⊗ var 12) (of_≡ e) & of_≡ j)
+            unfold follows in tt)
+
+  onward : (k k' d : R) → k' ≡ k + 𝟙 → 𝟘 ≤ d → (k * d ≤ k' * d) × (k' * d - k * d ≡ d)
+  onward = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h.
+        (lin (h & multiple (var 2) (of_≡ e)) unfold follows in tt,
+          to_≡ (lin (multiple (var 2) (of_≡ e)) unfold follows in tt))
+
+  nothing : (d c A : R) → In (c * (𝟘 * d - 𝟘)) (c * (𝟘 * d - 𝟘)) A → A ≡ 𝟘
+  nothing = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h. to_≡ (lin (h.0 & h.1) unfold follows in tt)
+
+  no_width : (d t : R) → t ≤ 𝟘 * d → t ≤ 𝟘
+  no_width = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  from_zero : (U A B X Y N : R) → up U A B X Y N (N * 𝟘) - down A B X Y N (N * 𝟘) ≡ A * (N * N * (N * N))
+  from_zero = over (algebra R) 6 _ λ ρ. simp (reify, fold-rat ρ) (to_≡ (decide unfold follows in tt))
+
+  room : (ux dy ut dt : R) → ux ≤ ut → dt ≤ dy → dy + 𝟙 ≤ ux → 𝟙 ≤ ut - dt
+  room = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ a b c. lin (a & b & c) unfold follows in tt
+
+  square_le : (x y : R) → 𝟘 ≤ x → 𝟘 ≤ y → x * x ≤ y * y → x ≤ y
+  square_le x y _ h k = Order.≤_of_squares (algebra R) x y h k
+
+  -- from a total in units of 1/S to one in units of 1/b, with rounded divisions
+  rounded : (S a b l x : R) → x * S ≤ l * b → l ≤ S * a → 𝟘 ≤ b → S * x ≤ S * (b * a)
+  rounded = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h k b. lin (h & k ✕ b) unfold follows in tt
+
+  rounded_up : (S a b h x : R) → h * b ≤ x * S → S * a ≤ h → 𝟘 ≤ b → S * (b * a) ≤ S * x
+  rounded_up = over (algebra R) 5 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h k b. lin (h & k ✕ b) unfold follows in tt
+
+-- ---- whole numbers
+zero_less : (k : ℕ) → 0 <ₙ suc k
+zero_less k = omega
+
+before : (k : ℕ) {n : ℕ} → suc k ≤ₙ n → k ≤ₙ n
+before k h = omega
+
+shrink : (G S L M : ℕ) → 0 <ₙ G → G +ₙ S *ₙ L ≤ₙ S *ₙ M → L <ₙ M
+shrink G S L M g h =
+    let cases : (L <ₙ M) ⊎ (M ≤ₙ L) = omega in
+    elim cases [
+      | inl lt ↦ lt
+      | inr ge ↦ let k : S *ₙ M ≤ₙ S *ₙ L = grind in absurd (let no : ⊥ = omega in no)
+    ]
+
+-- The pace 1/(a E(a)) on [0, 1], as far as the strips need it: pace² · a⁴E²(a) = a².
+pub record Pace (r m l : ℝ) : Type 1 where
+  pub rate : ℝ → ℝ
+  pub nonneg : (a : ℝ) → In 𝟘 𝟙 a → 𝟘 ≤ rate a
+  pub solves : (a : ℝ) → In 𝟘 𝟙 a → rate a * rate a * quartic r m l a ≡ a * a
+  pub steady : Uniform 𝟘 𝟙 rate
+
+-- ---- radiation r/u, matter m/u and Λ (x - y)/u; n strips
+mod _ (u r m x y n fine : ℕ) where
+  abbrev pub grain : ℕ
+  grain = fine *ₙ fine *ₙ (u *ₙ (n *ₙ n))
+
+  abbrev pub more-at : ℕ → ℕ
+  more-at k = more u r m x y n k
+
+  abbrev pub less-at : ℕ → ℕ
+  less-at k = less r m x y n k
+
+  -- s/fine is at most the pace in strip k, from k/n to (k+1)/n, and t/fine at least
+  abbrev pub Low : (k s : ℕ) → Type 0
+  Low k s = s *ₙ s *ₙ more-at (suc k) ≤ₙ k *ₙ k *ₙ grain +ₙ s *ₙ s *ₙ less-at k
+
+  abbrev pub High : (k t : ℕ) → Type 0
+  High k t = suc k *ₙ suc k *ₙ grain +ₙ t *ₙ t *ₙ less-at (suc k) ≤ₙ t *ₙ t *ₙ more-at k
+
+  abbrev R : ℝ
+  R = fraction r u
+  abbrev M : ℝ
+  M = fraction m u
+  abbrev L : ℝ
+  L = fraction x u - fraction y u
+
+  mod _ (hu : 0 <ₙ u) (hn : 0 <ₙ n) (hf : 0 <ₙ fine) where
+    abbrev U : ℝ
+    U = whole u
+    abbrev N : ℝ
+    N = whole n
+    abbrev F : ℝ
+    F = whole fine
+    abbrev width : ℝ
+    width = fraction 1 n
+    abbrev ups : ℝ → ℝ
+    ups = up U (whole r) (whole m) (whole x) (whole y) N
+    abbrev downs : ℝ → ℝ
+    downs = down (whole r) (whole m) (whole x) (whole y) N
+
+    ups_mono : (a b : ℝ) → 𝟘 ≤ a → a ≤ b → ups a ≤ ups b
+    ups_mono a b =
+        up_mono U (whole r) (whole m) (whole x) (whole y) N a b (whole_nonneg ℝ u) (whole_nonneg ℝ m)
+          (whole_nonneg ℝ x) (whole_nonneg ℝ y) (whole_nonneg ℝ n)
+
+    downs_mono : (a b : ℝ) → 𝟘 ≤ a → a ≤ b → downs a ≤ downs b
+    downs_mono a b =
+        down_mono (whole r) (whole m) (whole x) (whole y) N a b (whole_nonneg ℝ r) (whole_nonneg ℝ m)
+          (whole_nonneg ℝ x) (whole_nonneg ℝ y)
+
+    more-is : (k : ℕ) → whole (more-at k) ≡ ups (whole k)
+    more-is k = more-up u r m x y n k
+
+    less-is : (k : ℕ) → whole (less-at k) ≡ downs (whole k)
+    less-is k = less-down r m x y n k
+
+    quartic-at : (t : ℝ) → U * (N * N * (N * N)) * quartic R M L t ≡ ups (N * t) - downs (N * t)
+    quartic-at t =
+        up_and_down U N t (N * t) R M L (whole r) (whole m) (whole x) (whole y) refl (clear r u hu) (clear m u hu)
+          (clear_both x y u hu)
+
+    width-N : width * N ≡ 𝟙
+    width-N = mul_comm width N ∙ clear 1 n hn
+
+    in_unit : (k : ℕ) → suc k ≤ₙ n → (t : ℝ) → In (whole k * width) (whole (suc k) * width) t → In 𝟘 𝟙 t
+    in_unit k top t i =
+        (≤_trans _ _ _ (mul_nonneg _ _ (whole_nonneg ℝ k) (fraction_nonneg 1 n)) i.0,
+          ≤_trans _ _ _ i.1
+            (subst (λ z. whole (suc k) * width ≤ z) (mul_comm N width ∙ width-N)
+              (mul-≤ (whole (suc k)) N width (fraction_nonneg 1 n) (whole_mono ℝ (suc k) n top))))
+
+    low_whole : (k s : ℕ) → Low k s
+        → whole s * whole s * whole (more-at (suc k))
+          ≤ whole k * whole k * (F * F * (U * (N * N))) + whole s * whole s * whole (less-at k)
+    low_whole k s h =
+        subst₂ (λ a b. a ≤ b) (simp (whole-mul, whole-add) refl) (simp (whole-mul, whole-add) refl)
+          (whole_mono ℝ _ _ h)
+
+    high_whole : (k s : ℕ) → High k s
+        → whole (suc k) * whole (suc k) * (F * F * (U * (N * N))) + whole s * whole s * whole (less-at (suc k))
+          ≤ whole s * whole s * whole (more-at k)
+    high_whole k s h =
+        subst₂ (λ a b. a ≤ b) (simp (whole-mul, whole-add) refl) (simp (whole-mul, whole-add) refl)
+          (whole_mono ℝ _ _ h)
+
+    grain-pos : (k : ℕ) → 0 <ₙ suc k *ₙ suc k *ₙ grain
+    grain-pos k =
+        both _ _ (both _ _ (zero_less k) (zero_less k))
+          (both _ _ (both _ _ hf hf) (both _ _ hu (both _ _ hn hn)))
+
+    -- a strip with an upper bound has room between `more` and `less`, so the quartic is above 0 in it
+    strip_open : (k s : ℕ) → High k s → 𝟘 {R = ℝ} < whole (more-at k) - whole (less-at (suc k))
+    strip_open k s high =
+        pos_of_mul-pos (whole s * whole s) _ (square_nonneg (whole s))
+          (<_of_<_of_≤ _ _ _ (zero-lt-one ℝ)
+            (≤_trans _ _ _ (whole_mono ℝ 1 (suc k *ₙ suc k *ₙ grain) (grain-pos k))
+              (gap (whole s) _ _ _
+                (subst
+                  (λ v. v + whole s * whole s * whole (less-at (suc k)) ≤ whole s * whole s * whole (more-at k))
+                  (simp whole-mul refl) (high_whole k s high)))))
+
+    -- the pace stays between s/fine and s'/fine in strip k
+    strip : (k s s' : ℕ) → suc k ≤ₙ n → Low k s → High k s'
+        → (c : Pace R M L) (t : ℝ)
+        → In (whole k * width) (whole (suc k) * width) t
+        → In (fraction s fine) (fraction s' fine) (c.rate t)
+    strip k s s' top low high c t i =
+        let f = c.rate t in
+        let j = in_unit k top t i in
+        let h : In (whole k) (whole (suc k)) (N * t) =
+          stretch N width (whole k) (whole (suc k)) t width-N (whole_nonneg ℝ n) i in
+        let x₀ = whole_nonneg ℝ k in
+        let u₀ = whole_nonneg ℝ u in
+        let z : 𝟘 ≤ N * t = ≤_trans _ _ _ x₀ h.0 in
+        let ut = ups (N * t) in
+        let dt = downs (N * t) in
+        let ux = whole (more-at k) in
+        let uy = whole (more-at (suc k)) in
+        let dx = whole (less-at k) in
+        let dy = whole (less-at (suc k)) in
+        let u₁ : ux ≤ ut = subst (λ v. v ≤ ut) (sym (more-is k)) (ups_mono _ _ x₀ h.0) in
+        let u₂ : ut ≤ uy = subst (λ v. ut ≤ v) (sym (more-is (suc k))) (ups_mono _ _ z h.1) in
+        let d₁ : dx ≤ dt = subst (λ v. v ≤ dt) (sym (less-is k)) (downs_mono _ _ x₀ h.0) in
+        let d₂ : dt ≤ dy = subst (λ v. dt ≤ v) (sym (less-is (suc k))) (downs_mono _ _ z h.1) in
+        let P : 𝟘 < ux - dy = strip_open k s' high in
+        let P' : 𝟘 < uy - dx = <_of_<_of_≤ _ _ _ P (wider ux dy ut dt uy dx u₁ u₂ d₁ d₂) in
+        let ff : 𝟘 ≤ F * f = mul_nonneg _ _ (whole_nonneg ℝ fine) (c.nonneg t j) in
+        let hi : F * f ≤ whole s' =
+          square_le (F * f) (whole s') ff (whole_nonneg ℝ s')
+            (mul_cancel (ux - dy) _ _ (not-≤_of_< _ _ P)
+              (above U N F (whole s') t f (quartic R M L t) ux dy ut dt (whole (suc k)) u₀ z h.1 (c.solves t j)
+                (quartic-at t) u₁ d₂ (high_whole k s' high))) in
+        let lo : whole s ≤ F * f =
+          square_le (whole s) (F * f) (whole_nonneg ℝ s) ff
+            (mul_cancel (uy - dx) _ _ (not-≤_of_< _ _ P')
+              (under U N F (whole s) t f (quartic R M L t) uy dx ut dt (whole k) u₀ x₀ h.0 (c.solves t j)
+                (quartic-at t) u₂ d₁ (low_whole k s low))) in
+        (mul_cancel F _ _ (whole-pos ℝ fine hf) (subst (λ v. v ≤ F * f) (sym (clear s fine hf)) lo),
+          mul_cancel F _ _ (whole-pos ℝ fine hf) (subst (λ v. F * f ≤ v) (sym (clear s' fine hf)) hi))
+
+    -- ---- the sum, for any such pace
+    -- after k strips: n · fine times the time from size 0 to size k/n
+    abbrev pub Sofar : (k lo hi : ℕ) → Type 1
+    Sofar k lo hi =
+        (c : Pace R M L) (h : 𝟘 ≤ whole k * width) (v : Uniform 𝟘 (whole k * width) c.rate)
+        → In (whole lo) (whole hi) (whole (n *ₙ fine) * ∫ 𝟘 (whole k * width) c.rate h v)
+
+    up_to : (k : ℕ) → k ≤ₙ n → whole k * width ≤ 𝟙
+    up_to k top =
+        subst (λ z. whole k * width ≤ z) (mul_comm N width ∙ width-N)
+          (mul-≤ (whole k) N width (fraction_nonneg 1 n) (whole_mono ℝ k n top))
+
+    pub sofar_start : Sofar 0 0 0
+    sofar_start c h v =
+        let there : (t : ℝ) → In 𝟘 (whole 0 * width) t → In (c.rate 𝟘) (c.rate 𝟘) (c.rate t) = λ t i.
+          subst (λ z. In (c.rate 𝟘) (c.rate 𝟘) (c.rate z)) (≤_antisymm 𝟘 t i.0 (no_width width t i.1))
+            (≤_refl _, ≤_refl _) in
+        rw (nothing width (c.rate 𝟘) _ (In-∫ 𝟘 (whole 0 * width) _ _ c.rate h v there), mul-zero)
+          (≤_refl 𝟘, ≤_refl 𝟘)
+
+    pub sofar_next : (k lo hi s s' : ℕ) → suc k ≤ₙ n → Low k s → High k s'
+        → Sofar k lo hi → Sofar (suc k) (lo +ₙ s) (hi +ₙ s')
+    sofar_next k lo hi s s' top low high b c h v =
+        let x₀ : 𝟘 ≤ whole k * width = mul_nonneg _ _ (whole_nonneg ℝ k) (fraction_nonneg 1 n) in
+        let f = onward (whole k) (whole (suc k)) width (whole-suc k) (fraction_nonneg 1 n) in
+        let v₁ = Uniform-narrow 𝟘 𝟙 𝟘 (whole k * width) c.rate (≤_refl 𝟘) (up_to k (before k top)) c.steady in
+        let v₂ =
+          Uniform-narrow 𝟘 𝟙 (whole k * width) (whole (suc k) * width) c.rate x₀ (up_to (suc k) top) c.steady in
+        let p = fraction s fine in
+        let q = fraction s' fine in
+        let part : In (p * width) (q * width) (∫ (whole k * width) (whole (suc k) * width) c.rate f.0 v₂) =
+          subst (λ w. In (p * w) (q * w) (∫ (whole k * width) (whole (suc k) * width) c.rate f.0 v₂)) f.1
+            (In-∫ _ _ p q c.rate f.0 v₂ (strip k s s' top low high c)) in
+        subst₂ (λ a d. In a d (whole (n *ₙ fine) * ∫ 𝟘 (whole (suc k) * width) c.rate h v)) (sym (whole-add lo s))
+          (sym (whole-add hi s'))
+          (sum (whole (n *ₙ fine)) N F width _ _ _ (whole lo) (whole hi) (whole s) (whole s') p q width-N
+            (whole-mul n fine) (whole_nonneg ℝ _) (clear s fine hf) (clear s' fine hf)
+            (∫-split 𝟘 (whole k * width) (whole (suc k) * width) c.rate x₀ f.0 h v₁ v₂ v) (b c x₀ v₁) part)
+
+    -- ---- and there is one: nothing stops the expansion in a strip with an upper bound
+    abbrev W : ℕ
+    W = u *ₙ (n *ₙ n *ₙ (n *ₙ n))
+
+    abbrev pub Open : ℕ → Type 1
+    Open k = (t : ℝ) → In 𝟘 (whole k * width) t → 𝟙 ≤ whole W * quartic R M L t
+
+    height : (t : ℝ) → whole W * quartic R M L t ≡ ups (N * t) - downs (N * t)
+    height t =
+        let e : whole W ≡ U * (N * N * (N * N)) = simp whole-mul refl in
+        ap (λ z. z * quartic R M L t) e ∙ quartic-at t
+
+    pub open_start : 0 <ₙ r → Open 0
+    open_start hr t i =
+        let e : whole (r *ₙ (n *ₙ n *ₙ (n *ₙ n))) ≡ whole r * (N * N * (N * N)) = simp whole-mul refl in
+        subst (λ z. 𝟙 ≤ whole W * quartic R M L z) (≤_antisymm 𝟘 t i.0 (no_width width t i.1))
+          (subst (λ z. 𝟙 ≤ z)
+            (e ∙ sym (height 𝟘 ∙ from_zero U (whole r) (whole m) (whole x) (whole y) N))
+            (whole_mono ℝ 1 (r *ₙ (n *ₙ n *ₙ (n *ₙ n))) (both _ _ hr (both _ _ (both _ _ hn hn) (both _ _ hn hn)))))
+
+    pub open_next : (k s : ℕ) → High k s → Open k → Open (suc k)
+    open_next k s high old t i =
+        ≤_cases t (whole k * width) (≤_stable 𝟙 _) (λ below. old t (i.0, below))
+          λ beyond.
+            let x₀ = whole_nonneg ℝ k in
+            let h =
+              stretch N width (whole k) (whole (suc k)) t width-N (whole_nonneg ℝ n) (beyond, i.1) in
+            let strict = shrink _ (s *ₙ s) (less-at (suc k)) (more-at k) (grain-pos k) high in
+            subst (λ z. 𝟙 ≤ z) (sym (height t))
+              (room (whole (more-at k)) (whole (less-at (suc k))) _ _
+                (subst (λ v. v ≤ ups (N * t)) (sym (more-is k)) (ups_mono _ _ x₀ h.0))
+                (subst (λ v. downs (N * t) ≤ v) (sym (less-is (suc k)))
+                  (downs_mono _ _ (≤_trans _ _ _ x₀ h.0) h.1))
+                (next_whole _ _ strict))
+
+    pub finish : (lo hi : ℕ) → Open n → Sofar n lo hi
+        → (age : ℝ) × Takes R M L 𝟘 𝟙 age × In (whole lo) (whole hi) (whole (n *ₙ fine) * age)
+    finish lo hi all b =
+        (∫ 𝟘 𝟙 rate (zero-≤-one ℝ) steady,
+          Time.takes R M L c₀ c₀-pos 𝟘 𝟙 (≤_refl 𝟘) (zero-≤-one ℝ) away _ refl,
+          subst
+            (λ z. (h : 𝟘 ≤ z) (v : Uniform 𝟘 z rate) → In (whole lo) (whole hi) (whole (n *ₙ fine) * ∫ 𝟘 z rate h v))
+            (mul_comm N width ∙ width-N)
+            (b record {
+              rate = rate;
+              nonneg = Time.pace_nonneg R M L c₀ c₀-pos 𝟘 𝟙 (≤_refl 𝟘) (zero-≤-one ℝ) away;
+              solves = Time.solves R M L c₀ c₀-pos 𝟘 𝟙 (≤_refl 𝟘) (zero-≤-one ℝ) away;
+              steady = steady;
+            })
+            (zero-≤-one ℝ) steady)
+      where
+        W-pos : ◌<◌ {R = ℝ} 𝟘 (whole W)
+        W-pos =
+            <_of_<_of_≤ _ _ _ (zero-lt-one ℝ)
+              (whole_mono ℝ 1 W (both _ _ hu (both _ _ (both _ _ hn hn) (both _ _ hn hn))))
+
+        c₀ : ℝ
+        c₀ = inv (whole W) (inr W-pos)
+
+        c₀-pos : 𝟘 < c₀
+        c₀-pos = inv-pos _ _ W-pos
+
+        away : (t : ℝ) → In 𝟘 𝟙 t → c₀ ≤ quartic R M L t
+        away t i =
+            mul_cancel (whole W) _ _ (not-≤_of_< _ _ W-pos)
+              (subst (λ z. z ≤ whole W * quartic R M L t) (sym (mul-inv (whole W) (inr W-pos)))
+                (all t (i.0, subst (λ z. t ≤ z) (sym (mul_comm N width ∙ width-N)) i.1)))
+
+        rate : ℝ → ℝ
+        rate = Time.pace R M L c₀ c₀-pos
+
+        steady : Uniform 𝟘 𝟙 rate
+        steady = Time.steady R M L c₀ c₀-pos 𝟘 𝟙 (≤_refl 𝟘) (zero-≤-one ℝ) away
+
+    -- in units of 1/b, for a whole number b
+    pub in_units : (b lo hi low high : ℕ) → 0 <ₙ b
+        → low *ₙ (n *ₙ fine) ≤ₙ lo *ₙ b
+        → hi *ₙ b ≤ₙ high *ₙ (n *ₙ fine)
+        → Open n
+        → Sofar n lo hi
+        → (age : ℝ) × Takes R M L 𝟘 𝟙 age × In (fraction low b) (fraction high b) age
+    in_units b lo hi low high some below beyond all so =
+        let (age, takes, i) = finish lo hi all so in
+        let S = whole (n *ₙ fine) in
+        let S-pos = whole-pos ℝ (n *ₙ fine) (both n fine hn hf) in
+        let b₀ = whole_nonneg ℝ b in
+        let B-pos = whole-pos ℝ b some in
+        (age, takes, (
+          mul_cancel (whole b) _ _ B-pos
+            (subst (λ z. z ≤ whole b * age) (sym (clear low b some))
+              (mul_cancel S _ _ S-pos
+                (rounded S age (whole b) (whole lo) (whole low)
+                  (subst₂ (λ x y. x ≤ y) (whole-mul low (n *ₙ fine)) (whole-mul lo b) (whole_mono ℝ _ _ below)) i.0
+                  b₀))),
+          mul_cancel (whole b) _ _ B-pos
+            (subst (λ z. whole b * age ≤ z) (sym (clear high b some))
+              (mul_cancel S _ _ S-pos
+                (rounded_up S age (whole b) (whole hi) (whole high)
+                  (subst₂ (λ x y. x ≤ y) (whole-mul hi b) (whole-mul high (n *ₙ fine)) (whole_mono ℝ _ _ beyond)) i.1
+                  b₀)))))
+
+  -- ---- what a program keeps while it goes from strip to strip: k strips with their bounds, added up
+  abbrev pub InStrip : (k s t : ℕ) → Type 0
+  InStrip k s t = Low k s × High k t × (s <ₙ 2 ^ₙ 32) × (t ≤ₙ 2 ^ₙ 32)
+
+  pub data Added : (k lo hi : ℕ) → Type 0 where
+    none : Added 0 0 0
+    more_of : (k lo hi s t : ℕ) → InStrip k s t → Added k lo hi → Added (suc k) (lo +ₙ s) (hi +ₙ t)
+
+  pub small : (k lo hi : ℕ) → Added k lo hi → (lo ≤ₙ k *ₙ 2 ^ₙ 32) × (hi ≤ₙ k *ₙ 2 ^ₙ 32)
+  small _ _ _ none = (omega, omega)
+  small _ _ _ (more_of k lo hi s t i rest) =
+      let old = small k lo hi rest in
+      (omega only (old, i.2), omega only (old, i.3))
+
+  mod _ (hu : 0 <ₙ u) (hn : 0 <ₙ n) (hf : 0 <ₙ fine) (hr : 0 <ₙ r) where
+    all_open : (k lo hi : ℕ) → Added k lo hi → Open hu hn hf k
+    all_open _ _ _ none = open_start hu hn hf hr
+    all_open _ _ _ (more_of k lo hi s t i rest) = open_next hu hn hf k t i.1 (all_open k lo hi rest)
+
+    all_added : (k lo hi : ℕ) → k ≤ₙ n → Added k lo hi → Sofar hu hn hf k lo hi
+    all_added _ _ _ _ none = sofar_start hu hn hf
+    all_added _ _ _ top (more_of k lo hi s t i rest) =
+        sofar_next hu hn hf k lo hi s t top i.0 i.1 (all_added k lo hi (before k top) rest)
+
+    pub total : (b lo hi low high : ℕ) → 0 <ₙ b
+        → low *ₙ (n *ₙ fine) ≤ₙ lo *ₙ b
+        → hi *ₙ b ≤ₙ high *ₙ (n *ₙ fine)
+        → Added n lo hi
+        → (age : ℝ) × Takes R M L 𝟘 𝟙 age × In (fraction low b) (fraction high b) age
+    total b lo hi low high some below beyond all =
+        in_units hu hn hf b lo hi low high some below beyond (all_open n lo hi all) (all_added n lo hi omega all)

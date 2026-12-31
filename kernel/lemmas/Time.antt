@@ -1,0 +1,442 @@
+-- How long the expansion takes: a pace that is steady wherever a⁴ E² keeps away from 0, and why time has no end for a
+-- universe whose expansion never stops.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.kernel.specs use E², ExpandsForever, Takes
+from Rattle.kernel.specs.Lemmas.Rate use quartic, scale_up
+from reals.Analysis.Continuous use Pointwise-of_Uniform, Uniform, Uniform-add, Uniform-after, Uniform-const, Uniform-id
+from reals.Analysis.Deriv use Deriv, constant, identity, plus, power, scaled
+from reals.Analysis.Derivative use antiderivative, antiderivative_deriv, ∫-split
+from reals.Analysis.Exp use exp, exp-add, exp_lower, one-≤-exp
+from reals.Analysis.Integral use ∫, ∫-same, ∫_mono
+from reals.Analysis.Limits use ∫-const
+from reals.Analysis.Inverse use IsInv-inv_from, Uniform-inv, inv_from
+from reals.Analysis.Nets use Uniform-of_Deriv
+from reals.Analysis.Root use Increasing, root
+from reals.Analysis.Rules use Uniform-mul, Uniform-of_HasDeriv
+from reals.Analysis.Sqrt use
+    Uniform-sqrt, sqrt, sqrt-mul-sqrt_of_nonneg, sqrt-pos, sqrt_mono, sqrt_nonneg, sqrt_unique
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use In, OrderedField, inv, neg, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use
+    <_of_<_of_≤, <_of_gap, algebra, fold-rat, mul-inv, mul-pos, mul_assoc, mul_nonneg, not-≤_of_<, one-mul, reify,
+    ≤_of_<, ≤_prop, ≤_refl, ≤_stable, ≤_trans
+from reals.Field.Size use
+    add_nonneg, below_whole, mul_cancel, mul_mono, square_nonneg, whole-suc, whole_nonneg, zero-≤-one, ≤_cases, ≤_of_≡
+from reals.Field.Strict use
+    In-clamp, clamp, clamp_inside, inv-pos, pos_of_mul-pos, sub-pos, whole-suc-pos, zero-lt-one, ^-pos
+use reals.Rational.Rat as Q
+from reals.Solver.Linear use lin, multiple, of_≡, over, square, to_≡, ◌&◌, ◌✕◌
+use reals.Solver.Order as Order
+from reals.Solver.Poly use con, follows, var, ⊖, ◌⊕◌, ◌⊗◌
+from std.Logic use inr, ∥∥₁_elim
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- s is the root of q, g its inverse
+  undone : (a s g q : R) → s * s ≡ q → s * g ≡ 𝟙 → a * g * (a * g) * q ≡ a * a
+  undone = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h.
+        let a = var 0 in
+        let sg = var 1 ⊗ var 2 in
+        to_≡
+          (lin
+            (multiple (a ⊗ a ⊗ (var 2 ⊗ var 2)) (of_≡ e) & multiple (a ⊗ a ⊗ (sg ⊕ con Q.𝟙)) (of_≡ h))
+            unfold follows in tt)
+
+  -- with i = 1/a and s² = E²: the pace f is 1/(a s)
+  is_one : (a i s e f q : R)
+      → a * i ≡ 𝟙 → s * s ≡ e → e ≡ i ^ 4 * q → f * f * q ≡ a * a → a * s * f * (a * s * f) ≡ 𝟙
+  is_one = over (algebra R) 6 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h j k g.
+        let a = var 0 in
+        let i = var 1 in
+        let f = var 4 in
+        let t = a ⊗ i in
+        to_≡
+          (lin
+            (multiple (a ⊗ a ⊗ (f ⊗ f)) (of_≡ j)
+              & multiple (a ⊗ a ⊗ (f ⊗ f)) (of_≡ k)
+              & multiple (a ⊗ a ⊗ (i ⊗ i ⊗ (i ⊗ i))) (of_≡ g)
+              & multiple (con Q.𝟙 ⊕ t ⊕ t ⊗ t ⊕ t ⊗ (t ⊗ t)) (of_≡ h))
+            unfold follows in tt)
+
+  pub back_down : (a i q e : R) → a * i ≡ 𝟙 → e ≡ i ^ 4 * q → a ^ 4 * e ≡ q
+  back_down = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ h k.
+        let a = var 0 in
+        let t = a ⊗ var 1 in
+        to_≡
+          (lin
+            (multiple (a ⊗ a ⊗ (a ⊗ a)) (of_≡ k)
+              & multiple (var 2 ⊗ (con Q.𝟙 ⊕ t ⊕ t ⊗ t ⊕ t ⊗ (t ⊗ t))) (of_≡ h))
+            unfold follows in tt)
+
+-- ---- the pace a/√(a⁴ E²), for a⁴ E² of at least c
+mod _ (r m l c : ℝ) (some : 𝟘 < c) where
+  root-pos : 𝟘 < sqrt c
+  root-pos = sqrt-pos c some
+
+  g : ℝ → ℝ
+  g = inv_from (sqrt c) root-pos
+
+  pub pace : ℝ → ℝ
+  pace a = a * g (sqrt (quartic r m l a))
+
+  mod _ (from to : ℝ) (start : 𝟘 ≤ from) (order : from ≤ to)
+      (away : (a : ℝ) → In from to a → c ≤ quartic r m l a) where
+    smooth : Deriv from to (quartic r m l)
+        λ t. 𝟘 + m * 𝟙 + (𝟙 - r - m - l) * (whole 2 * t ^ 1) + l * (whole 4 * t ^ 3)
+    smooth =
+        plus (plus (plus (constant r) (scaled m identity)) (scaled (𝟙 - r - m - l) (power 1))) (scaled l (power 3))
+
+    q-in : (t : ℝ) → In from to t → In 𝟘 smooth.bound (quartic r m l t)
+    q-in t i = (≤_trans _ _ _ (≤_of_< _ _ some) (away t i), (smooth.value t i).1)
+
+    root-in : (t : ℝ) → In from to t → In (sqrt c) (sqrt smooth.bound) (sqrt (quartic r m l t))
+    root-in t i = (sqrt_mono _ _ (away t i), sqrt_mono _ _ (q-in t i).1)
+
+    unit : (t : ℝ) → In from to t → sqrt (quartic r m l t) * g (sqrt (quartic r m l t)) ≡ 𝟙
+    unfolding g
+    unit t i =
+        let x = sqrt (quartic r m l t) in
+        let k = inr (<_of_<_of_≤ _ _ _ root-pos (root-in t i).0) in
+        subst (λ z. x * z ≡ 𝟙) (IsInv-inv_from (sqrt c) (sqrt smooth.bound) root-pos x k (root-in t i)) (mul-inv x k)
+
+    pub pace_nonneg : (t : ℝ) → In from to t → 𝟘 ≤ pace t
+    unfolding pace
+    pace_nonneg t i =
+        mul_nonneg _ _ (≤_trans _ _ _ start i.0)
+          (≤_of_< _ _
+            (pos_of_mul-pos (sqrt (quartic r m l t)) _ (sqrt_nonneg _)
+              (subst (λ z. 𝟘 < z) (sym (unit t i)) (zero-lt-one ℝ))))
+
+    pub solves : (t : ℝ) → In from to t → pace t * pace t * quartic r m l t ≡ t * t
+    unfolding pace
+    solves t i =
+        undone t (sqrt (quartic r m l t)) (g (sqrt (quartic r m l t))) (quartic r m l t)
+          (sqrt-mul-sqrt_of_nonneg _ (q-in t i).0) (unit t i)
+
+    pub steady : Uniform from to pace
+    unfolding pace g
+    steady =
+        Uniform-mul from to (λ x. x) (λ x. g (sqrt (quartic r m l x))) order (Uniform-id from to)
+          (Uniform-after from to (sqrt c) (sqrt smooth.bound) g (λ x. sqrt (quartic r m l x)) root-in
+            (Uniform-inv _ (sqrt smooth.bound) g root-pos (IsInv-inv_from (sqrt c) (sqrt smooth.bound) root-pos))
+            (Uniform-after from to 𝟘 smooth.bound sqrt (quartic r m l) q-in (Uniform-sqrt 𝟘 smooth.bound)
+              (Uniform-of_Deriv from to (quartic r m l) _ smooth)))
+
+    pub is : (a : ℝ) (pos : 𝟘 < a) → In from to a → a * sqrt (E² r m l a pos) * pace a ≡ 𝟙
+    is a pos j =
+        let i = inv a (inr pos) in
+        let e = E² r m l a pos in
+        let f = pace a in
+        let up-again : e ≡ i ^ 4 * quartic r m l a = scale_up r m l a i (mul-inv a (inr pos)) in
+        let e-pos : 𝟘 < e =
+          pos_of_mul-pos (f * f * a ^ 4) e
+            (mul_nonneg _ _ (square_nonneg f) (≤_of_< _ _ (^-pos a 4 pos)))
+            (subst (λ z. 𝟘 < z)
+              (sym
+                (mul_assoc (f * f) (a ^ 4) e
+                  ∙ ap (λ z. f * f * z) (back_down a i (quartic r m l a) e (mul-inv a (inr pos)) up-again)
+                  ∙ solves a j))
+              (mul-pos a a pos pos)) in
+        sym
+          (sqrt_unique 𝟙 _ (mul_nonneg _ _ (mul_nonneg _ _ (≤_of_< _ _ pos) (sqrt_nonneg e)) (pace_nonneg a j))
+            (is_one a i (sqrt e) e f (quartic r m l a) (mul-inv a (inr pos))
+              (sqrt-mul-sqrt_of_nonneg e (≤_of_< _ _ e-pos)) up-again (solves a j)))
+        ∙ sqrt_unique 𝟙 𝟙 (zero-≤-one ℝ) (one-mul 𝟙)
+
+    pub takes : (time : ℝ) → ∫ from to pace order steady ≡ time → Takes r m l from to time
+    takes time e = record { pace = pace; is = is; steady = steady; order = order; adds_up = e }
+
+-- ---- a universe that goes on expanding never runs out of time
+mod _ {ℓ} {R : Type ℓ} ⦃𝓕 : OrderedField R⦄ where
+  -- with K = 1 + r + m + l
+  flat : (r m l a : R)
+      → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ l → 𝟙 ≤ a
+      → quartic r m l a ≤ (𝟙 + r + m + l) * (𝟙 + r + m + l) * a ^ 4
+  flat = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ r m l h.
+        let a = var 3 in
+        let b = square (a ⊕ ⊖ (con Q.𝟙)) in
+        let s = square (a ⊗ a) in
+        lin
+          (square a ✕ (h & b) & r ✕ (h & b & s) & m ✕ (h & b & s) & l ✕ (square a & s)
+            & square ((var 0 ⊕ var 1 ⊕ var 2) ⊗ (a ⊗ a)))
+          unfold follows in tt
+
+  -- the pace p with p² q = a²
+  brisk : (K a p q : R) → p * p * q ≡ a * a → q ≤ K * K * a ^ 4 → a * a ≤ K * a * a * p * (K * a * a * p)
+  brisk = over (algebra R) 4 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h. lin (square (var 2) ✕ h & of_≡ e) unfold follows in tt
+
+  one_out : (K a p : R) → a ≤ K * a * a * p → a * 𝟙 ≤ a * (K * a * p)
+  one_out = over (algebra R) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  -- a slice of time t in which the size grows by the factor e, at least 1 + u, where v is K t
+  slice_long : (u e v : R) → u ≤ 𝟙 → 𝟙 + u ≤ e → 𝟘 ≤ v → v ≤ 𝟙 → e - 𝟙 ≤ e * v → u ≤ v + v
+  slice_long = over (algebra R) 3 _ λ ρ.
+      simp (reify, fold-rat ρ) λ u e v w k. lin (e ✕ w & k & v ✕ u) unfold follows in tt
+
+  long_anyway : (u v : R) → u ≤ 𝟙 → 𝟙 ≤ v → u ≤ v + v
+  long_anyway = over (algebra R) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h k. lin (h & k) unfold follows in tt
+
+  factor_out : (K x e t : R) → x * e - x ≤ K * (x * e) * t → x * (e - 𝟙) ≤ x * (e * (K * t))
+  factor_out = over (algebra R) 4 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  one_more : (w w' u K t s a : R)
+      → w' ≡ w + 𝟙 → w * u ≤ K * t + K * t → u ≤ K * s + K * s → a ≡ t + s → w' * u ≤ K * a + K * a
+  one_more = over (algebra R) 7 _ λ ρ.
+      simp (reify, fold-rat ρ) λ e h k f.
+        lin (h & k & multiple (var 2) (of_≡ e) & multiple (var 3 ⊕ var 3) (of_≡ f)) unfold follows in tt
+
+mod _ (r m l c : ℝ) (hr : 𝟘 ≤ r) (hm : 𝟘 ≤ m) (hl : 𝟘 ≤ l) (some : 𝟘 < c)
+    (away : (a : ℝ) → 𝟙 ≤ a → c ≤ quartic r m l a) where
+  abbrev p : ℝ → ℝ
+  p = pace r m l c some
+
+  abbrev K : ℝ
+  K = 𝟙 + r + m + l
+
+  zero-≤ : (x : ℝ) → 𝟙 ≤ x → 𝟘 ≤ x
+  zero-≤ x = ≤_trans _ _ _ (zero-≤-one ℝ)
+
+  zero-< : (x : ℝ) → 𝟙 ≤ x → 𝟘 < x
+  zero-< x = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ)
+
+  K-pos : 𝟘 < K
+  K-pos = <_of_<_of_≤ _ _ _ (zero-lt-one ℝ) (more r m l hr hm hl)
+    where
+      more : (r m l : ℝ) → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ l → 𝟙 ≤ 𝟙 + r + m + l
+      more = over (algebra ℝ) 3 _ λ ρ.
+          simp (reify, fold-rat ρ) λ r m l. lin (r & m & l) unfold follows in tt
+
+  from_x : (x y : ℝ) → 𝟙 ≤ x → (a : ℝ) → In x y a → c ≤ quartic r m l a
+  from_x x y h a i = away a (≤_trans _ _ _ h i.0)
+
+  even : (x y : ℝ) → 𝟙 ≤ x → x ≤ y → Uniform x y p
+  even x y h k = steady r m l c some x y (zero-≤ x h) k (from_x x y h)
+
+  -- the time that the growth from x to y takes
+  T : (x y : ℝ) → 𝟙 ≤ x → x ≤ y → ℝ
+  T x y h k = ∫ x y p k (even x y h k)
+
+  quick : (a : ℝ) → 𝟙 ≤ a → 𝟙 ≤ K * a * p a
+  quick a h =
+      let i : In a a a = (≤_refl a, ≤_refl a) in
+      let low = pace_nonneg r m l c some a a (zero-≤ a h) (≤_refl a) (from_x a a h) a i in
+      let sq = solves r m l c some a a (zero-≤ a h) (≤_refl a) (from_x a a h) a i in
+      let k₀ = ≤_of_< _ _ K-pos in
+      mul_cancel a _ _ (not-≤_of_< _ _ (zero-< a h))
+        (one_out K a (p a)
+          (Order.≤_of_squares (algebra ℝ) a _
+            (mul_nonneg _ _ (mul_nonneg _ _ (mul_nonneg _ _ k₀ (zero-≤ a h)) (zero-≤ a h)) low)
+            (brisk K a (p a) (quartic r m l a) sq (flat r m l a hr hm hl h))))
+
+  Ky-pos : (y : ℝ) → 𝟙 ≤ y → 𝟘 < K * y
+  Ky-pos y h = mul-pos _ _ K-pos (zero-< y h)
+
+  -- from x to y the pace is at least 1/(K y)
+  slice : (x y : ℝ) (h : 𝟙 ≤ x) (k : x ≤ y) → y - x ≤ K * y * T x y h k
+  unfolding T
+  slice x y h k =
+      let hy = ≤_trans _ _ _ h k in
+      let i = inv (K * y) (inr (Ky-pos y hy)) in
+      let i-pos = inv-pos _ (inr (Ky-pos y hy)) (Ky-pos y hy) in
+      let least : (t : ℝ) → In x y t → i ≤ p t = λ t j.
+        let ht = ≤_trans _ _ _ h j.0 in
+        let pt = pace_nonneg r m l c some x y (zero-≤ x h) k (from_x x y h) t j in
+        mul_cancel (K * y) _ _ (not-≤_of_< _ _ (Ky-pos y hy))
+          (subst (λ z. z ≤ K * y * p t) (sym (mul-inv (K * y) (inr (Ky-pos y hy))))
+            (≤_trans _ _ _ (quick t ht) (wider K t y (p t) (≤_of_< _ _ K-pos) j.1 pt))) in
+      let part : i * (y - x) ≤ ∫ x y p k (even x y h k) =
+        subst (λ z. z ≤ ∫ x y p k (even x y h k)) (∫-const x y i k (Uniform-const x y i))
+          (∫_mono x y (λ _. i) p k (Uniform-const x y i) (even x y h k) least) in
+      subst (λ z. z ≤ K * y * ∫ x y p k (even x y h k))
+        (sym (mul_assoc (K * y) i (y - x)) ∙ ap (λ z. z * (y - x)) (mul-inv (K * y) (inr (Ky-pos y hy))) ∙ one-mul _)
+        (mul_mono (K * y) _ _ (≤_of_< _ _ (Ky-pos y hy)) part)
+    where
+      wider : (K t y q : ℝ) → 𝟘 ≤ K → t ≤ y → 𝟘 ≤ q → K * t * q ≤ K * y * q
+      wider = over (algebra ℝ) 4 _ λ ρ. simp (reify, fold-rat ρ) λ k h q. lin (k ✕ h ✕ q) unfold follows in tt
+
+  T_nonneg : (x y : ℝ) (h : 𝟙 ≤ x) (k : x ≤ y) → 𝟘 ≤ T x y h k
+  T_nonneg x y h k =
+      let hy = ≤_trans _ _ _ h k in
+      mul_cancel (K * y) _ _ (not-≤_of_< _ _ (Ky-pos y hy))
+        (≤_trans _ _ _ (start x y (K * y) k) (slice x y h k))
+    where
+      start : (x y z : ℝ) → x ≤ y → z * 𝟘 ≤ y - x
+      start = over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+  T-split : (x y : ℝ) (h : 𝟙 ≤ x) (k : x ≤ y) (hy : 𝟙 ≤ y)
+      → T 𝟙 y (≤_refl 𝟙) hy ≡ T 𝟙 x (≤_refl 𝟙) h + T x y h k
+  unfolding T
+  T-split x y h k hy = ∫-split 𝟙 x y p h k hy (even _ _ _ _) (even _ _ _ _) (even _ _ _ _)
+
+  -- ---- after n equal steps of the logarithm of the size
+  E : (u : ℝ) → ℕ → ℝ
+  E u n = exp (whole n * u)
+
+  E-large : (u : ℝ) → 𝟘 ≤ u → (n : ℕ) → 𝟙 ≤ E u n
+  unfolding E
+  E-large u hu n = one-≤-exp _ (mul_nonneg _ _ (whole_nonneg ℝ n) hu)
+
+  E-next : (u : ℝ) (n : ℕ) → E u (suc n) ≡ E u n * exp u
+  unfolding E
+  E-next u n = ap exp (next (whole n) (whole (suc n)) u (whole-suc n)) ∙ exp-add _ _
+    where
+      next : (w w' u : ℝ) → w' ≡ w + 𝟙 → w' * u ≡ w * u + u
+      next = over (algebra ℝ) 3 _ λ ρ.
+          simp (reify, fold-rat ρ) λ e. to_≡ (lin (multiple (var 2) (of_≡ e)) unfold follows in tt)
+
+  one_step : (u : ℝ) → 𝟘 ≤ u → u ≤ 𝟙 → (x y : ℝ) (h : 𝟙 ≤ x) (k : x ≤ y) → y ≡ x * exp u
+      → u ≤ K * T x y h k + K * T x y h k
+  one_step u hu small x y h k e =
+      let t = T x y h k in
+      let v₀ : 𝟘 ≤ K * t = mul_nonneg _ _ (≤_of_< _ _ K-pos) (T_nonneg x y h k) in
+      let s : exp u - 𝟙 ≤ exp u * (K * t) =
+        mul_cancel x _ _ (not-≤_of_< _ _ (zero-< x h))
+          (factor_out K x (exp u) t (subst (λ z. z - x ≤ K * z * t) e (slice x y h k))) in
+      ≤_cases (K * t) 𝟙 (≤_stable _ _) (λ low. slice_long u (exp u) (K * t) small (exp_lower u) v₀ low s)
+        (long_anyway u (K * t) small)
+
+  grows : (u : ℝ) (hu : 𝟘 ≤ u) → u ≤ 𝟙 → (n : ℕ)
+      → let t = T 𝟙 (E u n) (≤_refl 𝟙) (E-large u hu n) in whole n * u ≤ K * t + K * t
+  grows u hu small zero =
+      let t₀ = mul_nonneg _ _ (≤_of_< _ _ K-pos) (T_nonneg 𝟙 (E u 0) (≤_refl 𝟙) (E-large u hu 0)) in
+      first u (K * T 𝟙 (E u 0) (≤_refl 𝟙) (E-large u hu 0)) t₀
+    where
+      first : (u t : ℝ) → 𝟘 ≤ t → 𝟘 * u ≤ t + t
+      first = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+  grows u hu small (suc n) =
+      let x = E u n in
+      let y = E u (suc n) in
+      let hx = E-large u hu n in
+      let hy = E-large u hu (suc n) in
+      let k : x ≤ y = subst (λ z. x ≤ z) (sym (E-next u n)) (larger x (exp u) (zero-≤ x hx) (one-≤-exp u hu)) in
+      one_more (whole n) (whole (suc n)) u K (T 𝟙 x (≤_refl 𝟙) hx) (T x y hx k) (T 𝟙 y (≤_refl 𝟙) hy) (whole-suc n)
+        (grows u hu small n) (one_step u hu small x y hx k (E-next u n)) (T-split x y hx k hy)
+    where
+      larger : (x e : ℝ) → 𝟘 ≤ x → 𝟙 ≤ e → x ≤ x * e
+      larger = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ x e. lin (x ✕ e) unfold follows in tt
+
+  -- the same with the logarithm s of the size, for any s: take as many steps as make each of them at most 1
+  after : (s : ℝ) (h : 𝟘 ≤ s)
+      → let t = T 𝟙 (exp s) (≤_refl 𝟙) (one-≤-exp s h) in s ≤ K * t + K * t
+  unfolding E
+  after s h = ∥∥₁_elim (below_whole s) (≤_prop _ _) λ (n, big).
+      let w = whole (suc n) in
+      let w-pos = whole-suc-pos ℝ n in
+      let i = inv w (inr w-pos) in
+      let e : w * (i * s) ≡ s = sym (mul_assoc w i s) ∙ ap (λ z. z * s) (mul-inv w (inr w-pos)) ∙ one-mul s in
+      let hu : 𝟘 ≤ i * s = mul_nonneg _ _ (≤_of_< _ _ (inv-pos w (inr w-pos) w-pos)) h in
+      let small : i * s ≤ 𝟙 =
+        mul_cancel w _ _ (not-≤_of_< _ _ w-pos)
+          (subst (λ z. z ≤ w * 𝟙) (sym e) (room s (whole n) w big (whole-suc n))) in
+      carry (w * (i * s)) s e (E-large (i * s) hu (suc n)) (one-≤-exp s h) (grows (i * s) hu small (suc n))
+    where
+      room : (s n w : ℝ) → s ≤ n → w ≡ n + 𝟙 → s ≤ w * 𝟙
+      room = over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h e. lin (h & of_≡ (sym e)) unfold follows in tt
+
+      carry : (x y : ℝ)
+          → x ≡ y
+          → (h : 𝟙 ≤ exp x) (k : 𝟙 ≤ exp y)
+          → x ≤ K * T 𝟙 (exp x) (≤_refl 𝟙) h + K * T 𝟙 (exp x) (≤_refl 𝟙) h
+          → y ≤ K * T 𝟙 (exp y) (≤_refl 𝟙) k + K * T 𝟙 (exp y) (≤_refl 𝟙) k
+      carry x y e h k =
+          subst
+            (λ z. (k : 𝟙 ≤ exp z)
+              → x ≤ K * T 𝟙 (exp x) (≤_refl 𝟙) h + K * T 𝟙 (exp x) (≤_refl 𝟙) h
+              → z ≤ K * T 𝟙 (exp z) (≤_refl 𝟙) k + K * T 𝟙 (exp z) (≤_refl 𝟙) k)
+            e
+            (λ k. subst
+              (λ j. x ≤ K * T 𝟙 (exp x) (≤_refl 𝟙) h + K * T 𝟙 (exp x) (≤_refl 𝟙) h
+                → x ≤ K * T 𝟙 (exp x) (≤_refl 𝟙) j + K * T 𝟙 (exp x) (≤_refl 𝟙) j)
+              (≤_prop _ _ h k) (λ q. q))
+            k
+
+  T_same : (x y : ℝ) (h : 𝟙 ≤ x) (u : Uniform 𝟙 x p) (k : 𝟙 ≤ y) → x ≡ y → ∫ 𝟙 x p h u ≡ T 𝟙 y (≤_refl 𝟙) k
+  unfolding T
+  T_same x y h u k e =
+      subst (λ z. (k : 𝟙 ≤ z) (v : Uniform 𝟙 z p) → ∫ 𝟙 x p h u ≡ ∫ 𝟙 z p k v) e
+        (λ k v. ∫-same 𝟙 x p p h k u v λ _ _. refl) k (even 𝟙 y (≤_refl 𝟙) k)
+
+  T-pos : (x y : ℝ) (h : 𝟙 ≤ x) (k : x ≤ y) → x < y → 𝟘 < T x y h k
+  T-pos x y h k less =
+      pos_of_mul-pos (K * y) _ (≤_of_< _ _ (Ky-pos y (≤_trans _ _ _ h k)))
+        (<_of_<_of_≤ _ _ _ (sub-pos x y less) (slice x y h k))
+
+  -- every size is reached
+  pub reaches : (size : ℝ) → 𝟙 ≤ size → (time : ℝ) × Takes r m l 𝟙 size time
+  unfolding T
+  reaches size h =
+      (T 𝟙 size (≤_refl 𝟙) h,
+        takes r m l c some 𝟙 size (zero-≤-one ℝ) h (from_x 𝟙 size (≤_refl 𝟙)) _
+          (∫-same 𝟙 size p p h h _ _ λ _ _. refl))
+
+  -- and at every time there is a size
+  pub lasts : (time : ℝ) → 𝟘 ≤ time → (size : ℝ) × Takes r m l 𝟙 size time
+  unfolding antiderivative
+  lasts time h =
+      let s = K * time + K * time in
+      let k₀ = ≤_of_< _ _ K-pos in
+      let hs : 𝟘 ≤ s = add_nonneg _ _ (mul_nonneg _ _ k₀ h) (mul_nonneg _ _ k₀ h) in
+      let b = exp s in
+      let hb : 𝟙 ≤ b = one-≤-exp s hs in
+      let u = even 𝟙 b (≤_refl 𝟙) hb in
+      let F = antiderivative 𝟙 b p hb u in
+      let is : (x : ℝ) (i : In 𝟙 b x) → F x ≡ T 𝟙 x (≤_refl 𝟙) i.0 = λ x i.
+        T_same (clamp 𝟙 b x) x (In-clamp 𝟙 b x hb).0 _ i.0 (clamp_inside 𝟙 b x i) in
+      let steady-F : Uniform 𝟙 b F = Uniform-of_HasDeriv 𝟙 b F p hb (antiderivative_deriv 𝟙 b p hb u) in
+      let up : Increasing 𝟙 b (λ x. F x - time) = λ x y i j less.
+        let k = ≤_of_< _ _ less in
+        rising (F x) (F y) (T x y i.0 k) time
+          (is y j ∙ T-split x y i.0 k j.0 ∙ ap (λ z. z + T x y i.0 k) (sym (is x i)))
+          (T-pos x y i.0 k less) in
+      let (x, i, e) =
+        root 𝟙 b (λ x. F x - time)
+          (Pointwise-of_Uniform 𝟙 b _
+            (Uniform-add 𝟙 b F (λ _. neg time) steady-F (Uniform-const 𝟙 b (neg time))))
+          up hb
+          (none (F 𝟙) time
+            (is 𝟙 (≤_refl 𝟙, hb) ∙ T-none) h)
+          (enough (F b) time K-pos (subst (λ z. s ≤ K * z + K * z) (sym (is b (hb, ≤_refl b))) (after s hs))) in
+      (x,
+        takes r m l c some 𝟙 x (zero-≤-one ℝ) i.0 (from_x 𝟙 x (≤_refl 𝟙)) time
+          (T_same x x i.0 _ i.0 refl ∙ sym (is x i) ∙ settled (F x) time e))
+    where
+      T-none : T 𝟙 𝟙 (≤_refl 𝟙) (≤_refl 𝟙) ≡ 𝟘
+      T-none = nothing _ (T-split 𝟙 𝟙 (≤_refl 𝟙) (≤_refl 𝟙) (≤_refl 𝟙))
+        where
+          nothing : (t : ℝ) → t ≡ t + t → t ≡ 𝟘
+          nothing = over (algebra ℝ) 1 _ λ ρ.
+              simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ (sym e)) unfold follows in tt)
+
+      rising : (x y d t : ℝ) → y ≡ x + d → 𝟘 < d → x - t < y - t
+      rising x y d t e h = <_of_gap _ _ d h (≤_of_≡ _ _ (gap x y d t e))
+        where
+          gap : (x y d t : ℝ) → y ≡ x + d → x - t + d ≡ y - t
+          gap = over (algebra ℝ) 4 _ λ ρ.
+              simp reify λ e. to_≡ (lin (of_≡ (sym e)) unfold follows in tt)
+
+      none : (x t : ℝ) → x ≡ 𝟘 → 𝟘 ≤ t → x - t ≤ 𝟘
+      none = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e h. lin (h & of_≡ e) unfold follows in tt
+
+      enough : (x t : ℝ) → 𝟘 < K → K * t + K * t ≤ K * x + K * x → 𝟘 ≤ x - t
+      enough x t k h = mul_cancel K _ _ (not-≤_of_< _ _ k) (half K x t h)
+        where
+          half : (K x t : ℝ) → K * t + K * t ≤ K * x + K * x → K * 𝟘 ≤ K * (x - t)
+          half = over (algebra ℝ) 3 _ λ ρ. simp (reify, fold-rat ρ) λ h. lin h unfold follows in tt
+
+      settled : (x t : ℝ) → x - t ≡ 𝟘 → x ≡ t
+      settled = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ e. to_≡ (lin (of_≡ e) unfold follows in tt)
+
+-- if a⁴ E² stays at least c from today on, for some c above 0
+pub expands_forever : (r m l c : ℝ)
+    → 𝟘 ≤ r → 𝟘 ≤ m → 𝟘 ≤ l
+    → 𝟘 < c
+    → ((a : ℝ) → 𝟙 ≤ a → c ≤ quartic r m l a)
+    → ExpandsForever r m l
+expands_forever r m l c hr hm hl some away =
+    record { reaches = reaches r m l c hr hm hl some away; lasts = lasts r m l c hr hm hl some away }

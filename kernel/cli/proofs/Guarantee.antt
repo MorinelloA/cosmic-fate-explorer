@@ -1,0 +1,22 @@
+-- What the program's verdict claims, in full. It says nothing about the answers. But the only system calls of its own code
+-- read, or write to its two outputs, so it can't open a file or a connection. The limit allows no panic either, though
+-- `may_panic` would, and no giving up for lack of memory. It leaves out what Rattle's runtime does at the start and the end.
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+
+from Rattle.cli.contracts use main-guarantee
+from RattleGenerated.Prelude.Allowed use call_named, call_on, ◌∪◌
+from RattleGuarantees.Guarantee use AnyIo
+from std.Bool use true
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
+  always = AnyIo;
+  ensures = λ _ _. Unit {0};
+  may_panic = true;
+  total = none;
+  detaches = true;
+  limit = some (call_named {0} "read" ∪ call_on "write" 1 ∪ call_on "write" 2);
+}
+its_claim = refl
