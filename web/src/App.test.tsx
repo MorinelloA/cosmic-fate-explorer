@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Universe } from "./model/universe.ts";
@@ -11,8 +12,8 @@ vi.mock(import("./model/universe.ts"), async (original) => {
 });
 const { App } = await import("./App.tsx");
 const { loadBounds, tileWith } = await import("./model/bounds.ts");
-const { toUniverse, wholeNumber } = await import("./model/choice.ts");
-const { frameOf, largest } = await import("./model/frame.ts");
+const { RANGES, toLink, toUniverse, wholeNumber, written } = await import("./model/choice.ts");
+const { frameOf, multiple } = await import("./model/frame.ts");
 const { presets, tiles } = await import("./model/results.ts");
 const { Age, ageTheorem, tileTheorem } = await import("./ui/Age.tsx");
 const { theorem } = await import("./ui/Fate.tsx");
@@ -39,9 +40,49 @@ describe("if the page’s own calculation gives another fate than the proof", ()
     });
 });
 
-test("a link that is no universe on the map leads to Planck’s model, with a notice", () => {
-  expect(page()).not.toContain("isn’t on the map");
-  expect(page("?matter=5&lambda=0&radiation=0&hubble=70")).toContain("isn’t on the map");
+test.each([["universe that isn’t on the map", "matter=5&lambda=0&radiation=0&hubble=70"],
+  ["time that can’t be right", "matter=2&lambda=0&radiation=0&hubble=70&moment=soon"]])(
+  "a link with a %s leads to Planck’s model today, with a notice", (_, link) => {
+    expect(page()).not.toContain("This link has");
+    expect(page(`?${link}`)).toMatch(/This link has .* numbers from the satellite Planck.*Time<span aria-hidden="true">: today</);
+  });
+
+describe("the slider for the time and the numbers below it", () => {
+  const number = ([min, max]: readonly [number, number]) => fc.oneof(fc.constantFrom(min, max), fc.integer({ min, max }));
+  const choice = fc.record({
+    matter: number(RANGES.matter), lambda: number(RANGES.lambda), radiation: number(RANGES.radiation), hubble: number(RANGES.hubble),
+  });
+  const below = (html: string, name: string) => new RegExp(`<dt>${name}</dt><dd>([^<]*)</dd>`).exec(html)?.[1];
+
+  test("agree today with the other sliders, in every digit", () =>
+    fc.assert(fc.property(choice, (one) => {
+      const html = page(`?${toLink(one, 0)}`);
+      const slider = (name: string) => new RegExp(`<label for="${name}">[^<]*<span aria-hidden="true">([^<]*)</span>`).exec(html)?.[1];
+      expect(slider("matter")).toMatch(/^\d/);
+      expect(below(html, "Matter")).toBe(slider("matter"));
+      expect(below(html, "Dark energy")).toBe(slider("lambda"));
+      expect(below(html, "Expansion rate")).toBe(slider("hubble"));
+      expect(below(html, "Radiation")).toBe(written("radiation", one));
+      expect(below(html, "Background light")).toBe(one.radiation > 0 ? "2.7255 kelvin" : "none");
+      expect(html).not.toContain("after the Big Bang");
+    }), { numRuns: 200 }));
+
+  test.each([
+    ["the moment of a link", "5.303", 5300, "in 74.1 billion years, 0.824 times today’s size"],
+    ["the last moment, if the universe is over by then", "7", 5700, "in 79.6 billion years, 0.0876 times today’s size"],
+    ["the first one, if it hasn’t begun yet", "-1", -560, "7.82 billion years ago, 0.08 times today’s size"],
+  ])("show %s", (_, moment, value, spoken) => {
+    const html = page(`?matter=2&lambda=0&radiation=0&hubble=70&moment=${moment}`);
+    expect(html).toContain(`min="-560" max="5700" step="10" aria-valuetext="${spoken}" value="${value}"`);
+    expect(below(html, "Size")).toBe(/, ([\d.]+) times/.exec(spoken)?.[1] + " × today’s size");
+  });
+
+  test("speak of the background light only if there is any", () => {
+    expect(page()).toContain("Today, the background light has 2.7255 kelvin.");
+    const dark = page("?matter=0.3&lambda=0.7&radiation=0&hubble=70");
+    expect(below(dark, "Background light")).toBe("none");
+    expect(dark).not.toContain("kelvin");
+  });
 });
 
 test("the page shows a theorem as it stands in Rattle.published, which the guard writes in tools/guard/data.py", () => {
@@ -108,9 +149,10 @@ describe("the bounds for whole tiles", () => {
   test("have the page’s own number for a turnaround between them, as it is shown", () => {
     // With three digits it was 2.07, and that is below 2.071.
     expect(turnaround("1.965", "0.005")).toContain("<strong>2.071 to 2.147</strong> times");
-    expect(page("?matter=1.965&lambda=0.005&radiation=0.0000922&hubble=70").match(/2\.\d+(?= times today’s size|<\/td><td>Largest size)/g))
-      .toEqual(["2.071", "2.071"]);
-    expect([2, 2.0705, 65.5349, 144.2249].map(largest)).toEqual(["2", "2.071", "65.535", "144"]);
+    // The slider, the panel, the reason and the table, when the universe is largest
+    const html = page("?matter=1.965&lambda=0.005&radiation=0.0000922&hubble=70&moment=2.76");
+    expect(html.match(/2\.\d+(?= (times|×) today’s size|<\/td><td>Largest size)/g)).toEqual(["2.071", "2.071", "2.071", "2.071"]);
+    expect([0.01234, 0.9999, 2, 2.0705, 65.5349, 144.2249].map(multiple)).toEqual(["0.0123", "1", "2", "2.071", "65.535", "144"]);
   });
 });
 

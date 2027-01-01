@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { history, sizeAt, timeOf } from "./history.ts";
+import { history, stateAt, timeOf } from "./history.ts";
 import { acceleration, curvature, fate, rateSquared, slowestSize, takeover, type Universe } from "./universe.ts";
 
 const universe = (matter: number, lambda: number, radiation = 0): Universe => ({ radiation, matter, lambda });
@@ -8,7 +8,7 @@ const flat = (matter: number, radiation = 0): Universe => universe(matter, 1 - m
 
 describe("V4: known solutions", () => {
   // The equations are in docs/science.md. Each row has the age, the largest size, and when the universe has it, from today.
-  const { PI, acos, acosh, asin, asinh, sqrt } = Math;
+  const { PI, acos, acosh, asin, asinh, atan, sqrt } = Math;
   const open = (m: number) => 1 / (1 - m) - (m / (2 * (1 - m) ** 1.5)) * acosh(2 / m - 1);
   test.each<[string, Universe, number, number?, number?]>([
     ["matter alone", flat(1), 2 / 3],
@@ -22,6 +22,7 @@ describe("V4: known solutions", () => {
     ["matter and negative Λ, flat", flat(1.3), (2 / (3 * sqrt(0.3))) * asin(sqrt(0.3 / 1.3)), (1.3 / 0.3) ** (1 / 3), 3.823824806 / 2 - 0.60991099283],
     ["Λ alone, open", universe(0, 0.5), asinh(1) / sqrt(0.5)],
     ["negative Λ alone", universe(0, -0.5), asin(sqrt(1 / 3)) / sqrt(0.5), sqrt(3), acos(sqrt(1 / 3)) / sqrt(0.5)],
+    ["hardly any negative Λ alone", universe(0, -1e-6), 1000 * atan(0.001), sqrt(1e6 + 1), 1000 * (PI / 2 - atan(0.001))],
   ])("%s", (_, some, age, largest, when) => {
     const { age: found, turnaround, end } = history(some, 0, 0);
     expect(found).toBeCloseTo(age, 11);
@@ -51,7 +52,7 @@ describe("V4: known solutions", () => {
     expect(size).toBeCloseTo((matter / (2 * some.lambda)) ** (1 / 3), 12);
     const story = history(some, 0, 0);
     const since = (2 / (3 * sqrt(some.lambda))) * asinh(sqrt(1 / 2));
-    expect((timeOf(story, size) ?? NaN) + (story.age ?? NaN)).toBeCloseTo(since, 3);
+    expect((timeOf(story, size) ?? NaN) + (story.age ?? NaN)).toBeCloseTo(since, 11);
   });
 
   test("Λ alone has no beginning, and more of it than fits in flat space means a bounce", () => {
@@ -59,6 +60,48 @@ describe("V4: known solutions", () => {
     const { age, bounce } = history(universe(0, 2), 0, 0);
     expect(age).toBeUndefined();
     expect(bounce?.size).toBeCloseTo(Math.SQRT1_2, 11);
+  });
+});
+
+describe("V16: known solutions at any moment", () => {
+  // Size, expansion rate, density of the matter and acceleration, over the time t since the Big Bang. The equations are in docs/science.md.
+  const { PI, cbrt, sin, sinh, sqrt, tan, tanh } = Math;
+  type Over = (t: number) => number;
+  /** Flat space with matter and Λ, on either side of Λ = 0 */
+  const both = (m: number): [Universe, Over, Over, Over] => {
+    const [l, x] = [Math.abs(1 - m), (t: number) => 1.5 * sqrt(Math.abs(1 - m)) * t];
+    return m < 1
+      ? [flat(m), (t) => cbrt(m / l) * cbrt(sinh(x(t))) ** 2, (t) => sqrt(l) / tanh(x(t)), (t) => l / sinh(x(t)) ** 2]
+      : [flat(m), (t) => cbrt(m / l) * cbrt(sin(x(t))) ** 2, (t) => sqrt(l) / tan(x(t)), (t) => l / sin(x(t)) ** 2];
+  };
+  test.each<[string, Universe, Over, Over, Over]>([
+    ["matter alone", flat(1), (t) => cbrt(1.5 * t) ** 2, (t) => 2 / (3 * t), (t) => 4 / (9 * t * t)],
+    ["radiation alone", flat(0, 1), (t) => sqrt(2 * t), (t) => 1 / (2 * t), () => 0],
+    ["little matter and Λ", ...both(0.05)],
+    ["matter and Λ", ...both(0.3153)],
+    ["much matter and hardly any Λ", ...both(0.999)],
+    ["matter and Λ just below 0", ...both(1.001)],
+    ["matter and Λ below 0", ...both(1.3)],
+    ["matter and Λ far below 0", ...both(2)],
+  ])("%s", (_, some, size, rate, matter) => {
+    const story = history(some, -1.5, 1.5);
+    const [age, until] = [story.age ?? NaN, Math.min(story.end ?? Infinity, 1.5)];
+    for (let i = 1; i < 1000; i++) {
+      const time = -age + (i / 1000) * (until + age);
+      const { size: a = NaN, rate: e = NaN } = stateAt(story, time) ?? {};
+      const t = time + age;
+      expect(a / size(t)).toBeCloseTo(1, 10);
+      expect(e / rate(t)).toBeCloseTo(1, 10);
+      if (some.matter > 0) expect(some.matter / a ** 3 / matter(t)).toBeCloseTo(1, 10);
+      // The second Friedmann equation, with the densities at that time
+      const pull = some.matter > 0 ? matter(t) / 2 : 1 / (4 * t * t);
+      expect(acceleration(some, a) / (some.lambda - pull)).toBeCloseTo(1, some.lambda > 0 ? 7 : 10);
+    }
+  });
+
+  test.each([1.001, 1.2, 2, 3])("matter alone, closed, with %d of it: the end", (m) => {
+    const { age, end } = history(universe(m, 0), 0, 0);
+    expect(((end ?? NaN) + (age ?? NaN)) / ((PI * m) / (m - 1) ** 1.5)).toBeCloseTo(1, 10);
   });
 });
 
@@ -96,17 +139,18 @@ describe("the curve", () => {
     expect(story.moments[0]?.time).toBeLessThanOrEqual(-1.5);
     expect(story.moments.at(-1)?.time).toBeGreaterThanOrEqual(1.5);
     for (const away of [0.1, 0.3, 0.6]) {
-      expect(sizeAt(story, middle - away)).toBeCloseTo(sizeAt(story, middle + away) ?? NaN, 12);
+      const [before, after] = [stateAt(story, middle - away), stateAt(story, middle + away)];
+      expect(before?.size).toBeCloseTo(after?.size ?? NaN, 12);
+      expect(before?.rate).toBeCloseTo(-(after?.rate ?? NaN), 12);
     }
   });
 
   test("has a size at each time, and a time for each size", () => {
     const story = history(flat(1), 0, 5);
-    expect(sizeAt(story, 0)).toBe(1);
-    expect(sizeAt(story, 1)).toBeCloseTo(2.5 ** (2 / 3), 3);
-    expect(timeOf(story, 2)).toBeCloseTo((2 ** 1.5 - 1) / 1.5, 3);
-    expect(sizeAt(story, -1)).toBeUndefined();
-    expect(sizeAt(story, 100)).toBeUndefined();
+    expect(stateAt(story, 0)).toEqual({ size: 1, rate: 1 });
+    expect(stateAt(story, 1)?.size).toBeCloseTo(2.5 ** (2 / 3), 11);
+    expect(timeOf(story, 2)).toBeCloseTo((2 ** 1.5 - 1) / 1.5, 11);
+    for (const outside of [-1, 100, NaN]) expect(stateAt(story, outside)).toBeUndefined();
     expect(timeOf(story, 100)).toBeUndefined();
   });
 });

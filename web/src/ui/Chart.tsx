@@ -1,5 +1,5 @@
-import { type CSSProperties, type PointerEvent, useId, useRef, useState } from "react";
-import { type Frame, inBillionYears, largest, short, ticks, years } from "../model/frame.ts";
+import { type CSSProperties, type MouseEvent, type PointerEvent, useId, useRef, useState } from "react";
+import { type Frame, inBillionYears, multiple, short, ticks, years } from "../model/frame.ts";
 import { type History, type Moment, sizeAt, timeOf } from "../model/history.ts";
 import { useSize } from "./hooks.ts";
 import { grows } from "./Verdict.tsx";
@@ -22,6 +22,10 @@ interface Props {
   readonly hubbleConstant: number;
   /** Another universe to compare with, one that always grows, and its name */
   readonly other?: { readonly history: History; readonly name: string } | undefined;
+  /** The moment with the marker */
+  readonly now: Moment | undefined;
+  /** Somebody clicked on this time. */
+  readonly onVisit: (time: number) => void;
 }
 
 interface Mark {
@@ -98,7 +102,7 @@ export function axisLabels(frame: Frame, hubbleConstant: number, width: number):
 }
 
 /** Size against time, from the Big Bang to the end */
-export function Chart({ frame, hubbleConstant, other }: Props) {
+export function Chart({ frame, hubbleConstant, other, now, onVisit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const { width, height } = useSize(box);
   const [pointed, setPointed] = useState<number>();
@@ -126,14 +130,16 @@ export function Chart({ frame, hubbleConstant, other }: Props) {
 
   const lines = linesOf(frame, other?.history, width, height);
 
-  const point = (event: PointerEvent<HTMLDivElement>) => {
-    const edge = event.currentTarget.getBoundingClientRect();
-    setPointed(since + ((event.clientX - edge.left) / edge.width) * (until - since));
+  const timeAt = ({ currentTarget, clientX }: MouseEvent<HTMLDivElement>): number => {
+    const edge = currentTarget.getBoundingClientRect();
+    return since + ((clientX - edge.left) / edge.width) * (until - since);
   };
+  const point = (event: PointerEvent<HTMLDivElement>) => setPointed(timeAt(event));
   const size = pointed === undefined ? undefined : sizeAt(history, pointed);
 
   return (
-    <div ref={box} className="chart" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setPointed(undefined)}>
+    <div ref={box} className="chart" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setPointed(undefined)}
+      onClick={(event) => onVisit(timeAt(event))}>
       {width > 0 && (
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="A curve of the size of this universe over time. The table below has its numbers.">
           <clipPath id={clip}><rect y={TOP} width={width} height={base - TOP} /></clipPath>
@@ -149,6 +155,7 @@ export function Chart({ frame, hubbleConstant, other }: Props) {
             {axisLabels(frame, hubbleConstant, width).map(({ text, from }) => <text key={text} x={from} y={height - 8}>{text}</text>)}
           </g>
           <circle className="today" cx={x(0)} cy={y(1)} r="5.5" />
+          {now && <circle className="ring" cx={x(now.time)} cy={y(now.size)} r="10" />}
           {pointed !== undefined && size !== undefined && (
             <>
               <line className="cross" x1={x(pointed)} x2={x(pointed)} y1={TOP} y2={base} />
@@ -159,14 +166,21 @@ export function Chart({ frame, hubbleConstant, other }: Props) {
       )}
       {pointed !== undefined && size !== undefined && (
         <div className="tip" style={{ left: `${Math.min(Math.max(x(pointed), 85), width - 85)}px` }}>
-          <strong>{short(size)} × today’s size</strong>
-          <span>{when(pointed, hubbleConstant)}, {grows(frame, pointed) ? "growing" : "shrinking"}</span>
+          <Tip frame={frame} time={pointed} hubbleConstant={hubbleConstant} />
         </div>
       )}
       {other && width > 0 && <span className="other-name" style={nameBeside(other.history, frame, x, y, width)}>{other.name}</span>}
     </div>
   );
 }
+
+/** What the chart says about a time that somebody points at */
+export const Tip = ({ frame, time, hubbleConstant }: Pick<Props, "frame" | "hubbleConstant"> & { readonly time: number }) => (
+  <>
+    <strong>{multiple(sizeAt(frame.history, time) ?? 0)} × today’s size</strong>
+    <span>{when(time, hubbleConstant)}, {grows(frame, time) ? "growing" : "shrinking"}</span>
+  </>
+);
 
 /** Where the name of the other curve goes: to where that one leaves the chart, and not onto either of the two */
 function nameBeside(other: History, frame: Frame, x: (time: number) => number, y: (size: number) => number, width: number): CSSProperties {
@@ -181,12 +195,12 @@ function nameBeside(other: History, frame: Frame, x: (time: number) => number, y
 export function ChartTable({ frame, hubbleConstant }: Pick<Props, "frame" | "hubbleConstant">) {
   const { history, since, until } = frame;
   const { age, bounce, turnaround, end } = history;
-  const rows: { time: number; name: string; size?: string }[] = [
+  const rows: { time: number; name: string; size?: number }[] = [
     ...marksOf(frame, hubbleConstant, 8).map(({ time }) => ({ time, name: "" })),
     { time: 0, name: "Today" },
     ...(age === undefined ? [] : [{ time: since, name: "Big Bang" }]),
     ...(bounce ? [{ time: bounce.time, name: "Smallest size" }] : []),
-    ...(turnaround && turnaround.time < until ? [{ time: turnaround.time, name: "Largest size", size: largest(turnaround.size) }] : []),
+    ...(turnaround && turnaround.time < until ? [{ time: turnaround.time, name: "Largest size", size: turnaround.size }] : []),
     ...(end === until ? [{ time: until, name: "Big Crunch" }] : []),
   ].toSorted((a, b) => a.time - b.time);
   return (
@@ -195,8 +209,8 @@ export function ChartTable({ frame, hubbleConstant }: Pick<Props, "frame" | "hub
       <table>
         <thead><tr><th scope="col">Time</th><th scope="col">Size, compared with today</th><th scope="col">Event</th></tr></thead>
         <tbody>
-          {rows.map(({ time, name, size = short(sizeAt(history, time) ?? 0) }) => (
-            <tr key={`${time} ${name}`}><td>{when(time, hubbleConstant)}</td><td>{size}</td><td>{name}</td></tr>
+          {rows.map(({ time, name, size = sizeAt(history, time) ?? 0 }) => (
+            <tr key={`${time} ${name}`}><td>{when(time, hubbleConstant)}</td><td>{multiple(size)}</td><td>{name}</td></tr>
           ))}
         </tbody>
       </table>

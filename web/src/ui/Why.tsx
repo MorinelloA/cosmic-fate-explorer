@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { type Bounds, tileWith } from "../model/bounds.ts";
 import type { Choice } from "../model/choice.ts";
-import { type Frame, largest, short } from "../model/frame.ts";
+import { type Frame, multiple, short } from "../model/frame.ts";
 import { timeOf } from "../model/history.ts";
 import type { Tile } from "../model/results.ts";
 import { acceleration, takeover, type Universe } from "../model/universe.ts";
@@ -19,7 +19,7 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
 }): ReactNode {
   const { radiation, matter, lambda } = universe;
   const { turnaround, bounce } = history;
-  const stop = turnaround && <> The growth stops {when(turnaround.time, hubbleConstant)}, at {largest(turnaround.size)} times
+  const stop = turnaround && <> The growth stops {when(turnaround.time, hubbleConstant)}, at {multiple(turnaround.size)} times
     today’s size.</>;
   if (radiation + matter === 0 && !bounce) {
     return lambda < 0

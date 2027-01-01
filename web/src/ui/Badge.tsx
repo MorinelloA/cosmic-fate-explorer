@@ -18,7 +18,7 @@ const LOOKS: Readonly<Record<Provenance, { word: string; mark: ReactNode; meanin
     // About equal
     mark: <path d="M1.5 5.5q2.75-3.2 5.5 0t5.5 0M1.5 10q2.75-3.2 5.5 0t5.5 0" />,
     meaning: <>“Tested” means that this page has calculated it with ordinary numbers. For each change of the program, such
-      results are compared with published formulas and with the proved results. Nobody has proved them.</>,
+      results are compared with published formulas, with other software and with the proved results. Nobody has proved them.</>,
   },
   assumption: {
     word: "Assumption",

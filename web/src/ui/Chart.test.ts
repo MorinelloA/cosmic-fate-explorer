@@ -1,8 +1,10 @@
 import * as fc from "fast-check";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { frameOf, within } from "../model/frame.ts";
+import { frameOf, inBillionYears, multiple, within } from "../model/frame.ts";
 import { history, sizeAt } from "../model/history.ts";
-import { axisLabels, linesOf } from "./Chart.tsx";
+import { axisLabels, ChartTable, linesOf, Tip } from "./Chart.tsx";
 
 const planck = history({ radiation: 0.0000922, matter: 0.3153, lambda: 0.6846078 }, -1.5, 25);
 /** The page counts densities in ten-millionths. */
@@ -39,3 +41,40 @@ test("the other curve goes on to the edge of the chart, and no curve runs throug
       }
     }
   }), { numRuns: 200 }));
+
+test("the curve looks smooth: its straight lines are less than a tenth of a pixel away from the real one", () =>
+  fc.assert(fc.property(fc.oneof(universe, universe.map((one) => ({ ...one, radiation: 0, matter: 0 }))), (one) => {
+    const frame = frameOf(one, true);
+    const { moments } = frame.history;
+    const [x, y] = [760 / (frame.until - frame.since), 310 / frame.tallest];
+    const gaps = moments.slice(1).map((to, i) => {
+      const from = moments[i] ?? to;
+      const [wide, high] = [x * (to.time - from.time), y * (to.size - from.size)];
+      // In the middle between the two points, and at right angles to the line
+      const above = y * ((sizeAt(frame.history, (from.time + to.time) / 2) ?? 0) - (from.size + to.size) / 2);
+      return Math.abs(above * wide) / (Math.hypot(wide, high) || 1);
+    });
+    expect(Math.max(...gaps)).toBeLessThan(0.1);
+  }), { numRuns: 500 }));
+
+test.each([0.05, 0.3, 0.7, 0.95, 1.05, 1.5, 2])("with %d matter in flat space, every digit in the tip and the table is right", (matter) => {
+  const [lambda, hubbleConstant] = [1 - matter, 70];
+  const frame = frameOf({ radiation: 0, matter, lambda }, true);
+  // The formula of V16 in docs/science.md
+  const right = (time: number) => {
+    const x = 1.5 * Math.sqrt(Math.abs(lambda)) * (time - frame.since);
+    return multiple(Math.cbrt((matter / Math.abs(lambda)) * (lambda > 0 ? Math.sinh(x) : Math.sin(x)) ** 2));
+  };
+  for (let i = 1; i < 700; i++) {
+    const time = frame.since + (i / 700) * (frame.until - frame.since);
+    const tip = renderToStaticMarkup(createElement(Tip, { frame, time, hubbleConstant }));
+    expect(/<strong>([\d.]+) ×/.exec(tip)?.[1]).toBe(right(time));
+  }
+  const table = renderToStaticMarkup(createElement(ChartTable, { frame, hubbleConstant }));
+  const rows = [...table.matchAll(/<td>(in )?([\d.]+) (m|b)illion years(?: ago)?<\/td><td>([\d.]+)<\/td><td><\/td>/g)];
+  expect(rows.length).toBeGreaterThan(5);
+  for (const [, ahead, number, unit, size] of rows) {
+    const billions = Number(number) / (unit === "m" ? 1000 : 1);
+    expect(size).toBe(right(((ahead ? 1 : -1) * billions) / inBillionYears(1, hubbleConstant)));
+  }
+});

@@ -1,14 +1,16 @@
 """Compares the published results with other people's software, with solutions from textbooks and with another method.
 
-    python validation/check.py KERNEL [OPTION ...]
+    python validation/check.py MOMENTS KERNEL [OPTION ...]
 
-KERNEL and its options start the kernel's command-line program. The numbers of the checks are those in docs/science.md.
-Nothing here is proved, and nothing here comes from the code of the page.
+MOMENTS is what web/validate/moments.ts printed. KERNEL and its options start the kernel's command-line program. The numbers of
+the checks are those in docs/science.md. Nothing here is proved. V13 to V15 are about numbers that the code of the page calculated.
+What they are compared with comes from elsewhere, and so does everything in the other checks.
 """
 import json
 import random
 import subprocess
 import sys
+from functools import cache
 from math import acos, cos, pi
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from astropy import units
 from astropy.cosmology import LambdaCDM
 from scipy.integrate import solve_ivp
 
+MOMENTS, *KERNEL = sys.argv[1:]
 DATA = Path(__file__).resolve().parents[1] / "data"
 STRIPS = 65535
 UNIT = 10**7
@@ -33,20 +36,26 @@ def report(name: str, wrong: list, told: str) -> None:
 
 
 def ask(questions: list[str]) -> list[str]:
-    run = subprocess.run(sys.argv[1:], input="\n".join(questions) + "\n", capture_output=True, text=True, check=True)
+    run = subprocess.run(KERNEL, input="\n".join(questions) + "\n", capture_output=True, text=True, check=True)
     answers = run.stdout.splitlines()
     assert len(answers) == len(questions)
     return answers
 
 
+@cache
+def light_at_one_kelvin(hubble_constant: float) -> float:
+    return LambdaCDM(H0=hubble_constant, Om0=0.3, Ode0=0.7, Tcmb0=1, Neff=0).Ogamma0
+
+
 def astropy_model(radiation: float, matter: float, lam: float, hubble_constant: float = 70.0) -> LambdaCDM:
     """Astropy takes the temperature of the background radiation, and not its density."""
-    at_one_kelvin = LambdaCDM(H0=hubble_constant, Om0=matter, Ode0=lam, Tcmb0=1, Neff=0).Ogamma0
-    return LambdaCDM(H0=hubble_constant, Om0=matter, Ode0=lam, Tcmb0=(radiation / at_one_kelvin) ** 0.25, Neff=0)
+    kelvins = (radiation / light_at_one_kelvin(hubble_constant)) ** 0.25
+    return LambdaCDM(H0=hubble_constant, Om0=matter, Ode0=lam, Tcmb0=kelvins, Neff=0)
 
 
-def in_hubble_times(model: LambdaCDM) -> float:
-    return float((model.age(0) * model.H0).to(units.dimensionless_unscaled))
+def in_hubble_times(model: LambdaCDM, z: float = 0) -> float:
+    """The age at some redshift, today unless told otherwise"""
+    return float((model.age(z) * model.H0).to(units.dimensionless_unscaled))
 
 
 def rate(r: float, m: float, l: float, a: float) -> float:
@@ -135,13 +144,22 @@ def edge(m: float) -> float:
     return 4 * m * cos(acos((1 - m) / m) / 3 + 4 * pi / 3) ** 3 if m > 1 else 0
 
 
-def follow(r: float, m: float, l: float, *ends) -> list[bool]:
-    """Follows the second Friedmann equation in time from today on, until one of these is 0. Says which one."""
+def move(r: float, m: float, l: float, time: float, *ends):
+    """Follows size and speed by the second Friedmann equation, from today to some time, or until one of these is 0"""
     motion = lambda _, y: (y[1], y[0] * (l - m / (2 * y[0] ** 3) - r / y[0] ** 4))
     for end in ends:
         end.terminal = True
-    run = solve_ivp(motion, (0, 1e5), (1, 1), method="DOP853", rtol=1e-11, atol=1e-13, events=ends)
-    return [len(times) > 0 for times in run.t_events]
+    return solve_ivp(motion, (0, time), (1, 1), method="DOP853", rtol=1e-12, atol=1e-14, events=ends)
+
+
+def nearly_gone(_, y) -> float:
+    """0 at a thousandth of today's size"""
+    return y[0] - 1e-3
+
+
+def follow(r: float, m: float, l: float, *ends) -> list[bool]:
+    """Which of these is 0 first"""
+    return [len(times) > 0 for times in move(r, m, l, 1e5, *ends).t_events]
 
 
 def fate_in_time(r: float, m: float, l: float) -> str:
@@ -181,9 +199,67 @@ for m, l in points:
     r = random.uniform(0, 1e-4)
     if published_fate(m, l) == "turns_back":
         crunches += 1
-        if follow(r, m, l, lambda _, y: y[0] - 1e-3) != [True]:
+        if follow(r, m, l, nearly_gone) != [True]:
             wrong.append((r, m, l))
 report("V12", wrong, f"followed through time, {crunches} random universes that turn back shrink to a thousandth of today's size")
+
+# ---- What the page says about a moment
+
+moments = []
+for row in json.loads(Path(MOMENTS).read_text(encoding="utf-8")):
+    r, m, l = (row["universe"][key] for key in ("radiation", "matter", "lambda"))
+    model = astropy_model(r, m, l)
+    moments += [(r, m, l, model, now) for now in row["moments"]]
+
+grown, wrong_times, wrong_numbers = 0, [], []
+for r, m, l, model, now in moments:
+    z = 1 / now["size"] - 1
+    # Astropy knows only growing universes.
+    if now["rate"] > 0:
+        grown += 1
+        off = [now["time"] + float(model.lookback_time(z) * model.H0)]
+        if "age" in now:
+            off.append(now["age"] - in_hubble_times(model, z))
+        if not all(abs(one) <= 1e-6 for one in off):
+            wrong_times.append((r, m, l, now, off))
+    rate_then = float(model.efunc(z))
+    matter, radiation, lam = (float(share(z)) * rate_then**2 for share in (model.Om, model.Ogamma, model.Ode))
+    # Without radiation there is no light that has a temperature.
+    warmer = float(model.Tcmb(z) / model.Tcmb0) if r else 0
+    theirs = [rate_then, lam - matter / 2 - radiation, matter, radiation, lam, 2.7255 * warmer]
+    ours = [abs(now["rate"]), *(now.get(key, 0) for key in ("acceleration", "matter", "radiation", "lambda", "temperature"))]
+    # The first two pass through 0.
+    if not numpy.allclose(ours, theirs, rtol=1e-9, atol=[1e-9, 1e-9, 0, 0, 0, 0]):
+        wrong_numbers.append((r, m, l, now, theirs))
+report("V13", wrong_times, f"at {grown} random moments of growth, astropy has the page's size at the same time")
+report("V14", wrong_numbers, f"and at {len(moments)} moments the page's rate, densities and temperature, to 9 digits")
+
+wrong, back, before = [], 0, 0
+for r, m, l, model, now in moments:
+    if now["rate"] > 0:
+        continue
+    size, speed = move(r, m, l, now["time"]).y[:, -1]
+    if not numpy.allclose([now["size"], now["rate"]], [size, speed / size], rtol=1e-8, atol=[0, 1e-8]):
+        wrong.append((r, m, l, now, size, speed / size))
+    if "left" in now:
+        back += 1
+        # From there on it takes as long as it once took to get there.
+        crunch = move(r, m, l, 1e5, nearly_gone).t[-1] + in_hubble_times(model, 999)
+        if not abs(now["time"] + now["left"] - crunch) <= 1e-6:
+            wrong.append((r, m, l, now, crunch))
+    else:
+        before += 1
+report("V15", wrong + [("too few moments", back, before)] * (back < 300 or before < 50),
+       f"followed through time, {back} moments on the way back and {before} before a smallest size are as the page says, "
+       "and so is the time of the Big Crunch")
+
+wrong = []
+for preset in presets:
+    h0, m, l = (float(preset[key]) for key in ("hubble_constant", "matter", "lambda"))
+    model = LambdaCDM(H0=h0, Om0=m, Ode0=l, Tcmb0=2.7255, Neff=3.046)
+    if f"{model.Ogamma0 + model.Onu0:.7f}" != preset["radiation"]:
+        wrong.append((preset["name"], preset["radiation"], model.Ogamma0 + model.Onu0))
+report("V17", wrong, "the presets have the radiation that astropy finds for 2.7255 kelvin and 3.046 kinds of neutrinos, in every digit")
 
 undecided = sum((box["matter"][1] - box["matter"][0]) * (box["lambda"][1] - box["lambda"][0]) for box in fates["boxes"]
                 if box["fate"] == "undecided") / (fates["matter"][1] * (fates["lambda"][1] - fates["lambda"][0]))

@@ -10,10 +10,26 @@ const anyChoice: fc.Arbitrary<Choice> = fc.record({
   hubble: number(RANGES.hubble),
 });
 
-test("a link leads back to exactly the same universe", () =>
-  fc.assert(fc.property(anyChoice, (choice) => {
-    expect(fromLink(toLink(choice))).toEqual(choice);
+test("a link leads back to exactly the same universe and moment", () =>
+  fc.assert(fc.property(anyChoice, fc.integer({ min: -1e7, max: 1e7 }), (choice, moment) => {
+    expect(fromLink(toLink(choice, moment))).toEqual({ choice, moment });
   })));
+
+describe("the moment in a link", () => {
+  const link = "matter=0.3&lambda=0.7&radiation=0&hubble=70";
+  const choice = { matter: 3_000_000, lambda: 7_000_000, radiation: 0, hubble: 7000 };
+
+  test("is missing if it is today, so that links from before there were any moments still are the same", () => {
+    expect(toLink(choice, 0)).toBe(link);
+    expect(fromLink(link)).toEqual({ choice, moment: 0 });
+  });
+
+  test.each([["0.5", 500], ["-0.35", -350], ["12", 12_000], ["-0", 0], ["10000", 10_000_000]])("%s is exact", (text, moment) =>
+    expect(fromLink(`${link}&moment=${text}`)).toEqual({ choice, moment }));
+
+  test.each(["", "0.1234", "10000.001", "-10001", "x", "1e3", "NaN"])("%s is refused", (text) =>
+    expect(fromLink(`${link}&moment=${text}`)).toBeUndefined());
+});
 
 describe("a number in a link", () => {
   test.each([

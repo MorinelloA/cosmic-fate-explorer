@@ -20,12 +20,15 @@ export function useSize(element: RefObject<HTMLElement | null>): { width: number
 const TRAVEL = 700;
 
 /**
- * The universe on the page, and the link to it in the address bar. `travel` moves to another one, so that one sees the way on
- * the map. `invalid` says that the link had a universe that isn't on the map.
+ * The universe on the page, the moment that the visitor looks at, and the link to both in the address bar. `travel` moves to
+ * another universe, so that one sees the way on the map. The moment stays the same. `invalid` says that there was something wrong
+ * with the link.
  */
 export function useChoice(baseline: Choice) {
-  const [choice, setChoice] = useState(() => fromLink(location.search) ?? baseline);
-  const [invalid, setInvalid] = useState(() => location.search.length > 1 && !fromLink(location.search));
+  const [link] = useState(() => fromLink(location.search));
+  const [choice, setChoice] = useState(link?.choice ?? baseline);
+  const [moment, setMoment] = useState(link?.moment ?? 0);
+  const [invalid, setInvalid] = useState(() => location.search.length > 1 && !link);
   const frame = useRef(0);
 
   const choose = (next: Choice) => {
@@ -45,16 +48,21 @@ export function useChoice(baseline: Choice) {
     frame.current = requestAnimationFrame(step);
   };
 
+  const visit = (next: number) => {
+    setInvalid(false);
+    setMoment(next);
+  };
+
   useEffect(() => {
     // The browser refuses too many changes in a short time.
     const wait = setTimeout(() => {
-      const link = location.search || !same(choice, baseline) ? `?${toLink(choice)}` : location.pathname;
-      if (!invalid) history.replaceState(null, "", link + location.hash);
+      const plain = !location.search && same(choice, baseline) && moment === 0;
+      if (!invalid) history.replaceState(null, "", (plain ? location.pathname : `?${toLink(choice, moment)}`) + location.hash);
     }, 300);
     return () => clearTimeout(wait);
-  }, [choice, invalid, baseline]);
+  }, [choice, moment, invalid, baseline]);
 
-  return { choice, invalid, choose, travel };
+  return { choice, moment, invalid, choose, travel, visit };
 }
 
 /** The kernel's bounds for ages and turnarounds. Until they have arrived, or if they never do, there is nothing. */

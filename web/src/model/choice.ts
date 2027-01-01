@@ -1,8 +1,9 @@
 /**
- * The universe that a visitor has chosen, and the link to it.
+ * The universe that a visitor has chosen, and the link to it and to a moment in it.
  *
  * Its numbers are whole numbers, so that nothing is rounded where one of them is compared with the edge of a tile.
  */
+import { PER_HUBBLE_TIME } from "./moment.ts";
 import type { Universe } from "./universe.ts";
 
 /** Densities count ten-millionths of the critical density, and the Hubble constant counts hundredths. */
@@ -19,6 +20,8 @@ export const RANGES: Readonly<Record<Quantity, readonly [number, number]>> = {
   hubble: [5000, 10_000],
 };
 const QUANTITIES = Object.keys(SCALES) as Quantity[];
+/** The first and the last moment for a link, 10,000 Hubble times from today. No universe with a proved end lasts longer. */
+const MOMENTS = [-10_000 * PER_HUBBLE_TIME, 10_000 * PER_HUBBLE_TIME] as const;
 
 export const decimal = (quantity: Quantity, choice: Choice): number => choice[quantity] / SCALES[quantity];
 
@@ -29,30 +32,40 @@ export const toUniverse = (choice: Choice): Universe => ({
 });
 
 /** The whole number behind a decimal like "-0.25", or nothing if it has too many places or lies outside of the range */
-export function wholeNumber(quantity: Quantity, text: string): number | undefined {
+function read(text: string, scale: number, [low, high]: readonly [number, number]): number | undefined {
   if (!/^-?\d+(\.\d+)?$/.test(text)) return undefined;
-  const [scale, [low, high]] = [SCALES[quantity], RANGES[quantity]];
   const number = Math.round(Number(text) * scale);
   const exact = (text.split(".")[1]?.length ?? 0) <= Math.log10(scale);
   // Adding 0 turns -0 into 0.
   return exact && number >= low && number <= high ? number + 0 : undefined;
 }
 
+export const wholeNumber = (quantity: Quantity, text: string): number | undefined => read(text, SCALES[quantity], RANGES[quantity]);
+
 /** What the densities leave of 1, which is the curvature of space. Without rounding, so flat space has exactly 0 */
 export const rest = ({ radiation, matter, lambda }: Choice): number => (SCALES.matter - radiation - matter - lambda) / SCALES.matter;
 
 /** Written out, since a number like 0.0000001 would turn into 1e-7 */
-export const written = (quantity: Quantity, choice: Choice): string =>
-  decimal(quantity, choice).toFixed(Math.log10(SCALES[quantity])).replace(/\.?0+$/, "");
+const write = (number: number, scale: number): string => (number / scale).toFixed(Math.log10(scale)).replace(/\.?0+$/, "");
 
-/** What stands behind the question mark of a link. It has all four numbers, so whoever opens it sees the same page. */
-export const toLink = (choice: Choice): string =>
-  new URLSearchParams(QUANTITIES.map((quantity) => [quantity, written(quantity, choice)])).toString();
+export const written = (quantity: Quantity, choice: Choice): string => write(choice[quantity], SCALES[quantity]);
 
-export function fromLink(link: string): Choice | undefined {
+/**
+ * What stands behind the question mark of a link. It has all four numbers, and the moment if it isn't today. So whoever opens it
+ * sees the same page.
+ */
+export const toLink = (choice: Choice, moment: number): string => new URLSearchParams([
+  ...QUANTITIES.map((quantity) => [quantity, written(quantity, choice)]),
+  ...(moment === 0 ? [] : [["moment", write(moment, PER_HUBBLE_TIME)]]),
+]).toString();
+
+/** The universe and the moment of a link, or nothing if there is anything wrong with it. A link without a moment leads to today. */
+export function fromLink(link: string): { readonly choice: Choice; readonly moment: number } | undefined {
   const given = new URLSearchParams(link);
   const numbers = QUANTITIES.map((quantity) => [quantity, wholeNumber(quantity, given.get(quantity) ?? "")] as const);
-  return numbers.every(([, number]) => number !== undefined) ? (Object.fromEntries(numbers) as Choice) : undefined;
+  const moment = read(given.get("moment") ?? "0", PER_HUBBLE_TIME, MOMENTS);
+  if (moment === undefined || numbers.some(([, number]) => number === undefined)) return undefined;
+  return { choice: Object.fromEntries(numbers) as Choice, moment };
 }
 
 export const same = (a: Choice, b: Choice, but?: Quantity): boolean =>

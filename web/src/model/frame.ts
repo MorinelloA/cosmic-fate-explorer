@@ -30,11 +30,15 @@ export function within({ until, tallest }: Pick<Frame, "until" | "tallest">, sto
   return beyond < 0 ? story : { ...story, moments: story.moments.slice(0, beyond + 1) };
 }
 
+/** The largest round number, like 1, 2, 5, 10 or 20, that isn't above this one */
+export function roundBelow(number: number): number {
+  const power = 10 ** Math.floor(Math.log10(number));
+  return ([5, 2].find((n) => n * power <= number) ?? 1) * power;
+}
+
 /** About `count` round numbers between two others */
 export function ticks(from: number, to: number, count: number): number[] {
-  const rough = (to - from) / count;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = ([5, 2].find((n) => n * power <= rough) ?? 1) * power;
+  const step = roundBelow((to - from) / count);
   const first = Math.ceil(from / step - 1e-9);
   return Array.from({ length: Math.floor(to / step + 1e-9) - first + 1 }, (_, i) => (first + i) * step);
 }
@@ -52,10 +56,10 @@ export const short = (number: number): string => rounded.format(number);
 const thousandths = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
 
 /**
- * The size at which a universe turns back. Its proved bounds are whole thousandths, up to 65.535. With as many places, the page's
- * own number never looks as if it lay outside of them.
+ * A size, as a multiple of today's. The proved bounds for the size at which a universe turns back are whole thousandths, up to
+ * 65.535. With as many places, the page's own numbers never look as if they lay outside of them.
  */
-export const largest = (size: number): string => (size < 66 ? thousandths.format(size) : short(size));
+export const multiple = (size: number): string => (size < 1 || size >= 66 ? short(size) : thousandths.format(size));
 
 export function years(billions: number): string {
   if (billions >= 1000) return `${short(billions / 1000)} trillion years`;

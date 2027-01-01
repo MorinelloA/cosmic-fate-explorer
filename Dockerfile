@@ -38,13 +38,22 @@ COPY data data
 COPY web web
 RUN --network=none cd web && npx tsc && npx vitest run
 
+# What the page says about random moments, for the comparison after this
+FROM node AS moments
+COPY data data
+COPY web/package.json web/
+COPY web/src/model web/src/model
+COPY web/validate web/validate
+RUN --network=none node web/validate/moments.ts > moments.json
+
 FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS validation
 WORKDIR /repo
 COPY validation validation
 RUN pip install --no-cache-dir --no-deps --only-binary :all: --require-hashes --requirement validation/requirements.txt
 COPY data data
 COPY --from=kernel /cosmic-fate /usr/local/bin/
-RUN --network=none python validation/check.py cosmic-fate
+COPY --from=moments /repo/moments.json .
+RUN --network=none python validation/check.py moments.json cosmic-fate
 
 FROM tests AS page
 # The commit whose files the page links to

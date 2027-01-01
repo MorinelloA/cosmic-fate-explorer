@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from
 import { type Choice, decimal, type Quantity, RANGES, rest, same, toLink, toUniverse, wholeNumber, written } from "./model/choice.ts";
 import { frameOf, short, within } from "./model/frame.ts";
 import { history } from "./model/history.ts";
+import { conditionsAt, nearestMoment, PER_HUBBLE_TIME, stepAt, stepsOf } from "./model/moment.ts";
 import { map, presets, type Tile, tiles, verdictOn } from "./model/results.ts";
 import { Age, presetOf } from "./ui/Age.tsx";
 import { Claim } from "./ui/Badge.tsx";
@@ -10,6 +11,7 @@ import { Doc, REPOSITORY } from "./ui/Doc.tsx";
 import { FateExplained, fateTitle, Ranges } from "./ui/Fate.tsx";
 import { FateMap, nearest, STEP } from "./ui/FateMap.tsx";
 import { useBounds, useChoice } from "./ui/hooks.ts";
+import { Moment, Temperature } from "./ui/Moment.tsx";
 import { grows, Verdict, WORDS } from "./ui/Verdict.tsx";
 import { NoTurnaround, Turnaround, Why } from "./ui/Why.tsx";
 
@@ -47,7 +49,7 @@ const area = ({ matter, lambda }: Pick<typeof map, "matter" | "lambda">) => (mat
 const undecidedShare = 1 - decided.reduce((sum, tile) => sum + area(tile), 0) / area(map);
 
 export function App() {
-  const { choice, invalid, choose, travel } = useChoice(BASELINE);
+  const { choice, moment, invalid, choose, travel, visit } = useChoice(BASELINE);
   const bounds = useBounds();
   const universe = useMemo(() => toUniverse(choice), [choice]);
   const { tile, agrees } = useMemo(() => verdictOn(choice, universe), [choice, universe]);
@@ -55,6 +57,9 @@ export function App() {
   const other = useMemo(() => ({ name: "Planck’s model", history: within(frame, PLANCK) }), [frame]);
   const hubbleConstant = decimal("hubble", choice);
   const preset = presetOf(choice);
+  const steps = stepsOf(frame);
+  const now = conditionsAt(universe, frame, nearestMoment(moment, steps));
+  const undecided = tile.fate === "undecided";
 
   return (
     <>
@@ -70,7 +75,8 @@ export function App() {
           <div className="outcome">
             <h1 id="question">How does a universe end?</h1>
             <p className="lead">Choose how much matter and dark energy it has. Nearly every answer comes with a proof.</p>
-            {invalid && <p className="notice" role="alert">This link has a universe that isn’t on the map. So here is Planck’s model instead.</p>}
+            {invalid && <p className="notice" role="alert">This link has a universe that isn’t on the map, or a time that can’t be right. So
+              here is Planck’s model instead.</p>}
             <Claim kind={tile.fate === "undecided" ? "undecided" : "proved"} of="the verdict" title={fateTitle(tile)} className="answer"
               content={
                 <>
@@ -90,29 +96,35 @@ export function App() {
               <FateExplained tile={tile} />
             </Claim>
             {!agrees && <Disagreement />}
-            <Claim kind="tested" of="the curve" title="How the size changes over time" className="over-time"
+            <Claim kind="tested" of="the curve and the numbers that go with it" title="How the universe changes over time" className="over-time"
               content={
                 <>
-                  <Chart frame={frame} hubbleConstant={hubbleConstant} other={preset === planck ? undefined : other} />
                   <p>The size of the universe over {unitOf(frame, hubbleConstant)}s of years, <span className="key grows">growing</span>
                     {frame.history.moments.some(({ time }) => time <= frame.until && !grows(frame, time)) &&
                       <> and <span className="key shrinks">shrinking</span></>}. The letters above it stand on the same axis: the wider
-                    a letter, the larger the universe at that time.</p>
+                    a letter, the larger the universe at that time. Pick a moment on the curve, or with the slider below it.</p>
+                  <Chart frame={frame} hubbleConstant={hubbleConstant} other={preset === planck ? undefined : other} now={now}
+                    onVisit={(time) => visit(stepAt(time * PER_HUBBLE_TIME, steps))} />
+                  {now && <Moment choice={choice} steps={steps} now={now} undecided={undecided} onVisit={visit} />}
                   <ChartTable frame={frame} hubbleConstant={hubbleConstant} />
                 </>
               }>
               <p>The curve follows from the same equation as the proofs, but this page only calculates it. “Size” means the
                 distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.</p>
+              <p>The other numbers follow from the size. At twice the size, matter has eight times as much room, so its density is an
+                eighth. That of radiation is a sixteenth, since its waves are stretched too. Dark energy keeps its density.</p>
+              <p>The expansion rate says how fast a distance of one megaparsec grows. That is 3.26 million light-years. Two galaxies can
+                move apart faster and faster while this rate falls, because they are more and more megaparsecs apart.</p>
             </Claim>
+            {now?.temperature !== undefined && <Temperature />}
           </div>
 
           <div>
             <Plane choice={choice} tile={tile} onChoose={choose} />
-            <CopyLink choice={choice} />
+            <Starts choice={choice} onTravel={travel} />
+            <CopyLink choice={choice} moment={moment} />
           </div>
         </section>
-
-        <Starts choice={choice} onTravel={travel} />
 
         <section className="facts" aria-label="More about this universe">
           <div>
@@ -159,8 +171,8 @@ export function App() {
         <section className="reading">
           <div>
             <h2>How to read the map</h2>
-            <p>Every point is a universe. Further to the right it has more matter, and further up more dark energy. The unit is the
-              critical density: with that much of everything together, space is flat.</p>
+            <p>Every point is a universe. Further to the right it has more matter, and further up more dark energy. The unit is
+              today’s critical density: with that much of everything together now, space is flat.</p>
             <p>Red universes grow forever, and blue ones turn back. The colours come from light. On its way through a growing
               universe it is stretched, and gets redder. In a shrinking one it is squeezed, and gets bluer.</p>
           </div>
@@ -254,11 +266,11 @@ const Starts = ({ choice, onTravel }: { readonly choice: Choice; readonly onTrav
   </section>
 );
 
-/** A link that leads back to this universe */
-function CopyLink({ choice }: { readonly choice: Choice }) {
+/** A link that leads back to this universe and this moment */
+function CopyLink({ choice, moment }: { readonly choice: Choice; readonly moment: number }) {
   const [copied, setCopied] = useState("");
   const copy = async () => {
-    const link = `${location.origin}${location.pathname}?${toLink(choice)}`;
+    const link = `${location.origin}${location.pathname}?${toLink(choice, moment)}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopied("Copied");
