@@ -34,7 +34,7 @@ export function Panel({ choice, now, undecided }: { readonly choice: Choice; rea
     <>
       <p>{after}{after && before && ", and "}{before}{(after || before) && ". "}This model universe {pace(now)}.
         {undecided && " So close to the border between the two fates, the numbers for moments after today may be wrong."}</p>
-      <dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+      <dl className="numbers">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       <p className="small">Matter, radiation and dark energy are densities, in the same unit as on the sliders: today’s critical density.</p>
     </>
   );

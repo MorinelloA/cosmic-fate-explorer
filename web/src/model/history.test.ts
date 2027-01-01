@@ -185,7 +185,7 @@ describe("V10: every universe that a link can lead to", () => {
       if (expected === undefined) expect(age).toBeUndefined();
       else {
         expect((age ?? NaN) / expected).toBeCloseTo(1, 6);
-        expect(moments[0]).toEqual({ time: -(age ?? NaN), size: 0 });
+        expect(moments[0]).toEqual({ time: -(age ?? NaN), size: 0, rate: Infinity });
       }
       if (bounce) expect(rateSquared(one, bounce.size)).toBeCloseTo(0, 6);
     }), { numRuns: 2000, examples: [[0, 0, 0.5], [0, 0, -0.5], [0, 0, 0.9999999], [1e-7, 0, 0.5], [1e-7, 0, 1], [0.0001, 0, 0],

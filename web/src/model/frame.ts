@@ -14,7 +14,7 @@ export interface Frame {
 }
 
 /** So many Hubble times are shown before today if there was no beginning, and after today if there is no end. */
-const AROUND = 1.5;
+export const AROUND = 1.5;
 
 /** Next to the border between two fates, the end can be a million Hubble times away. So `whole` says whether to go that far. */
 export function frameOf(universe: Universe, whole: boolean): Frame {
@@ -62,7 +62,8 @@ const thousandths = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
  * A size, as a multiple of today's. The proved bounds for the size at which a universe turns back are whole thousandths, up to
  * 65.535. With as many places, the page's own numbers never look as if they lay outside of them.
  */
-export const multiple = (size: number): string => (size < 1 || size >= 66 ? short(size) : thousandths.format(size));
+export const multiple = (size: number): string =>
+  size === Infinity ? "more than a billion" : size < 1 || size >= 66 ? short(size) : thousandths.format(size);
 
 /** An expansion rate in km/s per megaparsec. Today's is the Hubble constant itself, with all its digits. */
 export function perMegaparsec(rate: number, hubbleConstant: number): string {

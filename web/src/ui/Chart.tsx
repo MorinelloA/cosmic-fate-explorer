@@ -1,7 +1,8 @@
-import { type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { type Frame, inBillionYears, multiple, perMegaparsec, short, ticks, years } from "../model/frame.ts";
-import { type Graph, type Other, type Point, ratesOf, sizesOf } from "../model/graph.ts";
-import { stateAt } from "../model/history.ts";
+import { type Curve, type Graph, type Point, ratesOf, sizesOf } from "../model/graph.ts";
+import { type State, stateAt } from "../model/history.ts";
+import { type Other, stateOf, type Story } from "../model/other.ts";
 import { useSize } from "./hooks.ts";
 import { grows } from "./Verdict.tsx";
 
@@ -11,10 +12,16 @@ const TOP = 10;
 const AXIS = 30;
 /** The height of a label */
 const LINE = 15;
+/** The height of the name of the other curve, and how far it stays away from that */
+const NAME = 13;
+const GAP = 5;
 /** The width of a tip, or a little more */
 const TIP = 220;
+/** The radius of the marker on a curve of the chosen universe, and on a grey one */
+const RING = 10;
+const DOT = 5;
 /** The width of a label, or a little more. Digits are wider than letters. */
-const widthOf = (text: string): number => [...text].reduce((sum, letter) => sum + (/[\d+−×]/.test(letter) ? 8.3 : 6.3), 0);
+export const widthOf = (text: string): number => [...text].reduce((sum, letter) => sum + (/[\d+−×]/.test(letter) ? 8.3 : 6.3), 0);
 
 /** A time from today, in words */
 export function when(time: number, hubbleConstant: number): string {
@@ -22,9 +29,21 @@ export function when(time: number, hubbleConstant: number): string {
   return billions < 0.0005 ? "today" : time < 0 ? `${years(billions)} ago` : `in ${years(billions)}`;
 }
 
+/** An expansion rate in words. At the Big Bang and at the Big Crunch it has no limit. */
+export const rateIn = ({ rate }: State, hubbleConstant: number): string =>
+  Number.isFinite(rate) ? `${perMegaparsec(rate, hubbleConstant)} km/s per megaparsec` : "no limit";
+
+/** A universe to compare the chosen one with, and its name, by itself and in a sentence */
+export interface Compared extends Other {
+  readonly name: string;
+  readonly called: string;
+}
+
 interface Props {
   readonly frame: Frame;
   readonly hubbleConstant: number;
+  /** The universe of the grey curves */
+  readonly other?: Compared | undefined;
   /** The moment with the markers, in Hubble times from today */
   readonly now: number | undefined;
   /** Somebody clicked on this time. */
@@ -61,33 +80,123 @@ const scaleOf = ({ since, until }: Frame, { from, to }: Graph, { width, height, 
   y: (value: number) => height - below - ((value - from) / (to - from)) * (height - below - TOP),
 });
 
-/** The horizontal lines with their labels. A label is on its line or right below, as far left as no curve or other label is in its way. */
+/** The highest and the lowest place of a curve between two others, in pixels. These may lie two pixels further apart. */
+function spanOf({ points, at }: Curve, { since, until }: Frame, width: number, y: (value: number) => number) {
+  // Before a universe begins, and after it is over, this is where its curve comes from, or where it goes to.
+  const [first, last] = [points[0]?.time ?? 0, points.at(-1)?.time ?? 0];
+  const count = Math.ceil(width / 2);
+  const heights = Array.from({ length: count + 1 }, (_, i) =>
+    y(at(Math.min(last, Math.max(first, since + (i / count) * (until - since)))) ?? 0));
+  return (from: number, to: number): readonly [number, number] => {
+    const between = heights.slice(Math.max(0, Math.floor((from / width) * count)), Math.ceil((to / width) * count) + 1);
+    return [Math.min(...between), Math.max(...between)];
+  };
+}
+
+/** A label in a chart, and where it is, in pixels */
+interface Label {
+  readonly text: string;
+  readonly from: number;
+  readonly to: number;
+  readonly top: number;
+}
+
+/**
+ * The horizontal lines with their labels. A label is on its line, as far left as no curve or other label is in its way. If that isn't
+ * in the first third of the chart, it can be right below its line too, best where no marker on a curve covers it, or it is shorter.
+ */
 export function linesOf(frame: Frame, graph: Graph, box: Box) {
   const { width } = box;
   const { y } = scaleOf(frame, graph, box);
-  const curves = graph.other ? [graph.curve, graph.other] : [graph.curve];
-  const lines: { value: number; text: string; from: number; to: number; top: number }[] = [];
-  const isFree = (from: number, to: number, top: number) => lines.every((line) =>
-    from >= line.to || to <= line.from || Math.abs(top - line.top) >= LINE) && curves.every(({ at }) => {
-    const heights = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => {
-      const place = Math.min(Math.max(0, from + (i / 8) * (to - from)), width);
-      const time = frame.since + (place / width) * (frame.until - frame.since);
-      // Before its Big Bang, a universe has no size, and the other one leaves the chart at the top.
-      return y(at(time) ?? (time < 0 ? 0 : Infinity));
-    });
-    return Math.max(...heights) < top || Math.min(...heights) > top + LINE;
+  // Each curve with the size of its marker
+  const spans = ([[graph.curve, RING], [graph.other, DOT]] as const).flatMap(([curve, marker]) =>
+    curve ? [{ span: spanOf(curve, frame, width, y), marker }] : []);
+  const lines: (Label & { readonly value: number })[] = [];
+  const isFree = (from: number, to: number, top: number, markers: boolean) => lines.every((line) =>
+    from >= line.to || to <= line.from || Math.abs(top - line.top) >= LINE) && spans.every(({ span, marker }) => {
+    const [[highest, lowest], room] = [span(from, to), markers ? marker : 0];
+    return lowest + room < top || highest - room > top + LINE;
   });
-  for (const { value, text } of graph.levels.filter(({ value }) => y(value) > TOP + 12)) {
-    const space = widthOf(text);
+  for (const { value, text, brief = text } of graph.levels.filter(({ value }) => y(value) > TOP + 12)) {
     const [above, below] = [y(value) - LINE - 2, y(value) + 2];
-    let [from, top]: [number, number | undefined] = [-4, undefined];
-    while (top === undefined && from + 4 + space < width) {
-      from += 4;
-      top = [above, below].find((place) => isFree(from - 9, from + space + 9, place));
-    }
-    lines.push(top === undefined ? { value, text, from: 0, to: space, top: above } : { value, text, from, to: from + space, top });
+    const find = (text: string, tops: readonly number[], last: number, markers = false): Label | undefined => {
+      const space = widthOf(text);
+      for (let from = 0; from + space < last; from += 4) {
+        const top = tops.find((place) => isFree(from - 9, from + space + 9, place, markers));
+        if (top !== undefined) return { text, from, to: from + space, top };
+      }
+      return undefined;
+    };
+    const label = find(text, [above], width / 3) ?? find(text, [above, below], width, true) ?? find(text, [above, below], width)
+      ?? find(brief, [above, below], width);
+    lines.push({ value, ...(label ?? { text: brief, from: 0, to: widthOf(brief), top: above }) });
   }
   return lines;
+}
+
+/** Places on the visible part of a curve, a few pixels from one to the next. Where it leaves the chart, one is right on the edge. */
+function dotsOf({ points }: Curve, { x, y }: ReturnType<typeof scaleOf>, base: number): [number, number][] {
+  const dots: [number, number][] = [];
+  const places = points.map(({ time, value }) => [x(time), y(value)] as const);
+  places.forEach(([toX, toY], i) => {
+    const [fromX, fromY] = places[i - 1] ?? [toX, toY];
+    const partAt = (edge: number) => Math.min(1, Math.max(0, (edge - fromY) / (toY - fromY || 1e-9)));
+    const [start, stop] = [Math.min(partAt(TOP), partAt(base)), Math.max(partAt(TOP), partAt(base))];
+    if (start === stop) return;
+    const count = Math.max(1, Math.ceil(((stop - start) * Math.hypot(toX - fromX, toY - fromY)) / 4));
+    for (let step = 0; step <= count; step++) {
+      const part = start + (step / count) * (stop - start);
+      const [hereX, hereY] = [fromX + part * (toX - fromX), fromY + part * (toY - fromY)];
+      const [lastX = NaN, lastY = NaN] = dots.at(-1) ?? [];
+      const onEdge = (step === 0 && start > 0) || (step === count && stop < 1);
+      if (onEdge || !(Math.hypot(hereX - lastX, hereY - lastY) < 3)) dots.push([hereX, hereY]);
+    }
+  });
+  return dots;
+}
+
+/** How far a name there is from the nearest of these places, in pixels */
+function distance(dots: readonly (readonly [number, number])[], left: number, top: number, wide: number): number {
+  let nearest = Infinity;
+  // This runs thousands of times while somebody moves a slider. That's why it is a plain loop.
+  for (const [x, y] of dots) {
+    const [across, down] = [Math.max(left - x, 0, x - left - wide), Math.max(top - y, 0, y - top - NAME)];
+    nearest = Math.min(nearest, across * across + down * down);
+  }
+  return Math.sqrt(nearest);
+}
+
+/** The sides of a curve for its name: above, below, to the left and to the right. Where the curve is steep, only some have room. */
+const SIDES = [[0, -1], [-1, -1], [1, -1], [0, 1], [-1, 1], [1, 1], [-1, 0], [1, 0]] as const;
+
+/**
+ * Where the name of the other curve goes: right beside that, as far to the right as there is room. No curve, no line and no label may
+ * be in its way, and it has to be nearer to its own curve. If there is no such place, the text above the chart has to be enough.
+ */
+export function nameBeside(name: string, frame: Frame, graph: Graph, box: Box, lines: ReturnType<typeof linesOf>) {
+  const [width, base, wide] = [box.width, box.height - box.below, widthOf(name)];
+  const scale = scaleOf(frame, graph, box);
+  const [own, chosen] = [graph.other ? dotsOf(graph.other, scale, base) : [], dotsOf(graph.curve, scale, base)];
+  // Both curves go through today's size, and there is a dot.
+  const today = { from: scale.x(0) - 8, to: scale.x(0) + 8, top: scale.y(1) - 8 };
+  // The distances are a little inexact, since they go to single dots. With two pixels of difference, that doesn't matter.
+  let [place, most]: [{ left: number; top: number } | undefined, number] = [undefined, 2];
+  // A tiny curve has no room right beside it, since that dot is there.
+  for (const gap of [GAP, 3 * GAP]) for (const [x, y] of own.toReversed()) {
+    for (const [across, down] of SIDES) {
+      const [left, top] = [x - wide / 2 + across * (wide / 2 + gap), y - NAME / 2 + down * (NAME / 2 + gap)];
+      if (left < 0 || left + wide > width || top < -8 || top + NAME + GAP > base) continue;
+      if (lines.some(({ value }) => Math.abs(top + NAME / 2 - scale.y(value)) < NAME / 2 + 1)) continue;
+      if ([...lines, today].some((label) => left < label.to + GAP && label.from < left + wide + GAP && Math.abs(top - label.top) < LINE)) continue;
+      const near = distance(own, left, top, wide);
+      if (near < GAP - 1) continue;
+      // With ten pixels more to the chosen curve, nobody can mistake the one for the other.
+      const room = Math.min(10, distance(chosen, left, top, wide) - near);
+      if (room > most) [place, most] = [{ left, top }, room];
+      if (most === 10) return place;
+    }
+  }
+  return place;
 }
 
 /** Puts labels on a line, the most important ones first, and leaves out those that would touch another one */
@@ -119,18 +228,16 @@ interface Pointed {
 }
 
 /** Two charts with the same axis for the time, from the Big Bang to the end: the size, and the expansion rate */
-export function Charts({ other, children, ...props }: Props & {
-  /** A universe to compare the size with */
-  readonly other?: Other | undefined;
+export function Charts({ children, ...props }: Props & {
   /** What stands between the two */
   readonly children?: ReactNode;
 }) {
-  const { frame, hubbleConstant } = props;
+  const { frame, hubbleConstant, other } = props;
   const [last, onPoint] = useState<Pointed>();
   // While the pointer rests, the universe can change to one that doesn't have that time.
   const pointed = last && last.time >= frame.since && last.time <= frame.until ? last : undefined;
   const sizes = useMemo(() => sizesOf(frame, other), [frame, other]);
-  const rates = useMemo(() => ratesOf(frame, hubbleConstant), [frame, hubbleConstant]);
+  const rates = useMemo(() => ratesOf(frame, hubbleConstant, other), [frame, hubbleConstant, other]);
   return (
     <>
       <Chart {...props} name="size" graph={sizes} pointed={pointed} onPoint={onPoint} />
@@ -140,14 +247,17 @@ export function Charts({ other, children, ...props }: Props & {
   );
 }
 
-const DESCRIPTIONS = {
-  size: "A curve of the size of this universe over time. The table below has its numbers.",
-  rate: "A curve of its expansion rate at the same times. The table has its numbers too.",
-} as const;
+/** A chart in words, for people who can't see it */
+function describe(chart: "size" | "rate", other: Compared | undefined): string {
+  const more = other ? `, and a grey one of ${other.called}` : "";
+  return chart === "size"
+    ? `A curve of the size of this universe over time${more}. ${other ? "The tables below have their" : "The table below has its"} numbers.`
+    : `A curve of its expansion rate at the same times${more}. ${other ? "The tables have their" : "The table has its"} numbers too.`;
+}
 
-/** One curve over time. A marker shows the chosen moment, and a cross the one that somebody points at, unless they are off the chart. */
-function Chart({ name, graph, frame, hubbleConstant, now, pointed, onPoint, onVisit }: Props & {
-  readonly name: keyof typeof DESCRIPTIONS;
+/** One number over time. A marker shows the chosen moment, and a cross the one that somebody points at, unless they are off the chart. */
+function Chart({ name, graph, frame, hubbleConstant, other, now, pointed, onPoint, onVisit }: Props & {
+  readonly name: "size" | "rate";
   readonly graph: Graph;
   readonly pointed: Pointed | undefined;
   readonly onPoint: (pointed: Pointed | undefined) => void;
@@ -156,7 +266,7 @@ function Chart({ name, graph, frame, hubbleConstant, now, pointed, onPoint, onVi
   const { width, height } = useSize(element);
   const clip = useId();
   const { history, since, until } = frame;
-  const { curve, other } = graph;
+  const { curve, other: grey } = graph;
   const box = { width, height, below: name === "size" ? AXIS : TOP };
   const base = height - box.below;
   const { x, y } = scaleOf(frame, graph, box);
@@ -178,12 +288,18 @@ function Chart({ name, graph, frame, hubbleConstant, now, pointed, onPoint, onVi
   const part = (growing: boolean) => curve.points.filter(({ time }) => time === extreme?.time || grows(frame, time) === growing);
   const parts = [{ name: "grows", points: part(true) }, { name: "shrinks", points: part(false) }];
 
-  const lines = linesOf(frame, graph, box);
-  const placeOf = (time: number | undefined) => {
-    const value = time === undefined ? undefined : curve.at(time);
+  const label = name === "size" ? other?.name : undefined;
+  const { lines, place } = useMemo(() => {
+    const box = { width, height, below: name === "size" ? AXIS : TOP };
+    const lines = linesOf(frame, graph, box);
+    return { lines, place: label ? nameBeside(label, frame, graph, box, lines) : undefined };
+  }, [frame, graph, width, height, name, label]);
+  const placeOf = (time: number | undefined, { at } = curve) => {
+    const value = time === undefined ? undefined : at(time);
     return time !== undefined && value !== undefined && value >= graph.from && value <= graph.to ? { cx: x(time), cy: y(value) } : undefined;
   };
   const [today, marker, point] = [placeOf(0), placeOf(now), placeOf(pointed?.time)];
+  const beside = grey && placeOf(now, grey);
   // Near the Big Bang and the Big Crunch, the expansion rate is off the chart. An arrow shows the moment there, and to which side.
   // At the left are labels, so the one that points up stands above them and the chart. Below the chart is no room for the other one.
   const arrow = now === undefined || marker ? undefined
@@ -199,21 +315,22 @@ function Chart({ name, graph, frame, hubbleConstant, now, pointed, onPoint, onVi
     <div ref={element} className={`chart ${name}`} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => onPoint(undefined)}
       onClick={(event) => onVisit(timeAt(event))}>
       {width > 0 && (
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={DESCRIPTIONS[name]}>
+        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={describe(name, other)}>
           <clipPath id={clip}><rect y={TOP} width={width} height={base - TOP} /></clipPath>
           {lines.filter(({ value }) => value !== 0)
             .map(({ value }) => <line key={value} className="grid" x1="0" x2={width} y1={y(value)} y2={y(value)} />)}
           <g clipPath={`url(#${clip})`}>
             {parts.map(({ name, points }) => <path key={name} className={`wash ${name}`} d={area(points)} />)}
-            {other && <path className="other" d={pathOf(other.points)} />}
+            {grey && <path className="other" d={pathOf(grey.points)} />}
             {parts.map(({ name, points }) => <path key={name} className={`curve ${name}`} d={pathOf(points)} />)}
           </g>
           <line className="axis" x1="0" x2={width} y1={y(0)} y2={y(0)} />
           {lines.map(({ value, text, from, top }) => <text key={value} x={from} y={top + 12}>{text}</text>)}
           {name === "size" && axisLabels(frame, hubbleConstant, width)
             .map(({ text, from }) => <text key={text} x={from} y={height - 8}>{text}</text>)}
+          {beside && <circle className="beside" {...beside} r={DOT} />}
           {today && <circle className="today" {...today} r="5.5" />}
-          {marker && <circle className="ring" {...marker} r="10" />}
+          {marker && <circle className="ring" {...marker} r={RING} />}
           {arrow && <path className="ring" d={arrow} />}
           {pointed && <line className="cross" x1={x(pointed.time)} x2={x(pointed.time)} y1={TOP} y2={base} />}
           {pointed && point && <circle className={`point ${grows(frame, pointed.time) ? "grows" : "shrinks"}`} {...point} r="5" />}
@@ -221,72 +338,82 @@ function Chart({ name, graph, frame, hubbleConstant, now, pointed, onPoint, onVi
       )}
       {pointed?.name === name && (
         <div className="tip" style={{ left: `${Math.min(Math.max(x(pointed.time), TIP / 2), width - TIP / 2)}px` }}>
-          <Tip frame={frame} time={pointed.time} hubbleConstant={hubbleConstant} />
+          <Tip frame={frame} time={pointed.time} hubbleConstant={hubbleConstant} other={other} chart={name} />
         </div>
       )}
-      {other && width > 0 && <span className="other-name" style={nameBeside(other, graph, frame, { x, y }, width)}>{other.name}</span>}
+      {place && width > 0 && <span className="other-name" style={place}>{label}</span>}
     </div>
   );
 }
 
-/** What the charts say about a time that somebody points at */
-export function Tip({ frame, time, hubbleConstant }: Pick<Props, "frame" | "hubbleConstant"> & { readonly time: number }) {
-  const state = stateAt(frame.history, time);
+/** What the charts say about a time that somebody points at. The other universe has a line of its own, with the number of that chart. */
+export function Tip({ frame, time, hubbleConstant, other, chart }: Pick<Props, "frame" | "hubbleConstant" | "other"> & {
+  readonly time: number;
+  readonly chart: "size" | "rate";
+}) {
+  const [state, its] = [stateAt(frame.history, time), other && stateOf(other, time)];
   if (!state) return null;
-  const { size, rate } = state;
   return (
     <>
-      <strong>{multiple(size)} × today’s size</strong>
-      {Number.isFinite(rate) && <strong>{perMegaparsec(rate, hubbleConstant)} km/s per megaparsec</strong>}
+      <strong>{multiple(state.size)} × today’s size</strong>
+      {Number.isFinite(state.rate) && <strong>{rateIn(state, hubbleConstant)}</strong>}
       <span>{when(time, hubbleConstant)}, {grows(frame, time) ? "growing" : "shrinking"}</span>
+      {other && its && <span>Grey: {chart === "size" ? `${multiple(its.size)} ×` : rateIn(its, other.hubbleConstant)}</span>}
     </>
   );
 }
 
-/** Where the name of the other curve goes: to where that one leaves the chart, and not onto either of the two */
-function nameBeside({ at, leaves }: NonNullable<Graph["other"]>, { curve, to }: Graph, { since, until }: Frame,
-  { x, y }: ReturnType<typeof scaleOf>, width: number): CSSProperties {
-  if (leaves !== undefined && x(leaves) < width - 50) return { left: Math.max(45, x(leaves)), top: -8, translate: "-50%" };
-  const last = Math.min(at(until) ?? Infinity, to);
-  if (last >= (curve.at(until) ?? 0)) return { right: 0, top: y(last) - 22 };
-  return { right: 0, top: y(at(until - (100 / width) * (until - since)) ?? 0) + 8 };
-}
-
-/** The same curves as numbers, for people who can’t see them, or who want to know exactly */
-export function ChartTable({ frame, hubbleConstant }: Pick<Props, "frame" | "hubbleConstant">) {
-  const { history, since, until } = frame;
-  const { age, bounce, turnaround, end } = history;
+/** A universe on the charts as numbers: at round times, and whenever something happens to it */
+function StoryTable({ caption, story, its, frame, hubbleConstant }: Pick<Props, "frame" | "hubbleConstant"> & {
+  readonly caption: string | undefined;
+  readonly story: Story;
+  /** The Hubble constant of this universe. The other one is there for the years. */
+  readonly its: number;
+}) {
+  const { history: { age, bounce, turnaround, end }, until, pace } = story;
+  const events = [
+    { own: 0, event: "Today" },
+    ...(age === undefined ? [] : [{ own: -age, event: "Big Bang" }]),
+    ...(bounce ? [{ own: bounce.time, event: "Smallest size" }] : []),
+    ...(turnaround ? [{ own: turnaround.time, event: "Largest size" }] : []),
+    ...(end === until ? [{ own: until, event: "Big Crunch" }] : []),
+  ];
   const rows = [
-    ...marksOf(frame, hubbleConstant, 8).map(({ time }) => ({ time, name: "" })),
-    { time: 0, name: "Today" },
-    ...(age === undefined ? [] : [{ time: since, name: "Big Bang" }]),
-    ...(bounce ? [{ time: bounce.time, name: "Smallest size" }] : []),
-    ...(turnaround ? [{ time: turnaround.time, name: "Largest size" }] : []),
-    ...(end === until ? [{ time: until, name: "Big Crunch" }] : []),
+    ...marksOf(frame, hubbleConstant, 8).map(({ time }) => ({ time, event: "" })),
+    ...events.map(({ own, event }) => ({ time: own / pace, event })),
   ].toSorted((a, b) => a.time - b.time).flatMap((row) => {
-    // Some universes were smallest before the charts begin, or are largest after their end.
-    const state = row.time >= since && row.time <= until ? stateAt(history, row.time) : undefined;
+    // Some universes were smallest before the charts begin, or are largest after their end. And the other one can begin later, or end.
+    const state = stateOf(story, row.time);
     return state ? [{ ...row, ...state }] : [];
   });
   return (
-    <details>
-      <summary>Both curves as a table</summary>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Time</th><th scope="col">Size, compared with today</th>
-            <th scope="col">Expansion rate, in km/s per megaparsec</th><th scope="col">Event</th>
+    <table>
+      {caption && <caption>{caption}</caption>}
+      <thead>
+        <tr>
+          <th scope="col">Time</th><th scope="col">Size, compared with today</th>
+          <th scope="col">Expansion rate, in km/s per megaparsec</th><th scope="col">Event</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ time, event, size, rate }) => (
+          <tr key={`${time} ${event}`}>
+            <td>{when(time, hubbleConstant)}</td><td>{multiple(size)}</td>
+            <td>{Number.isFinite(rate) ? perMegaparsec(rate, its) : "no limit"}</td><td>{event}</td>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ time, name, size, rate }) => (
-            <tr key={`${time} ${name}`}>
-              <td>{when(time, hubbleConstant)}</td><td>{multiple(size)}</td>
-              <td>{Number.isFinite(rate) ? perMegaparsec(rate, hubbleConstant) : "no limit"}</td><td>{name}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </details>
+        ))}
+      </tbody>
+    </table>
   );
 }
+
+/** The same curves as numbers, for people who can’t see them, or who want to know exactly */
+export const ChartTable = ({ frame, hubbleConstant, other }: Pick<Props, "frame" | "hubbleConstant" | "other">) => (
+  <details>
+    <summary>{other ? "All curves as tables" : "Both curves as a table"}</summary>
+    <StoryTable caption={other && "This universe"} story={{ ...frame, pace: 1 }} its={hubbleConstant} frame={frame} hubbleConstant={hubbleConstant} />
+    {other && (
+      <StoryTable caption={`In grey: ${other.name}`} story={other} its={other.hubbleConstant} frame={frame} hubbleConstant={hubbleConstant} />
+    )}
+  </details>
+);

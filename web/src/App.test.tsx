@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { Choice } from "./model/choice.ts";
 import type { Universe } from "./model/universe.ts";
 
 /** Whether the page's own calculation is made to give the wrong fate */
@@ -12,9 +13,10 @@ vi.mock(import("./model/universe.ts"), async (original) => {
 });
 const { App } = await import("./App.tsx");
 const { loadBounds, tileWith } = await import("./model/bounds.ts");
-const { RANGES, toLink, toUniverse, wholeNumber, written } = await import("./model/choice.ts");
+const { RANGES, same, sameTime, toLink, toUniverse, wholeNumber, written } = await import("./model/choice.ts");
 const { frameOf, multiple } = await import("./model/frame.ts");
-const { presets, tiles } = await import("./model/results.ts");
+const { nearestMoment, stepsOf } = await import("./model/moment.ts");
+const { presets, tiles, verdictOn } = await import("./model/results.ts");
 const { Age, ageTheorem, tileTheorem } = await import("./ui/Age.tsx");
 const { theorem } = await import("./ui/Fate.tsx");
 const { NoTurnaround, turnTheorem, Turnaround } = await import("./ui/Why.tsx");
@@ -26,6 +28,10 @@ const page = (link = "") => {
 };
 const universe = (matter: string, lambda: string) =>
   ({ matter: wholeNumber("matter", matter) ?? NaN, lambda: wholeNumber("lambda", lambda) ?? NaN, radiation: 922, hubble: 7000 });
+const number = ([min, max]: readonly [number, number]) => fc.oneof(fc.constantFrom(min, max), fc.integer({ min, max }));
+const choice = fc.record({
+  matter: number(RANGES.matter), lambda: number(RANGES.lambda), radiation: number(RANGES.radiation), hubble: number(RANGES.hubble),
+});
 beforeEach(() => {
   wrong = false;
 });
@@ -38,6 +44,31 @@ describe("if the page’s own calculation gives another fate than the proof", ()
       expect(page(link)).toContain(`<span class="visually-hidden">${words}</span>`);
       expect(page(link)).toContain("this one must be");
     });
+
+  test("the page says it of the universe to compare with too", () => {
+    const grey = "The grey curves show the other fate.";
+    // Planck’s model itself has none beside it.
+    const links = ["", "?matter=2&lambda=0&radiation=0&hubble=70"];
+    expect(links.map((link) => page(link).includes(grey))).toEqual([false, false]);
+    wrong = true;
+    expect(links.map((link) => page(link).includes(grey))).toEqual([false, true]);
+  });
+});
+
+test("the page calls the numbers Planck’s only if they all are", () => {
+  const planck = "A model of our universe, with the numbers from the satellite Planck,";
+  const densities = "matter=0.3153&lambda=0.6846078&radiation=0.0000922";
+  const more = "matter=0.3111&lambda=0.6888086&radiation=0.0000914";
+  const subjects = (link: string) =>
+    [...page(link).matchAll(/class="(?:subject|key other)">(A model .*?),(?:<| expands forever)/g)].map(([, words]) => words);
+  expect(page()).toContain(planck);
+  expect(subjects(`?${densities}&hubble=73.5`)).toEqual([
+    "A model of our universe, with Planck’s numbers except for the Hubble constant",
+    "A model of our universe, with the numbers from the satellite Planck",
+  ]);
+  const own = "A model of our universe, with numbers from Planck’s data and the positions of galaxies";
+  expect(subjects(`?${more}&hubble=73.5&other-${more.replaceAll("&", "&other-")}&other-hubble=67.66`))
+    .toEqual([`${own}, except for the Hubble constant`, own]);
 });
 
 test.each([["universe that isn’t on the map", "matter=5&lambda=0&radiation=0&hubble=70"],
@@ -54,15 +85,20 @@ describe("no label says more than it may", () => {
     "the map": "Proved", "the curves and the numbers that go with them": "Tested", "the reason": "Tested",
     "the background light": "Assumption", "the two densities": "Assumption", "the Hubble constant": "Assumption",
   };
+  const beside = (fate: "Proved" | "Undecided") => ({ "the fate of the grey one": fate, "the numbers of the grey one": "Tested" });
+  const back = { "the verdict": "Proved", "the proof": "Proved", "the age": "Tested" };
 
   // The proved bounds for whole tiles arrive later, in files of their own. Until then, the page calculates an age itself.
   test.each([
     ["Planck’s model", "", { "the verdict": "Proved", "the proof": "Proved", "the bounds of the age": "Proved", "the age in years": "Tested",
       "the age that Planck’s team gives": "Assumption" }],
-    ["one that turns back", "?matter=2&lambda=0&radiation=0.0000922&hubble=67.36", { "the verdict": "Proved", "the proof": "Proved",
-      "the age": "Tested" }],
+    ["one that turns back", "?matter=2&lambda=0&radiation=0.0000922&hubble=67.36", { ...back, ...beside("Proved") }],
     ["one that is too close to call", "?matter=1&lambda=0&radiation=0.0000922&hubble=67.36", { "the verdict": "Undecided",
-      "the proof": "Undecided", "the age": "Tested" }],
+      "the proof": "Undecided", "the age": "Tested", ...beside("Proved") }],
+    ["one beside another that is too close to call", "?matter=2&lambda=0&radiation=0.0000922&hubble=67.36&other-matter=1"
+      + "&other-lambda=0&other-radiation=0.0000922&other-hubble=60", { ...back, ...beside("Undecided") }],
+    ["one that is its own grey one", "?matter=2&lambda=0&radiation=0.0000922&hubble=67.36&other-matter=2&other-lambda=0"
+      + "&other-radiation=0.0000922&other-hubble=67.36", back],
   ])("%s", (_, link, others) => expect(labels(link)).toEqual({ ...always, ...others }));
 });
 
@@ -84,11 +120,125 @@ describe("between the two curves, the page says what the expansion rate has to d
   });
 });
 
-describe("the slider for the time and the numbers below it", () => {
-  const number = ([min, max]: readonly [number, number]) => fc.oneof(fc.constantFrom(min, max), fc.integer({ min, max }));
-  const choice = fc.record({
-    matter: number(RANGES.matter), lambda: number(RANGES.lambda), radiation: number(RANGES.radiation), hubble: number(RANGES.hubble),
+describe("two universes side by side", () => {
+  const fates = "expands forever|turns back|is too close to call";
+  const plain = (html: string) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  /** The part of a page between two others */
+  const part = (html: string, from: string, to: string) => html.split(from)[1]?.split(to)[0] ?? "";
+  /** What a page says about the universe of the grey curves */
+  function grey(html: string) {
+    const section = part(html, '<section class="compare"', "</section>");
+    const [fate = "", numbers = ""] = section.split('data-claim="').slice(1);
+    return {
+      fate: [/^\w+/.exec(fate)?.[0], new RegExp(`(${fates})\\.`).exec(plain(fate))?.[1]],
+      begin: /its Big Bang was (.*? ago)/.exec(plain(numbers))?.[1],
+      end: /its Big Crunch comes (in .*? years)/.exec(plain(numbers))?.[1],
+      state: [...numbers.matchAll(/<dd>([^<]*)<\/dd>/g)].map(([, value]) => value),
+      place: /<span class="compared" style="([^"]*)"/.exec(html)?.[1],
+    };
+  }
+  /** The same about the chosen one. When it begins and ends stands in the table. */
+  function chosen(html: string) {
+    const when = (event: string) => new RegExp(`<td>([^<]*)</td><td>0</td><td>no limit</td><td>${event}</td>`)
+      .exec(part(html, "<caption>This universe</caption>", "</table>"))?.[1];
+    return {
+      fate: [/class="claim answer" data-claim="(\w+)"/.exec(html)?.[1], new RegExp(`<span class="visually-hidden">(${fates})</span>`).exec(html)?.[1]],
+      begin: when("Big Bang"),
+      end: when("Big Crunch"),
+      state: [...part(html, '<div class="moment">', "</dl>").matchAll(/<dd>([^<]*)<\/dd>/g)].slice(0, 2).map(([, value]) => value),
+      place: /<span class="marker" style="([^"]*)"/.exec(html)?.[1],
+    };
+  }
+
+  test.each(["50", "60", "73.5", "100"])("Planck’s Big Bang stays 13.8 billion years ago, if the chosen one has the Hubble constant %s", (hubble) => {
+    const html = page(`?matter=0.05&lambda=0.9&radiation=0.0000922&hubble=${hubble}`);
+    expect(grey(html).begin).toBe("13.8 billion years ago");
+    expect(part(html, "<caption>In grey: Planck’s model</caption>", "</table>"))
+      .toContain("<td>13.8 billion years ago</td><td>0</td><td>no limit</td><td>Big Bang</td>");
   });
+
+  test("the list has the name of the grey one, or says that it is another universe", () => {
+    const options = (link: string) => [...part(page(link), "<select", "</select>").matchAll(/<option([^>]*)>([^<]*)</g)]
+      .map(([, set, name]) => `${set?.includes("selected") ? "*" : ""}${name}`);
+    const names = ["Planck 2018 and galaxies", "No dark energy", "Six times the matter", "Dark energy that pulls", "No Big Bang",
+      "On the border"];
+    expect(options("?matter=2&lambda=0&radiation=0&hubble=70")).toEqual(["*Planck 2018", ...names]);
+    const one = "?matter=2&lambda=0&radiation=0&hubble=70&other-matter=0.3&other-lambda=0.7&other-radiation=0&other-hubble=70";
+    expect(options(one)).toEqual(["Planck 2018", ...names, "*Another universe"]);
+  });
+
+  test("the text above the charts says which is the grey one", () => {
+    const named = (link: string) => /, next to ([^.]*)\. The letters/.exec(plain(page(link)))?.[1];
+    const one = "?matter=0.05&lambda=0.9&radiation=0&hubble=70";
+    expect(named(one)).toBe("Planck’s model");
+    expect(named(`${one}&other-matter=0.3&other-lambda=0&other-radiation=0.0000922&other-hubble=67.36`)).toBe("“No dark energy”");
+    expect(named(`${one}&other-matter=0.5&other-lambda=0&other-radiation=0&other-hubble=50`)).toBe("another universe");
+    expect(named("")).toBeUndefined();
+  });
+
+  test("where the map has no proof about the grey one, the page follows it for one and a half of its Hubble times, and warns", () => {
+    const words = (moment: string) => {
+      const html = page("?matter=2&lambda=0&radiation=0.0000922&hubble=67.36&other-matter=1&other-lambda=0&other-radiation=0.0000922"
+        + `&other-hubble=60&moment=${moment}`);
+      const numbers = part(html, '<section class="compare"', "</section>").split('data-claim="tested"')[1] ?? "";
+      return [...numbers.matchAll(/<p>(.*?)<\/p>/g)].map(([, words]) => words);
+    };
+    const begin = "With a Hubble constant of 60.00, its Big Bang was 10.9 billion years ago. That is before these charts. "
+      + "Swap the two to see it.";
+    expect(words("-0.5")).toEqual([begin, "At the same moment, 7.26 billion years ago:"]);
+    expect(words("0")).toEqual([begin, "Today:"]);
+    expect(words("1")).toEqual([begin, "At the same moment, in 14.5 billion years:",
+      "So close to the border between the two fates, these numbers may be wrong."]);
+    expect(words("2")).toEqual([begin,
+      "So close to the border between the two fates, this page only follows it for the next 24.4 billion years."]);
+  });
+
+  test("the page says the same about each of them, whichever is the grey one", async () => {
+    const seen = { expands_forever: 0, turns_back: 0, undecided: 0, ended: 0 };
+    // With Hubble constants like these, the same moment is a whole number of thousandths of a Hubble time in both.
+    const constant = fc.constantFrom(5000, 6000, 7500, 8000, 10_000);
+    const border = choice.map((one) => ({ ...one, matter: 10_000_000, lambda: 0 }));
+    const one = fc.tuple(fc.oneof({ weight: 9, arbitrary: choice }, { weight: 1, arbitrary: border }), constant)
+      .map(([one, hubble]) => ({ ...one, hubble }));
+    /** Its fate, and whether its slider for the time has a moment */
+    const about = (choice: Choice) => {
+      const { fate } = verdictOn(choice, toUniverse(choice)).tile;
+      const steps = stepsOf(frameOf(toUniverse(choice), fate !== "undecided"));
+      return { fate, has: (moment: number) => nearestMoment(moment, steps) === moment };
+    };
+    await fc.assert(fc.property(one, one, fc.nat({ max: 1000 }), (one, two, n) => {
+      fc.pre(!same(one, two));
+      // At any moment that both sliders have, all the numbers are the same. Today is always one.
+      const [its, others] = [about(one), about(two)];
+      const moments = Array.from({ length: 461 }, (_, i) => 20 * (i - 60) * (one.hubble / 1000))
+        .filter((moment) => its.has(moment) && others.has(sameTime(moment, one, two)));
+      const moment = moments[n % moments.length] ?? NaN;
+      const there = sameTime(moment, one, two);
+      const [before, after] = [page(`?${toLink(one, moment, two)}`), page(`?${toLink(two, there, one)}`)];
+      const shown = (html: string) => {
+        const [now, other] = [chosen(html), grey(html)];
+        return { now, other };
+      };
+      const [a, b] = [shown(before), shown(after)];
+      for (const [grey, chosen, { fate }] of [[a.other, b.now, others], [b.other, a.now, its]] as const) {
+        expect(grey.fate).toEqual(chosen.fate);
+        expect(grey.begin).toBe(chosen.begin);
+        expect(grey.end).toBe(chosen.end);
+        expect(grey.state).toHaveLength(2);
+        expect(grey.state).toEqual(chosen.state);
+        seen[fate]++;
+        // On the map, a cross marks the grey one, and a ring the chosen one.
+        expect(grey.place).toMatch(/^left:[\d.]+%;bottom:[\d.]+%$/);
+        expect(grey.place).toBe(chosen.place);
+        if (grey.end) seen.ended++;
+      }
+    }), { numRuns: 300 });
+    // On average, 60 of the 600 are on the border, and more than 200 of each other kind.
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(10);
+  });
+});
+
+describe("the slider for the time and the numbers below it", () => {
   const below = (html: string, name: string) => new RegExp(`<dt>${name}</dt><dd>([^<]*)</dd>`).exec(html)?.[1];
 
   test("agree today with the other sliders, in every digit", () =>

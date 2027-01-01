@@ -23,12 +23,13 @@ const place = (matter: number, lambda: number): CSSProperties => ({
 interface Props {
   readonly choice: Choice;
   readonly tile: Tile;
-  readonly measured: Choice;
+  /** The universe to compare with. A thin cross marks it. */
+  readonly other: Choice;
   readonly onChoose: (matter: number, lambda: number) => void;
 }
 
 /** Each tile is a theorem about all universes in it. Where no fate is proved, there is no tile. The sliders do the same as a drag. */
-export function FateMap({ choice, tile, measured, onChoose }: Props) {
+export function FateMap({ choice, tile, other, onChoose }: Props) {
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.buttons === 0) return;
     const edge = event.currentTarget.getBoundingClientRect();
@@ -48,7 +49,7 @@ export function FateMap({ choice, tile, measured, onChoose }: Props) {
       </svg>
       <span className="region" style={place(1.5, 1.5)}>expands forever</span>
       <span className="region" style={place(2.5, -0.5)}>turns back</span>
-      <span className="measured" style={place(decimal("matter", measured), decimal("lambda", measured))} />
+      <span className="compared" style={place(decimal("matter", other), decimal("lambda", other))} />
       <span className="marker" style={place(decimal("matter", choice), decimal("lambda", choice))} />
     </div>
   );

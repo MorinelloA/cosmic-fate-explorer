@@ -2,8 +2,9 @@ import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { type Choice, decimal, RANGES, toUniverse } from "./choice.ts";
 import { type Frame, frameOf } from "./frame.ts";
-import { type Graph, ratesOf, sizesOf } from "./graph.ts";
+import { type Curve, type Graph, ratesOf, sizesOf } from "./graph.ts";
 import { sizeAt } from "./history.ts";
+import { beside, stateOf } from "./other.ts";
 import { verdictOn } from "./results.ts";
 
 const number = ([min, max]: readonly [number, number]) => fc.integer({ min, max });
@@ -19,8 +20,14 @@ function shown(choice: Choice) {
   return { fate, frame: frameOf(universe, fate !== "undecided"), hubbleConstant: decimal("hubble", choice) };
 }
 
+/** The first universe with the second one beside it */
+function pair(one: Choice, two: Choice) {
+  const { frame, hubbleConstant } = shown(one);
+  return { frame, hubbleConstant, other: beside(frame, hubbleConstant, two, shown(two).fate !== "undecided") };
+}
+
 /** How far the straight lines between the points of a curve are from the real one, in pixels, where the chart shows it */
-function gaps({ curve: { points, at }, from, to }: Graph, { since, until }: Frame, width: number, height: number): number[] {
+function gaps({ points, at }: Curve, { from, to }: Graph, { since, until }: Frame, width: number, height: number): number[] {
   const [x, y] = [width / (until - since), height / (to - from)];
   const inside = (value: number) => value >= from && value <= to;
   return points.slice(1).flatMap((end, i) => {
@@ -40,10 +47,78 @@ test.each<[string, (frame: Frame) => Graph, number]>([
 ])("the curve of the %s looks smooth: its straight lines are less than a tenth of a pixel away from the real one", (_, graphOf, height) =>
   fc.assert(fc.property(any, (one) => {
     const { frame } = shown(one);
-    const found = gaps(graphOf(frame), frame, 760, height);
+    const graph = graphOf(frame);
+    const found = gaps(graph.curve, graph, frame, 760, height);
     expect(found.length).toBeGreaterThan(50);
     expect(Math.max(...found)).toBeLessThan(0.1);
   }), { numRuns: 500 }));
+
+describe("the grey curves", () => {
+  test("look as smooth, whatever the two universes are", async () => {
+    let seen = 0;
+    await fc.assert(fc.property(any, any, (one, two) => {
+      const { frame, hubbleConstant, other } = pair(one, two);
+      for (const [graph, height] of [[sizesOf(frame, other), 310], [ratesOf(frame, hubbleConstant, other), 110]] as const) {
+        const found = gaps(graph.other ?? { points: [], at: () => NaN }, graph, frame, 760, height);
+        expect(Math.max(0, ...found)).toBeLessThan(0.1);
+        seen += Math.min(1, found.length);
+      }
+      // Nothing but strong dark energy bends a curve most, and this chart is a tall one for it.
+    }), { numRuns: 500, examples: [[
+      { radiation: 953, matter: 27_714_905, lambda: -8_606_658, hubble: 9813 }, { radiation: 0, matter: 0, lambda: 29_625_703, hubble: 7589 },
+    ]] });
+    // A pair has two of them. Now and then, one is off its chart.
+    expect(seen).toBeGreaterThan(900);
+  });
+
+  test("have the numbers of the other universe, as multiples of today’s size and of the chosen one’s rate today", () =>
+    fc.assert(fc.property(any, any, (one, two) => {
+      const { frame, hubbleConstant, other } = pair(one, two);
+      for (const [{ other: curve, to }, value] of [
+        [sizesOf(frame, other), (time: number) => stateOf(other, time)?.size ?? NaN],
+        [ratesOf(frame, hubbleConstant, other), (time: number) => ((stateOf(other, time)?.rate ?? NaN) * other.hubbleConstant) / hubbleConstant],
+      ] as const) {
+        if (!curve) throw new Error("there is no grey curve");
+        const { points, at } = curve;
+        // From one end to the other, in the order of time
+        expect([points[0]?.time, points.at(-1)?.time]).toEqual([other.since / other.pace, other.until / other.pace]);
+        expect(points.every(({ time }, i) => i === 0 || time > (points[i - 1]?.time ?? NaN))).toBe(true);
+        for (const { time, value: drawn } of points) {
+          const right = value(time);
+          // Nobody can draw what is infinite. So well outside of the chart, the curve goes on at the same height.
+          expect(Math.abs(drawn - Math.min(4 * to, Math.max(-4 * to, right)))).toBeLessThan(1e-6);
+          if (Number.isFinite(right)) expect(Math.abs((at(time) ?? NaN) - right)).toBeLessThanOrEqual(1e-9 * Math.abs(right));
+          else expect(at(time)).toBe(right);
+        }
+      }
+    }), { numRuns: 300 }));
+
+  test("change nothing about the chosen one: its curves, the scales and the lines stay as they are", () =>
+    fc.assert(fc.property(any, any, (one, two) => {
+      const { frame, hubbleConstant, other } = pair(one, two);
+      const drawn = ({ curve: { points }, to }: Graph) => ({ points, to });
+      expect(drawn(sizesOf(frame, other))).toEqual(drawn(sizesOf(frame)));
+      expect(sizesOf(frame, other).levels).toEqual(sizesOf(frame).levels);
+      // Only the part below 0 comes with the other one, if that shrinks.
+      expect(drawn(ratesOf(frame, hubbleConstant, other))).toEqual(drawn(ratesOf(frame, hubbleConstant)));
+    }), { numRuns: 200 }));
+
+  test("are on a chart that goes below 0 if either of the two shrinks", () => {
+    const one = (matter: number, lambda: number) => ({ radiation: 0, matter: matter * 1e7, lambda: lambda * 1e7, hubble: 7000 });
+    const lowest = (a: Choice, b: Choice) => {
+      const { frame, hubbleConstant, other } = pair(a, b);
+      return ratesOf(frame, hubbleConstant, other).from;
+    };
+    const [forever, back, bounced] = [one(0.3, 0.7), one(0.3, -0.9), one(0.3, 2)];
+    expect(lowest(forever, one(0.5, 0.3))).toBe(0);
+    for (const shrinking of [back, bounced]) {
+      expect(lowest(forever, shrinking)).toBe(-2);
+      expect(lowest(shrinking, forever)).toBeLessThan(0);
+    }
+    // This one turns back after 2.6 Hubble times, and the chart of the first one ends after 1.5.
+    expect(lowest(forever, one(2, 0))).toBe(0);
+  });
+});
 
 describe("the curve of the expansion rate", () => {
   test("reaches 0 after today exactly if the universe is proved to turn back", async () => {

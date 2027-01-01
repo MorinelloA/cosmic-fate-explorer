@@ -1,64 +1,42 @@
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
-import { type Choice, decimal, type Quantity, RANGES, rest, same, toLink, toUniverse, wholeNumber, written } from "./model/choice.ts";
-import { frameOf, short, within } from "./model/frame.ts";
-import { history } from "./model/history.ts";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type Choice, decimal, RANGES, rest, same, toUniverse } from "./model/choice.ts";
+import { frameOf, short } from "./model/frame.ts";
 import { conditionsAt, nearestMoment, PER_HUBBLE_TIME, stepAt, stepsOf } from "./model/moment.ts";
-import { map, presets, type Tile, tiles, verdictOn } from "./model/results.ts";
+import { beside } from "./model/other.ts";
+import { map, type Tile, tiles, verdictOn } from "./model/results.ts";
 import { Age, presetOf } from "./ui/Age.tsx";
 import { Claim } from "./ui/Badge.tsx";
 import { Charts, ChartTable, unitOf } from "./ui/Chart.tsx";
+import { Compare } from "./ui/Compare.tsx";
 import { Doc, REPOSITORY } from "./ui/Doc.tsx";
 import { FateExplained, fateTitle, Ranges } from "./ui/Fate.tsx";
 import { FateMap, nearest, STEP } from "./ui/FateMap.tsx";
 import { useBounds, useChoice } from "./ui/hooks.ts";
 import { Moment, Temperature } from "./ui/Moment.tsx";
+import { BASELINE, density, NAMED, namesOf, subject } from "./ui/Subject.tsx";
 import { Verdict, WORDS } from "./ui/Verdict.tsx";
 import { NoTurnaround, RateAndFate, Turnaround, Why } from "./ui/Why.tsx";
-
-const [planck] = presets;
-if (!planck) throw new Error("data/presets.json is empty");
-const BASELINE = planck.choice;
-/** Its curve, until it is a billion times as large as today. No other curve on the page gets that high. */
-const PLANCK = history(toUniverse(BASELINE), -1.5, 25);
-
-/** Universes that nobody has measured. Each shows something else. */
-const EXAMPLES = [
-  ["No dark energy", "0.3", "0"],
-  ["Six times the matter", "2", "0"],
-  ["Dark energy that pulls", "0.3", "-0.5"],
-  ["No Big Bang", "0.3", "2"],
-  ["On the border", "1", "0"],
-].map(([name = "", matter = "", lambda = ""]) => ({
-  name,
-  choice: { ...BASELINE, matter: wholeNumber("matter", matter) ?? 0, lambda: wholeNumber("lambda", lambda) ?? 0 },
-}));
-
-/** A density, not rounded: the proof is about exactly this number. */
-const density = (quantity: Quantity, choice: Choice): string => written(quantity, choice).replace("-", "−");
-
-/** Who this is about. The verdict goes on with the sentence. */
-function subject(choice: Choice): ReactNode {
-  const preset = presetOf(choice);
-  if (preset === planck) return "A model of our universe, with the numbers from the satellite Planck,";
-  if (preset) return "A model of our universe, with numbers from Planck’s data and the positions of galaxies,";
-  return <>A universe with {density("matter", choice)} matter and {density("lambda", choice)} dark energy</>;
-}
 
 const decided = tiles.filter((tile) => tile.fate !== "undecided");
 const area = ({ matter, lambda }: Pick<typeof map, "matter" | "lambda">) => (matter[1] - matter[0]) * (lambda[1] - lambda[0]);
 const undecidedShare = 1 - decided.reduce((sum, tile) => sum + area(tile), 0) / area(map);
 
 export function App() {
-  const { choice, moment, invalid, choose, travel, visit } = useChoice(BASELINE);
+  const { choice, other: kept, moment, link, invalid, choose, travel, visit, compare, swap } = useChoice(BASELINE);
   const bounds = useBounds();
   const universe = useMemo(() => toUniverse(choice), [choice]);
   const { tile, agrees } = useMemo(() => verdictOn(choice, universe), [choice, universe]);
   const frame = useMemo(() => frameOf(universe, tile.fate !== "undecided"), [universe, tile.fate]);
-  const other = useMemo(() => ({ name: "Planck’s model", history: within(frame, PLANCK) }), [frame]);
   const hubbleConstant = decimal("hubble", choice);
+  const verdict = useMemo(() => verdictOn(kept, toUniverse(kept)), [kept]);
+  const other = useMemo(() => (same(kept, choice) ? undefined : {
+    ...beside(frame, hubbleConstant, kept, verdict.tile.fate !== "undecided"),
+    ...namesOf(kept),
+  }), [frame, hubbleConstant, kept, choice, verdict]);
   const preset = presetOf(choice);
   const steps = stepsOf(frame);
-  const now = conditionsAt(universe, frame, nearestMoment(moment, steps));
+  const shown = nearestMoment(moment, steps);
+  const now = conditionsAt(universe, frame, shown);
   const undecided = tile.fate === "undecided";
 
   return (
@@ -100,15 +78,16 @@ export function App() {
               content={
                 <>
                   <p>The size of the universe over {unitOf(frame, hubbleConstant)}s of years, <span className="key grows">growing</span>
-                    {frame.shrinks && <> and <span className="key shrinks">shrinking</span></>}. The letters above it stand on the same
-                    axis: the wider a letter, the larger the universe at that time. Pick a moment on either curve, or with the slider
+                    {frame.shrinks && <> and <span className="key shrinks">shrinking</span></>}
+                    {other && <>, next to <span className="key other">{other.called}</span></>}. The letters above it stand on the same
+                    axis: the wider a letter, the larger the universe at that time. Pick a moment in either chart, or with the slider
                     below them.</p>
-                  <Charts frame={frame} hubbleConstant={hubbleConstant} other={preset === planck ? undefined : other} now={now?.time}
+                  <Charts frame={frame} hubbleConstant={hubbleConstant} other={other} now={now?.time}
                     onVisit={(time) => visit(stepAt(time * PER_HUBBLE_TIME, steps))}>
                     <RateAndFate fate={tile.fate} />
                   </Charts>
                   {now && <Moment choice={choice} steps={steps} now={now} undecided={undecided} onVisit={visit} />}
-                  <ChartTable frame={frame} hubbleConstant={hubbleConstant} />
+                  <ChartTable frame={frame} hubbleConstant={hubbleConstant} other={other} />
                 </>
               }>
               <p>Both curves follow from the same equation as the proofs, but this page only calculates them. “Size” means the
@@ -120,14 +99,18 @@ export function App() {
               <p>At the Big Bang and at the Big Crunch the rate has no limit. So its curve leaves the chart near them, and there an
                 arrow takes the place of the marker. If a universe turns back only after a very long time, even today’s rate is above
                 the chart. Otherwise nobody could see when the rate reaches 0.</p>
+              <p>The grey curves are there to compare with. They show another universe over the same years, with its own Hubble constant.
+                The two sizes meet today, because a size is always a multiple of today’s.</p>
             </Claim>
             {now?.temperature !== undefined && <Temperature />}
           </div>
 
           <div>
-            <Plane choice={choice} tile={tile} onChoose={choose} />
+            <Plane choice={choice} other={kept} tile={tile} onChoose={choose} />
             <Starts choice={choice} onTravel={travel} />
-            <CopyLink choice={choice} moment={moment} />
+            <Compare choice={choice} kept={kept} verdict={verdict} other={other} time={now?.time ?? 0} onCompare={compare}
+              onSwap={() => swap(shown)} />
+            <CopyLink link={link} both={other !== undefined} />
           </div>
         </section>
 
@@ -177,7 +160,8 @@ export function App() {
           <div>
             <h2>How to read the map</h2>
             <p>Every point is a universe. Further to the right it has more matter, and further up more dark energy. The unit is
-              today’s critical density: with that much of everything together now, space is flat.</p>
+              today’s critical density: with that much of everything together now, space is flat. The ring is at the chosen universe,
+              and the thin cross at the one to compare with.</p>
             <p>Red universes grow forever, and blue ones turn back. The colours come from light. On its way through a growing
               universe it is stretched, and gets redder. In a shrinking one it is squeezed, and gets bluer.</p>
           </div>
@@ -237,14 +221,14 @@ interface Control {
 }
 
 /** The map between its two sliders */
-function Plane({ choice, tile, onChoose }: Control & { readonly tile: Tile }) {
+function Plane({ choice, other, tile, onChoose }: Control & { readonly other: Choice; readonly tile: Tile }) {
   const preset = presetOf(choice);
   return (
     <Claim kind="assumption" of="the two densities" title="Where the numbers come from" className="plane"
       content={
         <>
           <Slider name="lambda" label="Dark energy (Λ)" choice={choice} onChoose={onChoose} upright marks={[-1, 0, 1, 2, 3]} />
-          <FateMap choice={choice} tile={tile} measured={BASELINE} onChoose={(matter, lambda) => onChoose({ ...choice, matter, lambda })} />
+          <FateMap choice={choice} tile={tile} other={other} onChoose={(matter, lambda) => onChoose({ ...choice, matter, lambda })} />
           <Slider name="matter" label="Matter" choice={choice} onChoose={onChoose} marks={[0, 1, 2, 3]} />
         </>
       }>
@@ -263,7 +247,7 @@ function Plane({ choice, tile, onChoose }: Control & { readonly tile: Tile }) {
 const Starts = ({ choice, onTravel }: { readonly choice: Choice; readonly onTravel: (choice: Choice) => void }) => (
   <section className="starts" aria-labelledby="starts">
     <h2 id="starts">Start from</h2>
-    {[...presets, ...EXAMPLES].map(({ name, choice: start }) => (
+    {NAMED.map(({ name, choice: start }) => (
       <button key={name} type="button" className="button" aria-pressed={same(start, choice, "hubble")} onClick={() => onTravel(start)}>
         {name}
       </button>
@@ -271,22 +255,23 @@ const Starts = ({ choice, onTravel }: { readonly choice: Choice; readonly onTrav
   </section>
 );
 
-/** A link that leads back to this universe and this moment */
-function CopyLink({ choice, moment }: { readonly choice: Choice; readonly moment: number }) {
+/** A link that leads back to the same page, with this universe or both, and the same moment */
+function CopyLink({ link, both }: { readonly link: string; readonly both: boolean }) {
   const [copied, setCopied] = useState("");
   const copy = async () => {
-    const link = `${location.origin}${location.pathname}?${toLink(choice, moment)}`;
+    const address = `${location.origin}${location.pathname}?${link}`;
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(address);
       setCopied("Copied");
     } catch {
-      setCopied(link);
+      setCopied(address);
     }
     setTimeout(() => setCopied(""), 4000);
   };
   return (
     <p className="share">
-      <button type="button" className="button" onClick={copy}>Copy a link to this universe</button> <span role="status">{copied}</span>
+      <button type="button" className="button" onClick={copy}>Copy a link to {both ? "both universes" : "this universe"}</button>{" "}
+      <span role="status">{copied}</span>
     </p>
   );
 }

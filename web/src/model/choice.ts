@@ -1,5 +1,5 @@
 /**
- * The universe that a visitor has chosen, and the link to it and to a moment in it.
+ * The universe that a visitor has chosen, and the link to it, to a moment in it, and to another one to compare it with.
  *
  * Its numbers are whole numbers, so that nothing is rounded where one of them is compared with the edge of a tile.
  */
@@ -50,23 +50,46 @@ const write = (number: number, scale: number): string => (number / scale).toFixe
 
 export const written = (quantity: Quantity, choice: Choice): string => write(choice[quantity], SCALES[quantity]);
 
-/**
- * What stands behind the question mark of a link. It has all four numbers, and the moment if it isn't today. So whoever opens it
- * sees the same page.
- */
-export const toLink = (choice: Choice, moment: number): string => new URLSearchParams([
-  ...QUANTITIES.map((quantity) => [quantity, written(quantity, choice)]),
-  ...(moment === 0 ? [] : [["moment", write(moment, PER_HUBBLE_TIME)]]),
-]).toString();
+/** In a link, this stands before the names of the numbers of the universe to compare with. */
+const OTHER = "other-";
 
-/** The universe and the moment of a link, or nothing if there is anything wrong with it. A link without a moment leads to today. */
-export function fromLink(link: string): { readonly choice: Choice; readonly moment: number } | undefined {
-  const given = new URLSearchParams(link);
-  const numbers = QUANTITIES.map((quantity) => [quantity, wholeNumber(quantity, given.get(quantity) ?? "")] as const);
-  const moment = read(given.get("moment") ?? "0", PER_HUBBLE_TIME, MOMENTS);
-  if (moment === undefined || numbers.some(([, number]) => number === undefined)) return undefined;
-  return { choice: Object.fromEntries(numbers) as Choice, moment };
+/**
+ * What stands behind the question mark of a link. It has all four numbers, and the moment if it isn't today, and the numbers of the
+ * universe to compare with if it isn't the one that the page begins with. So whoever opens it sees the same page.
+ */
+export function toLink(choice: Choice, moment: number, other?: Choice): string {
+  const numbers = (one: Choice, before = "") => QUANTITIES.map((quantity) => [before + quantity, written(quantity, one)]);
+  return new URLSearchParams([
+    ...numbers(choice),
+    ...(moment === 0 ? [] : [["moment", write(moment, PER_HUBBLE_TIME)]]),
+    ...(other ? numbers(other, OTHER) : []),
+  ]).toString();
 }
+
+/** What a link leads to. Without a moment that is today, and `other` is missing if the link has no universe to compare with. */
+export interface Link {
+  readonly choice: Choice;
+  readonly moment: number;
+  readonly other: Choice | undefined;
+}
+
+/** What a link leads to, or nothing if there is anything wrong with it */
+export function fromLink(link: string): Link | undefined {
+  const given = new URLSearchParams(link);
+  const universe = (before = ""): Choice | undefined => {
+    const numbers = QUANTITIES.map((quantity) => [quantity, wholeNumber(quantity, given.get(before + quantity) ?? "")] as const);
+    return numbers.some(([, number]) => number === undefined) ? undefined : (Object.fromEntries(numbers) as Choice);
+  };
+  const [choice, other] = [universe(), universe(OTHER)];
+  const moment = read(given.get("moment") ?? "0", PER_HUBBLE_TIME, MOMENTS);
+  const broken = !other && QUANTITIES.some((quantity) => given.has(OTHER + quantity));
+  return choice && moment !== undefined && !broken ? { choice, moment, other } : undefined;
+}
+
+/** The moment that is as many years from today in another universe. Its Hubble times aren't as long, if its Hubble constant differs. */
+export const sameTime = (moment: number, from: Choice, to: Choice): number =>
+  // Adding 0 turns -0 into 0.
+  Math.min(MOMENTS[1], Math.max(MOMENTS[0], Math.round((moment * to.hubble) / from.hubble))) + 0;
 
 export const same = (a: Choice, b: Choice, but?: Quantity): boolean =>
   QUANTITIES.every((quantity) => quantity === but || a[quantity] === b[quantity]);

@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Bounds, loadBounds } from "../model/bounds.ts";
-import { between, type Choice, fromLink, same, toLink } from "../model/choice.ts";
+import { between, type Choice, fromLink, same, sameTime, toLink } from "../model/choice.ts";
 import { type Letter, STEPS } from "../model/letters.ts";
 
 /** The size of an element in pixels, now and whenever it changes */
@@ -20,24 +20,29 @@ export function useSize(element: RefObject<HTMLElement | null>): { width: number
 const TRAVEL = 700;
 
 /**
- * The universe on the page, the moment that the visitor looks at, and the link to both in the address bar. `travel` moves to
- * another universe, so that one sees the way on the map. The moment stays the same. `invalid` says that there was something wrong
- * with the link.
+ * The universe on the page, another one to compare it with, the moment that the visitor looks at, and the link to all three in the
+ * address bar. `travel` moves to another universe, so that one sees the way on the map. The moment stays the same. `invalid` says
+ * that there was something wrong with the link.
  */
 export function useChoice(baseline: Choice) {
-  const [link] = useState(() => fromLink(location.search));
-  const [choice, setChoice] = useState(link?.choice ?? baseline);
-  const [moment, setMoment] = useState(link?.moment ?? 0);
-  const [invalid, setInvalid] = useState(() => location.search.length > 1 && !link);
+  const [opened] = useState(() => fromLink(location.search));
+  const [choice, setChoice] = useState(opened?.choice ?? baseline);
+  const [other, setOther] = useState(opened?.other ?? baseline);
+  const [moment, setMoment] = useState(opened?.moment ?? 0);
+  const [invalid, setInvalid] = useState(() => location.search.length > 1 && !opened);
   const frame = useRef(0);
+  /** The universe on the page, or the one that it is on the way to */
+  const goal = useRef(choice);
 
   const choose = (next: Choice) => {
     cancelAnimationFrame(frame.current);
     setInvalid(false);
+    goal.current = next;
     setChoice(next);
   };
   const travel = (to: Choice) => {
     choose(choice);
+    goal.current = to;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setChoice(to);
     const start = performance.now();
     const step = (now: number) => {
@@ -53,16 +58,37 @@ export function useChoice(baseline: Choice) {
     setMoment(next);
   };
 
-  useEffect(() => {
-    // The browser refuses too many changes in a short time.
-    const wait = setTimeout(() => {
-      const plain = !location.search && same(choice, baseline) && moment === 0;
-      if (!invalid) history.replaceState(null, "", (plain ? location.pathname : `?${toLink(choice, moment)}`) + location.hash);
-    }, 300);
-    return () => clearTimeout(wait);
-  }, [choice, moment, invalid, baseline]);
+  /** Takes another universe to compare with, or the chosen one, so that it stays there while the visitor goes on to others */
+  const compare = (next: Choice = goal.current) => {
+    setInvalid(false);
+    setOther(next);
+  };
+  /** Makes each of the two the other one. `shown` is the moment on the page, and it stays as many years from today. */
+  const swap = (shown: number) => {
+    const from = goal.current;
+    visit(sameTime(shown, choice, other));
+    choose(other);
+    compare(from);
+  };
 
-  return { choice, moment, invalid, choose, travel, visit };
+  // The link has the other universe only if it isn't the one that the page begins with.
+  const link = toLink(choice, moment, same(other, baseline) ? undefined : other);
+  useEffect(() => {
+    const write = () => {
+      const plain = !location.search && link === toLink(baseline, 0);
+      if (!invalid) history.replaceState(null, "", (plain ? location.pathname : `?${link}`) + location.hash);
+    };
+    // The browser refuses too many changes in a short time.
+    const wait = setTimeout(write, 300);
+    // "Back" leads from one part of the page to another. The universes stay, but the browser brings back the link from before.
+    addEventListener("popstate", write);
+    return () => {
+      clearTimeout(wait);
+      removeEventListener("popstate", write);
+    };
+  }, [link, invalid, baseline]);
+
+  return { choice, other, moment, link, invalid, choose, travel, visit, compare, swap };
 }
 
 /** The kernel's bounds for ages and turnarounds. Until they have arrived, or if they never do, there is nothing. */

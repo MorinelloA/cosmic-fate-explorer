@@ -8,22 +8,25 @@
  */
 import { bounced, curvature, fate, type Universe } from "./universe.ts";
 
-export interface Moment {
-  readonly time: number;
-  readonly size: number;
-}
-
 /** What a universe is like at some time */
 export interface State {
+  /** It is infinite if it is more than a billion. */
   readonly size: number;
   /** The expansion rate. It is 1 today, and below 0 while the universe shrinks. */
   readonly rate: number;
 }
 
-/** A part of the time in which the universe grows. Its two power series hold for η from `from` to `to`. */
+export interface Moment extends State {
+  readonly time: number;
+}
+
+/** A part of the time in which the universe grows. Its power series hold for η from `from` to `to`. */
 interface Step {
   readonly sizes: readonly number[];
   readonly times: readonly number[];
+  /** How fast these two rise with η */
+  readonly slopes: readonly number[];
+  readonly clock: readonly number[];
   readonly from: number;
   readonly to: number;
   /** The time at `to` */
@@ -50,10 +53,10 @@ export interface History {
 
 /** The highest power of η in a series */
 const ORDER = 24;
-/** So many moments of each step go into the curve, and no step is longer than this. That makes it look smooth. */
-const MOMENTS = 12;
+/** So many moments of each step go into the curves, and no step is longer than this. That makes them look smooth. */
+const MOMENTS = 24;
 const LONGEST = 0.5;
-/** Nobody can see the steps below this size. There they may get longer, or a universe with hardly any matter would take too many. */
+/** Nobody can see the steps this close to size 0. There they may get longer, or a universe with hardly any matter would take too many. */
 const TINY = 0.01;
 /**
  * Exactly on the border between two fates, a universe creeps towards a size and never gets there. Sooner or later, rounding would
@@ -62,6 +65,8 @@ const TINY = 0.01;
 const CREEPING = 1e-7;
 /** Others take forever to get anywhere. */
 const STEPS = 1000;
+/** Once a universe is a billion times as large as today, only dark energy is left, and its expansion rate doesn't change any more. */
+const LARGEST = 1e9;
 
 /** The polynomial with these coefficients, at `x` */
 function at(series: readonly number[], x: number): number {
@@ -95,13 +100,14 @@ function expand(universe: Universe, size: number, slope: number, time: number): 
   return { sizes, times: [time, ...sizes.map((term, n) => term / (n + 1))] };
 }
 
-/** How far a series is exact, but for rounding. Or less, so that the curve looks smooth */
-function reach(universe: Universe, sizes: readonly number[], size: number): number {
+/** How far a series is exact, but for rounding. Or less, so that the curves look smooth */
+function reach(universe: Universe, sizes: readonly number[], size: number, slope: number): number {
   const scale = 1e-17 * Math.max(1, size);
-  // The same step of η takes more time in a larger universe. A step of the time itself may get longer with the size instead, up to
-  // an eighth of 1/√|Λ|. Beyond that, dark energy would bend the curve so much that one could see corners.
-  const longer = usesTime(universe) ? Math.min(size, 0.25 / Math.sqrt(Math.abs(universe.lambda))) : TINY / size;
-  return Math.min(LONGEST * Math.max(1, longer), ...[ORDER - 1, ORDER].map((n) => (scale / Math.abs(sizes[n] ?? 0)) ** (1 / n)));
+  // The same step of η takes more time in a larger universe. A step of the time itself is part of the time in which the size changes
+  // much instead. That gets short towards the Big Bang. And dark energy bends the curves within a time of 1/√|Λ|.
+  const bend = 1 / Math.sqrt(Math.abs(universe.lambda));
+  const longer = usesTime(universe) ? Math.max(TINY, Math.min(size / slope, Math.max(Math.min(1, bend), bend / 4))) : Math.max(1, TINY / size);
+  return Math.min(LONGEST * longer, ...[ORDER - 1, ORDER].map((n) => (scale / Math.abs(sizes[n] ?? 0)) ** (1 / n)));
 }
 
 /** Where `f` changes its sign between `from` and `to` */
@@ -124,27 +130,30 @@ function follow(universe: Universe, direction: 1 | -1, limit: number) {
   // Right after the Big Bang, rounding can make the size turn a little above 0. So a formula says whether it really did.
   const bang = direction < 0 && !bounced(universe);
   let [size, slope, time] = [1, 1, 0];
-  for (let i = 0; i < STEPS && direction * (limit - time) > 0; i++) {
+  /** The expansion rate, from the size and its slope. In a step of η, the time goes by as fast as the size says. */
+  const rateOf = (size: number, slope: number): number => slope / (usesTime(universe) ? size : size * size);
+  for (let i = 0; i < STEPS && size < LARGEST && direction * (limit - time) > 0; i++) {
     const { sizes, times } = expand(universe, size, slope, time);
     if (Math.max(Math.abs(slope), 2 * Math.abs(sizes[2] ?? 0)) < CREEPING * size) break;
     const slopes = slopeOf(sizes);
-    const length = direction * reach(universe, sizes, size);
+    const length = direction * reach(universe, sizes, size, slope);
     const step = (last: number): Step => {
       const [from, to] = [Math.min(0, last), Math.max(0, last)];
-      return { sizes, times, from, to, until: at(times, to) };
+      return { sizes, times, slopes, clock: slopeOf(times), from, to, until: at(times, to) };
     };
     for (let j = 1; j <= MOMENTS; j++) {
       const [before, now] = [(length * (j - 1)) / MOMENTS, (length * j) / MOMENTS];
       // With hardly any radiation, the series reaches 0 and comes back almost at once. So this looks for the lowest point first.
-      const turned = at(slopes, now) <= 0;
+      const [slope, size] = [at(slopes, now), at(sizes, now)];
+      const turned = slope <= 0;
       const lowest = turned ? crossing((x) => at(slopes, x), before, now) : now;
       const gone = at(sizes, lowest) <= 0;
       if (turned || gone) {
         const last = gone ? crossing((x) => at(sizes, x), before, lowest) : lowest;
-        const extreme = { time: at(times, last), size: bang ? 0 : at(sizes, last) };
+        const extreme = bang ? { time: at(times, last), size: 0, rate: Infinity } : { time: at(times, last), size: at(sizes, last), rate: 0 };
         return { moments: [...moments, extreme], steps: [...steps, step(last)], extreme };
       }
-      moments.push({ time: at(times, now), size: at(sizes, now) });
+      moments.push({ time: at(times, now), size, rate: rateOf(size, slope) });
     }
     steps.push(step(length));
     [size, slope, time] = [at(sizes, length), at(slopes, length), at(times, length)];
@@ -163,34 +172,37 @@ export function history(universe: Universe, since: number, until: number): Histo
   const future = follow(universe, 1, far);
   const turnaround = future.extreme;
   const end = age !== undefined && turnaround ? 2 * turnaround.time + age : undefined;
-  const there = [...past.moments.toReversed(), { time: 0, size: 1 }, ...future.moments];
-  const mirrored = (middle: Moment | undefined): Moment[] =>
-    middle ? there.filter(({ time }) => time !== middle.time).toReversed().map(({ time, size }) => ({ time: 2 * middle.time - time, size })) : [];
+  const there = [...past.moments.toReversed(), { time: 0, size: 1, rate: 1 }, ...future.moments];
+  const mirrored = (middle: Moment | undefined): Moment[] => (middle ? there.filter(({ time }) => time !== middle.time).toReversed()
+    .map(({ time, size, rate }) => ({ time: 2 * middle.time - time, size, rate: -rate })) : []);
   const [first, last] = [age === undefined ? since : -Infinity, end ?? until];
   const moments = [...mirrored(bounce), ...there, ...mirrored(turnaround)].filter(({ time }, i, all) =>
     (all[i + 1]?.time ?? Infinity) >= first && (all[i - 1]?.time ?? -Infinity) <= last);
   return { moments, steps: [...past.steps.toReversed(), ...future.steps], age, bounce, turnaround, end };
 }
 
+/** The expansion rate at η = `x` in a step, while the universe grows */
+const rateIn = ({ sizes, slopes, clock }: Step, x: number): number => at(slopes, x) / (at(clock, x) * at(sizes, x));
+
 /** What the universe is like at some time, or nothing if the curve doesn't go there */
 export function stateAt({ moments, steps, age, bounce, turnaround, end }: History, time: number): State | undefined {
-  if (!(time >= (moments[0]?.time ?? NaN) && time <= (moments.at(-1)?.time ?? NaN))) return undefined;
   // While the universe shrinks, this looks at the mirror image of the moment, when it grows.
   const middle = bounce && time < bounce.time ? bounce : turnaround && time > turnaround.time ? turnaround : undefined;
   const [here, sign] = middle ? [2 * middle.time - time, -1] : [time, 1];
+  const latest = steps.at(-1);
+  if (latest && here > latest.until && at(latest.sizes, latest.to) >= LARGEST) return { size: Infinity, rate: sign * rateIn(latest, latest.to) };
+  if (!(time >= (moments[0]?.time ?? NaN) && time <= (moments.at(-1)?.time ?? NaN))) return undefined;
   if (time === end || here <= -(age ?? Infinity)) return { size: 0, rate: sign * Infinity };
-  const step = steps.find(({ until }) => here <= until) ?? steps.at(-1);
+  const step = steps.find(({ until }) => here <= until) ?? latest;
   if (!step) return undefined;
   // The time rises faster and faster with η. So if Newton's method starts at the later end, it only ever gets closer from that side,
   // until rounding stops it.
-  const clock = slopeOf(step.times);
   let [x, next] = [Infinity, step.to];
   while (next < x) {
     x = next;
-    next = Math.max(step.from, x - (at(step.times, x) - here) / at(clock, x));
+    next = Math.max(step.from, x - (at(step.times, x) - here) / at(step.clock, x));
   }
-  const size = at(step.sizes, x);
-  return { size, rate: (sign * at(slopeOf(step.sizes), x)) / (at(clock, x) * size) };
+  return { size: at(step.sizes, x), rate: sign * rateIn(step, x) };
 }
 
 /** The size at some time, or nothing if the curve doesn't go there */

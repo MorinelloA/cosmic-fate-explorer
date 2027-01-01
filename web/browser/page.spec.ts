@@ -1,8 +1,10 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+const link = (matter: number, lambda: number, hubble = 67.36) => `/?matter=${matter}&lambda=${lambda}&radiation=0.0000922&hubble=${hubble}`;
+/** What a link has besides, if it isn't Planck's model that the page compares the first universe with */
+const beside = (...other: Parameters<typeof link>) => link(...other).replace("/?", "&").replaceAll(/(\w+)=/g, "other-$1=");
 /** One universe for each kind of story that the page tells, as links */
-const link = (matter: number, lambda: number) => `/?matter=${matter}&lambda=${lambda}&radiation=0.0000922&hubble=67.36`;
 const UNIVERSES = {
   "Planck’s model": "/",
   "no dark energy": link(0.3, 0),
@@ -13,17 +15,23 @@ const UNIVERSES = {
   "nothing but Λ": "/?matter=0&lambda=1&radiation=0&hubble=70",
   "nothing at all": "/?matter=0&lambda=0&radiation=0&hubble=70",
   "an end far away": "/?matter=0.3&lambda=-0.0000001&radiation=0.0001&hubble=50",
+  "a younger one beside it, which ends earlier": link(0.3, -0.5, 55) + beside(2, 0, 100),
+  "one on the border beside it": link(2, 0) + beside(1, 0),
 };
 /** What the page shows as proved about them besides the fate. It comes in files of its own, after the page. */
 const AGE = "the bounds of the age";
 const TURNAROUND = "the size at which it turns back";
 const PROVED: { readonly [name in keyof typeof UNIVERSES]?: readonly string[] } = {
   "Planck’s model": [AGE], "no dark energy": [AGE], "much matter": [AGE, TURNAROUND], "negative dark energy": [AGE, TURNAROUND],
-  "on the border": [AGE],
+  "on the border": [AGE], "a younger one beside it, which ends earlier": [AGE, TURNAROUND], "one on the border beside it": [AGE, TURNAROUND],
 };
 const verdict = (page: Page) => page.locator("[data-fate]");
 const badge = (page: Page, of: string) => page.getByRole("button", { name: new RegExp(`about ${of}$`) });
 const time = (page: Page) => page.getByRole("slider", { name: "Time" });
+/** The three ways to choose the universe of the grey curves */
+const list = (page: Page) => page.getByRole("combobox", { name: "Compare with" });
+const keep = (page: Page) => page.getByRole("button", { name: "Keep the current universe" });
+const swap = (page: Page) => page.getByRole("button", { name: "Swap the two" });
 
 /** Opens the page and waits until all of it is there */
 async function open(page: Page, name: keyof typeof UNIVERSES) {
@@ -63,15 +71,15 @@ for (const name of Object.keys(UNIVERSES) as (keyof typeof UNIVERSES)[]) {
         const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
         while (texts.nextNode()) {
           const [text, parent] = [texts.currentNode.textContent ?? "", texts.currentNode.parentElement];
-          // The names of the starting points have numbers too, and each heading stands above its own claims.
+          // The names of some universes have numbers too, and each heading stands above its own claims.
           const isResult = /\d|expands forever|turns back|too close to call/.test(text);
-          if (isResult && !parent?.closest("[data-claim], .starts, h2")) found.push(text);
+          if (isResult && !parent?.closest("[data-claim], .starts, option, h2")) found.push(text);
         }
         return found;
       });
       expect(unlabelled).toEqual([]);
       await expect(page.locator(".moment dd")).toHaveCount(6);
-      await expect(page.locator(".moment")).not.toContainText(/NaN|∞|undefined/);
+      for (const part of [".moment", ".compare"]) await expect(page.locator(part)).not.toContainText(/NaN|∞|undefined/);
     });
 
     const words = { proved: "Proved", tested: "Tested", assumption: "Assumption", undecided: "Undecided" };
@@ -209,12 +217,12 @@ test("the keyboard alone is enough to go through the time, and to come back to t
 test("Tab reaches every control once, in the order of the page", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "Safari leaves out links and buttons unless its settings say otherwise.");
   await page.goto("/");
-  const count = await page.locator("a, button, input, summary").count();
+  const count = await page.locator("a, button, input, select, summary").count();
   const seen: string[] = [];
   for (let i = 0; i < count; i++) {
     await page.keyboard.press("Tab");
     seen.push(await page.evaluate(() => {
-      const all = [...document.querySelectorAll("a, button, input, summary")];
+      const all = [...document.querySelectorAll("a, button, input, select, summary")];
       return String(all.indexOf(document.activeElement ?? document.body));
     }));
   }
@@ -301,6 +309,229 @@ test.describe("on a screen that one touches", () => {
   test.use({ hasTouch: true });
   test("a tap on a curve or on the slider below them moves all three", ({ page }) =>
     useCurvesAndSlider(page, (x, y) => page.touchscreen.tap(x, y)));
+
+  test("a tap keeps a universe, or swaps the two", async ({ page }) => {
+    await open(page, "much matter");
+    await keep(page).tap();
+    await page.getByRole("button", { name: "No dark energy" }).tap();
+    await swap(page).tap();
+    await expect(page.locator(".subject")).toHaveText("A universe with 2 matter and 0 dark energy");
+    await expect(list(page)).toHaveValue("No dark energy");
+  });
+});
+
+test.describe("two universes side by side", () => {
+  test("come from the list, from the one that one keeps, and from a swap, by keyboard as well", async ({ page }) => {
+    await page.goto("/");
+    await expect(list(page)).toHaveValue("Planck 2018");
+    await expect(keep(page)).toHaveAttribute("aria-pressed", "true");
+    // Nothing can be compared with itself.
+    await expect(page.locator(".chart .other")).toHaveCount(0);
+    await expect(swap(page)).toHaveCount(0);
+
+    await list(page).focus();
+    for (const name of ["Planck 2018 and galaxies", "No dark energy"]) {
+      await page.keyboard.press("ArrowDown");
+      await expect(list(page)).toHaveValue(name);
+    }
+    const fate = page.locator(".compare .claim").first();
+    await expect(fate).toContainText("A universe with 0.3 matter and 0 dark energy expands forever.");
+    await expect(page.locator(".chart .other")).toHaveCount(2);
+    await expect(page.locator(".over-time > p").first()).toContainText("next to “No dark energy”.");
+    await expect(page.getByRole("img", { name: /^A curve .* a grey one of “No dark energy”\. / })).toHaveCount(2);
+
+    await page.getByRole("button", { name: "Dark energy that pulls" }).click();
+    await expect(keep(page)).toHaveAttribute("aria-pressed", "false");
+    await keep(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(keep(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(list(page)).toHaveValue("Dark energy that pulls");
+    await expect(page.locator(".chart .other")).toHaveCount(0);
+
+    await page.getByRole("slider", { name: "Matter" }).fill("20000000");
+    await page.getByRole("slider", { name: "Dark energy (Λ)" }).fill("20000000");
+    await expect(fate).toContainText("A universe with 0.3 matter and −0.5 dark energy turns back.");
+    await expect(page.locator(".subject")).toHaveText("A universe with 2 matter and 2 dark energy");
+    await swap(page).focus();
+    await page.keyboard.press("Space");
+    await expect(page.locator(".subject")).toHaveText("A universe with 0.3 matter and −0.5 dark energy");
+    await expect(fate).toContainText("A universe with 2 matter and 2 dark energy expands forever.");
+    await expect(swap(page)).toBeFocused();
+    await expect(list(page)).toHaveValue("");
+    await expect(page.getByRole("status").filter({ hasText: "A universe with" })).toHaveText(
+      "A universe with 0.3 matter and −0.5 dark energy turns back.");
+  });
+
+  test("are the same again after two swaps, and the moment too", async ({ page }) => {
+    await page.goto(`${link(2, 0, 73)}&moment=1.234${beside(0.3, -0.5, 61.3)}`);
+    await expect(page.locator(".letters")).toBeVisible();
+    await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 16\.5 billion years/);
+    // What is proved comes later than the rest. Without it, the text would change by itself.
+    for (const of of [AGE, TURNAROUND]) await expect(badge(page, of)).toContainText("Proved");
+    const [address, text] = [page.url(), await page.locator("main").innerText()];
+    await swap(page).click();
+    await expect(page).toHaveURL(/\?matter=0\.3&lambda=-0\.5&radiation=0\.0000922&hubble=61\.3&moment=1\.036&other-matter=2&/);
+    await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 16\.5 billion years/);
+    await swap(page).click();
+    await expect(page).toHaveURL(address);
+    await swap(page).dblclick();
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(address);
+    expect(await page.locator("main").innerText()).toBe(text);
+  });
+
+  test("show after a swap what the page said about the grey one, even if the visitor chose a later moment before", async ({ page }) => {
+    // The first one shows 1.5 Hubble times after today, and the second one 5.7.
+    await page.goto(`${link(0.3, 0)}&moment=5${beside(2, 0)}`);
+    await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 21\.8 billion years/);
+    const numbers = await page.locator(".compare dd").allInnerTexts();
+    await swap(page).click();
+    await expect(page.locator(".subject")).toHaveText("A universe with 2 matter and 0 dark energy");
+    await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 21\.8 billion years/);
+    expect((await page.locator(".moment dd").allInnerTexts()).slice(0, 2)).toEqual(numbers);
+  });
+
+  test("are those at the end of the way, if somebody clicks while the marker moves there", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install({ time: 0 });
+    await page.goto("/");
+    await expect(page.locator(".letters")).toBeVisible();
+    // From here on, time only goes on when the test says so. The marker takes 700 milliseconds, and there is a picture every 16.
+    await page.clock.pauseAt(600_000);
+    const matter = async () => Number(await page.getByRole("slider", { name: "Matter" }).inputValue()) / 1e7;
+    const halfWay = async (name: string) => {
+      await page.getByRole("button", { name, exact: true }).click();
+      await page.clock.runFor(22 * 16);
+      await expect.poll(matter).toBeCloseTo(1.15, 1);
+    };
+    await halfWay("Six times the matter");
+    await keep(page).click();
+    await expect(list(page)).toHaveValue("Six times the matter");
+    await page.clock.runFor(400);
+    await expect.poll(matter).toBe(2);
+    await expect(keep(page)).toHaveAttribute("aria-pressed", "true");
+    await halfWay("No Big Bang");
+    await swap(page).click();
+    await expect(list(page)).toHaveValue("No Big Bang");
+    await expect(page.locator(".subject")).toHaveText("A universe with 2 matter and 0 dark energy");
+    await page.clock.runFor(900);
+    await expect(page.locator(".subject")).toHaveText("A universe with 2 matter and 0 dark energy");
+  });
+
+  test("have a theorem each, about the tile of their own", async ({ page }) => {
+    await page.goto(link(2, 0) + beside(0.3, 2));
+    const theorem = async (of: string) => {
+      await badge(page, of).click();
+      const lines = await page.getByRole("dialog").locator("code").allInnerTexts();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      return lines;
+    };
+    const both = async () => [await theorem("the verdict"), await theorem("the fate of the grey one")];
+    const numbersOf = async (name: string) => {
+      await badge(page, "the numbers of the grey one").click();
+      await expect(page.getByRole("dialog").getByRole("heading")).toHaveText(`What the grey curves show: ${name}`);
+      await page.keyboard.press("Escape");
+    };
+    const [own, grey] = await both();
+    expect(own?.[1]).toMatch(/^box_\d+ : Everywhere TurnsBack /);
+    expect(grey?.[1]).toMatch(/^box_\d+ : Everywhere ExpandsForever /);
+    await numbersOf("No Big Bang");
+    await swap(page).click();
+    expect(await both()).toEqual([grey, own]);
+    await numbersOf("Six times the matter");
+  });
+
+  test("have their own Hubble constants: Planck’s curve begins 13.8 billion years ago, whatever the other one’s is", async ({ page }) => {
+    for (const hubble of [50, 67.36, 80]) {
+      // This one is older, so the grey curve begins on its chart.
+      await page.goto(link(0.05, 0.9, hubble));
+      await expect(page.locator(".letters")).toBeVisible();
+      const chart = page.locator(".chart.size");
+      const { x, middle } = await boxOf(chart);
+      const begin = await chart.locator("path.other").evaluate((path: SVGPathElement) => path.getPointAtLength(0).x);
+      await page.mouse.move(x + begin, middle.y);
+      const [, ago] = /([\d.]+) billion years ago/.exec(await page.locator(".tip").innerText()) ?? [];
+      // A pixel is less than a tenth of a billion years.
+      expect(Math.abs(Number(ago) - 13.795)).toBeLessThan(0.15);
+    }
+  });
+
+  test("have a dot each at the chosen moment, as high as the numbers say", async ({ page }) => {
+    await page.goto(link(2, 0, 100) + beside(0.3, -0.5, 55));
+    await expect(page.locator(".letters")).toBeVisible();
+    for (const moment of [-50, 800, 2000, 3500]) {
+      await time(page).fill(String(moment));
+      const numbers = (await page.locator(".compare dd").allInnerTexts()).map((text) => Number.parseFloat(text.replace("−", "-")));
+      for (const [i, [chart, today]] of ([["size", 1], ["rate", 100]] as const).entries()) {
+        const { grey, ring, unit, off } = await page.locator(`.chart.${chart} svg`).evaluate((svg) => {
+          const place = (name: string) => {
+            const dot = svg.querySelector<SVGCircleElement>(`circle.${name}`);
+            return { x: dot?.cx.baseVal.value ?? NaN, y: dot?.cy.baseVal.value ?? NaN };
+          };
+          const [grey, zero] = [place("beside"), svg.querySelector<SVGLineElement>(".axis")?.y1.baseVal.value ?? NaN];
+          const curve = svg.querySelector<SVGPathElement>("path.other");
+          const off = Math.min(...Array.from({ length: 4001 }, (_, i) => {
+            const point = curve?.getPointAtLength((i / 4000) * curve.getTotalLength());
+            return Math.hypot((point?.x ?? NaN) - grey.x, (point?.y ?? NaN) - grey.y);
+          }));
+          return { grey: { x: grey.x, y: zero - grey.y }, ring: place("ring"), unit: zero - place("today").y, off };
+        });
+        // Today's dot is at the size 1, and at the Hubble constant of the chosen universe.
+        expect(Math.abs(grey.y - ((numbers[i] ?? NaN) / today) * unit)).toBeLessThan(1);
+        expect(Math.abs(grey.x - ring.x)).toBeLessThan(0.01);
+        expect(off).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  test("have names that touch nothing, in a wide window and on two phones", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".letters")).toBeVisible();
+    let named = 0;
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Each universe with a name beside each other one. In the page itself, that is much faster than with a mouse.
+      const found = await page.evaluate(async () => {
+        const [chart, select] = [document.querySelector(".chart.size"), document.querySelector("select")];
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>(".starts button")];
+        if (!chart || !select || buttons.length !== 7) throw new Error("the page has changed");
+        const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const found: { pair: string; touched: (string | null)[] }[] = [];
+        for (const one of buttons) for (const two of buttons) {
+          one.click();
+          select.value = two.textContent;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          await drawn();
+          const pair = `${one.textContent} and ${two.textContent}`;
+          // One name is enough for both charts.
+          if (document.querySelector(".chart.rate .other-name")) found.push({ pair, touched: ["the chart below"] });
+          const [name, around] = [chart.querySelector(".other-name")?.getBoundingClientRect(), chart.getBoundingClientRect()];
+          if (!name) continue;
+          // Above the chart are 10 pixels, and below it 30. Where a curve has left the chart, nobody sees it.
+          const on = ({ x, y }: DOMPoint) => y >= 10 && y <= around.height - 30 && around.left + x > name.left && around.left + x < name.right
+            && around.top + y > name.top + 2 && around.top + y < name.bottom - 2;
+          // A universe that never shrinks has an empty curve for that.
+          const curves = [...chart.querySelectorAll<SVGPathElement>(".other:not([d='']), .curve:not([d=''])")].filter((curve) =>
+            Array.from({ length: 1001 }, (_, i) => curve.getPointAtLength((i / 1000) * curve.getTotalLength())).some(on));
+          // Around the letters, a text has some room of its own.
+          const texts = [...chart.querySelectorAll("text")].filter((text) => {
+            const box = text.getBoundingClientRect();
+            return box.left < name.right && name.left < box.right && box.top + 4 < name.bottom - 2 && name.top + 2 < box.bottom - 4;
+          });
+          const outside = name.left < around.left - 1 || name.right > around.right + 1 || name.top < around.top - 12;
+          found.push({ pair, touched: [
+            ...curves.map((curve) => curve.getAttribute("class")), ...texts.map((text) => text.textContent), ...(outside ? ["the edge"] : []),
+          ] });
+        }
+        return found;
+      });
+      expect({ width, found: found.filter(({ touched }) => touched.length > 0) }).toEqual({ width, found: [] });
+      named += found.length;
+    }
+    // There are 126 pairs of different ones. The two with Planck's numbers lie on each other.
+    expect(named).toBeGreaterThan(105);
+  });
 });
 
 test("another universe shows the same moment, or the nearest one that it has", async ({ page }) => {
@@ -320,15 +551,18 @@ test("another universe shows the same moment, or the nearest one that it has", a
 });
 
 test("where a curve crosses a line, the tip has the number that stands beside that line", async ({ page }) => {
-  // With this Hubble constant, a number that belongs to another one is far off.
-  await page.goto("/?matter=2&lambda=0&radiation=0.0000922&hubble=100");
+  // With these Hubble constants, a number that belongs to another one is far off.
+  await page.goto(link(2, 0, 100) + beside(0.3, -0.5, 55));
   await expect(page.locator(".letters")).toBeVisible();
-  const numberIn = (text: string) => (text === "today’s size" ? 1 : Number.parseFloat(text.replace("−", "-")));
-  for (const [name, line] of [[/^A curve of the size of this universe/, 0], [/^A curve of its expansion rate/, 1]] as const) {
+  const numberIn = (text: string) => (text === "today’s size" ? 1 : Number.parseFloat(text.replace("Grey: ", "").replace("−", "-")));
+  for (const [name, curves, line] of [
+    [/^A curve of the size of this universe/, ".curve", "strong:nth-child(1)"], [/^A curve of its expansion rate/, ".curve", "strong:nth-child(2)"],
+    [/^A curve of the size of this universe/, ".other", "span:last-child"], [/^A curve of its expansion rate/, ".other", "span:last-child"],
+  ] as const) {
     const chart = page.getByRole("img", { name });
     const { x, y } = await boxOf(chart);
-    const crossings = await chart.evaluate((svg) => {
-      const points = [...svg.querySelectorAll<SVGPathElement>(".curve")].flatMap((curve) =>
+    const crossings = await chart.evaluate((svg, curves) => {
+      const points = [...svg.querySelectorAll<SVGPathElement>(curves)].flatMap((curve) =>
         Array.from({ length: 4001 }, (_, i) => curve.getPointAtLength((i / 4000) * curve.getTotalLength())));
       const heights = [...svg.querySelectorAll<SVGLineElement>(".grid, .axis")].map((line) => line.y1.baseVal.value);
       const nearest = <T,>(all: T[], distance: (one: T) => number) => all.toSorted((a, b) => distance(a) - distance(b))[0] as T;
@@ -338,14 +572,14 @@ test("where a curve crosses a line, the tip has the number that stands beside th
         const height = nearest(heights, (one) => Math.abs(one - Number(text.getAttribute("y")) + 4.5));
         return { text: text.textContent, x: nearest(points, (point) => Math.abs(point.y - height)).x, y: height };
       });
-    });
+    }, curves);
     expect(crossings.length).toBe(3);
     const [first, last] = [crossings[0], crossings.at(-1)];
     if (!first || !last) throw new Error("there are no lines");
     const perPixel = Math.abs((numberIn(last.text) - numberIn(first.text)) / (last.y - first.y));
     for (const crossing of crossings) {
       await page.mouse.move(x + crossing.x, y + crossing.y);
-      const shown = numberIn(await page.locator(".tip strong").nth(line).innerText());
+      const shown = numberIn(await page.locator(`.tip ${line}`).innerText());
       expect(Math.abs(shown - numberIn(crossing.text)) / perPixel).toBeLessThan(2);
     }
   }
@@ -386,30 +620,79 @@ test("the tip goes away if the next universe doesn’t have that time", async ({
   await expect(page.locator(".cross")).toHaveCount(0);
 });
 
-test("a link shows the same page to somebody else", async ({ page, browser }) => {
+test("a link shows the same page to somebody else, with both universes", async ({ page, browser }) => {
+  const other = await browser.newPage({ reducedMotion: "reduce" });
+  const expectTheSame = async () => {
+    await other.goto(page.url());
+    await expect(other.locator(".letters")).toBeVisible();
+    for (const one of [page, other]) await expect(badge(one, AGE)).toBeVisible();
+    for (const part of ["main", ".compare"]) expect(await other.locator(part).innerText()).toBe(await page.locator(part).innerText());
+    expect(await list(other).inputValue()).toBe(await list(page).inputValue());
+    for (const path of [".chart.size .other", ".chart.rate .other"]) {
+      expect(await other.locator(path).getAttribute("d")).toBe(await page.locator(path).getAttribute("d"));
+    }
+  };
   await page.goto("/");
   await page.getByRole("slider", { name: "Matter" }).fill("20000000");
   await page.getByRole("slider", { name: "Hubble constant" }).fill("7300");
   await expect(page).toHaveURL(/\?matter=2&lambda=0\.6846078&radiation=0\.0000922&hubble=73$/);
   await time(page).fill("-350");
   await expect(page).toHaveURL(/&hubble=73&moment=-0\.35$/);
-  const other = await browser.newPage({ reducedMotion: "reduce" });
-  await other.goto(page.url());
-  await expect(other.locator(".letters")).toBeVisible();
-  for (const one of [page, other]) await expect(badge(one, AGE)).toBeVisible();
-  expect(await other.locator("main").innerText()).toBe(await page.locator("main").innerText());
+  await expectTheSame();
+  await list(page).selectOption("No Big Bang");
+  await expect(page).toHaveURL(/&moment=-0\.35&other-matter=0\.3&other-lambda=2&other-radiation=0\.0000922&other-hubble=67\.36$/);
+  await expectTheSame();
+  // One without a name, and with another Hubble constant
+  await keep(page).click();
+  await page.getByRole("slider", { name: "Hubble constant" }).fill("6000");
+  await page.getByRole("slider", { name: "Dark energy (Λ)" }).fill("-5000000");
+  await expect(page).toHaveURL(/lambda=-0\.5&radiation=0\.0000922&hubble=60&moment=-0\.35&other-matter=2&other-lambda=0\.6846078&.*&other-hubble=73$/);
+  await expect(list(page)).toHaveValue("");
+  await expectTheSame();
   await other.close();
 });
 
-test("a wrong link says so, and stays in the address bar", async ({ page }) => {
-  await page.goto(link(9, 0));
-  await expect(page.getByRole("alert")).toContainText("isn’t on the map");
-  await expect(verdict(page)).toHaveAttribute("data-fate", "expands_forever");
-  await page.waitForTimeout(500);
-  expect(page.url()).toContain("matter=9");
-  await page.getByRole("button", { name: "Six times the matter" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page).toHaveURL(/matter=2&/);
+test("a link from before shows Planck’s model beside it, and the address stays as it is", async ({ page, baseURL }) => {
+  for (const path of [link(2, 0), `${link(0.3, -0.5, 73)}&moment=1.5`]) {
+    await page.goto(path);
+    await expect(list(page)).toHaveValue("Planck 2018");
+    await expect(page.locator(".chart.size .other-name")).toHaveText("Planck’s model");
+    await expect(page.locator(".compare")).toContainText("its Big Bang was 13.8 billion years ago");
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(baseURL + path);
+  }
+});
+
+test("“back” leads to where one was on the page, and the address has the universes that are there now", async ({ page, baseURL }) => {
+  await page.goto(link(2, 0) + beside(0.3, -0.5, 55));
+  const [top, proofs] = [page.getByRole("link", { name: "What is proved here" }), page.locator("#proofs")];
+  await expect(proofs).not.toBeInViewport();
+  await top.click();
+  await expect(proofs).toBeInViewport();
+  await swap(page).click();
+  const swapped = baseURL + link(0.3, -0.5, 55) + beside(2, 0);
+  await expect(page).toHaveURL(`${swapped}#proofs`);
+  await page.goBack();
+  await expect(page).toHaveURL(swapped);
+  await expect(top).toBeInViewport();
+  await expect(page.locator(".subject")).toHaveText("A universe with 0.3 matter and −0.5 dark energy");
+  await page.goForward();
+  await expect(page).toHaveURL(`${swapped}#proofs`);
+});
+
+test("a wrong link says so, and stays in the address bar", async ({ page, baseURL }) => {
+  // Either of the two can be wrong, or only a part of the second one is there.
+  for (const wrong of [link(9, 0), link(2, 0) + beside(9, 0), `${link(2, 0)}&other-matter=2`]) {
+    await page.goto(wrong);
+    await expect(page.getByRole("alert")).toContainText("isn’t on the map");
+    await expect(verdict(page)).toHaveAttribute("data-fate", "expands_forever");
+    await expect(page.locator(".other")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(baseURL + wrong);
+    await page.getByRole("button", { name: "Six times the matter" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page).toHaveURL(/\?matter=2&lambda=0&radiation=0\.0000922&hubble=67\.36$/);
+  }
 });
 
 test("a link with a wrong time says so too, until one chooses another", async ({ page }) => {
@@ -422,7 +705,8 @@ test("a link with a wrong time says so too, until one chooses another", async ({
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  for (const [name, key] of [["Planck’s model", ""], ["much matter", "End"], ["no Big Bang", "Home"], ["on the border", "End"]] as const) {
+  for (const [name, key] of [["Planck’s model", ""], ["much matter", "End"], ["no Big Bang", "Home"], ["on the border", "End"],
+    ["one on the border beside it", "End"]] as const) {
     test(`the accessibility scan finds nothing: ${name}, ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await open(page, name);
