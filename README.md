@@ -2,11 +2,11 @@
 
 [![checks](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/MorinelloA/cosmic-fate-explorer/actions/workflows/checks.yml)
 
-Does a universe expand forever, or does it turn back one day? That depends on how much matter and dark energy it has. Cosmic Fate Explorer is a web page where you can move both, and its verdicts come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), has confirmed each one. AnTT, the proof checker behind Rattle, has confirmed that the kernel does what it claims, and then each verdict once more without it. The same goes for the bounds that the page gives for the age of a universe, and for the size at which it turns back. Another slider goes through the time. What the page says about a single moment is calculated and tested, but not proved.
+Does a universe expand forever, or does it turn back one day? That depends on how much matter and dark energy it has. Cosmic Fate Explorer is a web page where you can move both, and its verdicts come with a proof: a small kernel, written in [Rattle](https://github.com/anthropics/rattle), has confirmed each one. AnTT, the proof checker behind Rattle, has confirmed that the kernel does what it claims, and then each verdict once more without it. The same goes for the bounds that the page gives for the age of a universe, and for the size at which it turns back. Two curves show its size and its expansion rate over time, and another slider goes through it. The curves, and what the page says about a single moment, are calculated and tested, but not proved.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/page-dark.png">
-  <img src="docs/page-light.png" alt="The page. On the left, large letters say that a model of our universe with the numbers of the satellite Planck expands forever, above a curve of its size over time. Below the curve are a slider for the time and the numbers of today: size, expansion rate, temperature and densities. On the right is a map of all universes with two sliders, with a tile for each theorem.">
+  <img src="docs/page-light.png" alt="The page. On the left, large letters say that a model of our universe with the numbers of the satellite Planck expands forever, above two curves over time: its size, and below that its expansion rate. Under them are a slider for the time and the numbers of today: size, expansion rate, temperature and densities. On the right is a map of all universes with two sliders, with a tile for each theorem.">
 </picture>
 
 **A proof here is about a model of the universe. It is never evidence about the real one.** [TRUST.md](TRUST.md) says what you have to believe all the same.

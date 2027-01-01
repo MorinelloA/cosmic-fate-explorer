@@ -214,6 +214,10 @@ td {
   text-align: start;
 }
 
+td {
+  white-space: nowrap;
+}
+
 .key::before {
   content: "";
   display: inline-block;
@@ -240,13 +244,17 @@ td {
   border-radius: 3px;
 }
 
-/* The chart */
+/* The charts */
 
 .chart {
   position: relative;
   height: clamp(210px, 32vh, 350px);
   cursor: crosshair;
   touch-action: pan-y;
+}
+
+.chart.rate {
+  height: 120px;
 }
 
 .chart svg {
@@ -327,7 +335,7 @@ td {
   position: absolute;
   z-index: 1;
   top: 0;
-  translate: -50% -30%;
+  translate: -50% -50%;
   padding: 6px 10px;
   border-radius: 3px;
   background: var(--ink);
@@ -336,6 +344,11 @@ td {
   line-height: 1.35;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* This chart is flat, so a tip inside would hide the curve. */
+.rate > .tip {
+  translate: -50% -100%;
 }
 
 .tip > * {
@@ -812,6 +825,16 @@ dialog::backdrop {
 
   .chart {
     height: 200px;
+  }
+
+  table {
+    font-size: 0.8rem;
+  }
+
+  th,
+  td {
+    padding-inline-end: 10px;
+    white-space: normal;
   }
 }
 

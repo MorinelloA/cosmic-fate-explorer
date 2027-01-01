@@ -10,9 +10,9 @@ const any = ([min, max]: readonly [number, number]) => fc.integer({ min, max });
 const choices: fc.Arbitrary<Choice> =
   fc.record({ matter: any(RANGES.matter), lambda: any(RANGES.lambda), radiation: any(RANGES.radiation), hubble: fc.constant(7000) });
 
-test("V8: the ages and the largest sizes that the page calculates lie between the proved bounds, wherever the sliders are", () => {
+test("V8: the ages and the largest sizes that the page calculates lie between the proved bounds, wherever the sliders are", async () => {
   let [ages, turnarounds] = [0, 0];
-  fc.assert(fc.property(choices, (choice) => {
+  await fc.assert(fc.property(choices, (choice) => {
     const calculated = history(toUniverse(choice), 0, 0);
     const [age, turnaround] = [tileWith(bounds.ages, choice), tileWith(bounds.turnarounds, choice)];
     if (age) {

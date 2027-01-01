@@ -6,14 +6,14 @@ import { conditionsAt, nearestMoment, PER_HUBBLE_TIME, stepAt, stepsOf } from ".
 import { map, presets, type Tile, tiles, verdictOn } from "./model/results.ts";
 import { Age, presetOf } from "./ui/Age.tsx";
 import { Claim } from "./ui/Badge.tsx";
-import { Chart, ChartTable, unitOf } from "./ui/Chart.tsx";
+import { Charts, ChartTable, unitOf } from "./ui/Chart.tsx";
 import { Doc, REPOSITORY } from "./ui/Doc.tsx";
 import { FateExplained, fateTitle, Ranges } from "./ui/Fate.tsx";
 import { FateMap, nearest, STEP } from "./ui/FateMap.tsx";
 import { useBounds, useChoice } from "./ui/hooks.ts";
 import { Moment, Temperature } from "./ui/Moment.tsx";
-import { grows, Verdict, WORDS } from "./ui/Verdict.tsx";
-import { NoTurnaround, Turnaround, Why } from "./ui/Why.tsx";
+import { Verdict, WORDS } from "./ui/Verdict.tsx";
+import { NoTurnaround, RateAndFate, Turnaround, Why } from "./ui/Why.tsx";
 
 const [planck] = presets;
 if (!planck) throw new Error("data/presets.json is empty");
@@ -96,25 +96,30 @@ export function App() {
               <FateExplained tile={tile} />
             </Claim>
             {!agrees && <Disagreement />}
-            <Claim kind="tested" of="the curve and the numbers that go with it" title="How the universe changes over time" className="over-time"
+            <Claim kind="tested" of="the curves and the numbers that go with them" title="How the universe changes over time" className="over-time"
               content={
                 <>
                   <p>The size of the universe over {unitOf(frame, hubbleConstant)}s of years, <span className="key grows">growing</span>
-                    {frame.history.moments.some(({ time }) => time <= frame.until && !grows(frame, time)) &&
-                      <> and <span className="key shrinks">shrinking</span></>}. The letters above it stand on the same axis: the wider
-                    a letter, the larger the universe at that time. Pick a moment on the curve, or with the slider below it.</p>
-                  <Chart frame={frame} hubbleConstant={hubbleConstant} other={preset === planck ? undefined : other} now={now}
-                    onVisit={(time) => visit(stepAt(time * PER_HUBBLE_TIME, steps))} />
+                    {frame.shrinks && <> and <span className="key shrinks">shrinking</span></>}. The letters above it stand on the same
+                    axis: the wider a letter, the larger the universe at that time. Pick a moment on either curve, or with the slider
+                    below them.</p>
+                  <Charts frame={frame} hubbleConstant={hubbleConstant} other={preset === planck ? undefined : other} now={now?.time}
+                    onVisit={(time) => visit(stepAt(time * PER_HUBBLE_TIME, steps))}>
+                    <RateAndFate fate={tile.fate} />
+                  </Charts>
                   {now && <Moment choice={choice} steps={steps} now={now} undecided={undecided} onVisit={visit} />}
                   <ChartTable frame={frame} hubbleConstant={hubbleConstant} />
                 </>
               }>
-              <p>The curve follows from the same equation as the proofs, but this page only calculates it. “Size” means the
+              <p>Both curves follow from the same equation as the proofs, but this page only calculates them. “Size” means the
                 distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.</p>
               <p>The other numbers follow from the size. At twice the size, matter has eight times as much room, so its density is an
                 eighth. That of radiation is a sixteenth, since its waves are stretched too. Dark energy keeps its density.</p>
               <p>The expansion rate says how fast a distance of one megaparsec grows. That is 3.26 million light-years. Two galaxies can
                 move apart faster and faster while this rate falls, because they are more and more megaparsecs apart.</p>
+              <p>At the Big Bang and at the Big Crunch the rate has no limit. So its curve leaves the chart near them, and there an
+                arrow takes the place of the marker. If a universe turns back only after a very long time, even today’s rate is above
+                the chart. Otherwise nobody could see when the rate reaches 0.</p>
             </Claim>
             {now?.temperature !== undefined && <Temperature />}
           </div>
@@ -211,7 +216,7 @@ export function App() {
 
 /** The proof counts, even if this should ever happen. */
 export const Disagreement = () =>
-  <p className="notice" role="alert">The curve below shows the other fate. It comes from an ordinary calculation, and this one must be
+  <p className="notice" role="alert">The curves below show the other fate. They come from an ordinary calculation, and this one must be
     wrong: the verdict above is proved.</p>;
 
 /** For people who hear the page: the verdict, once the sliders have come to rest */

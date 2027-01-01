@@ -164,7 +164,8 @@ describe("V10: every universe that a link can lead to", () => {
   const integral = (one: Universe): number | undefined => {
     const { radiation: r, matter: m, lambda: l } = one;
     if (r + m === 0 && curvature(one) <= 0) return undefined;
-    const [steps, step] = [8000, 1 / 200];
+    // Where a universe once slowed down a lot, the integral has a narrow peak. Steps twice as long are too coarse for it.
+    const [steps, step] = [16000, 1 / 400];
     let sum = 0;
     for (let i = 0; i <= steps; i++) {
       const a = Math.exp(-i * step);
@@ -187,7 +188,8 @@ describe("V10: every universe that a link can lead to", () => {
         expect(moments[0]).toEqual({ time: -(age ?? NaN), size: 0 });
       }
       if (bounce) expect(rateSquared(one, bounce.size)).toBeCloseTo(0, 6);
-    }), { numRuns: 2000, examples: [[0, 0, 0.5], [0, 0, -0.5], [0, 0, 0.9999999], [1e-7, 0, 0.5], [1e-7, 0, 1], [0.0001, 0, 0]] });
+    }), { numRuns: 2000, examples: [[0, 0, 0.5], [0, 0, -0.5], [0, 0, 0.9999999], [1e-7, 0, 0.5], [1e-7, 0, 1], [0.0001, 0, 0],
+      [1.3832724, 0.00001, 2.9999999]] });
   });
 });
 

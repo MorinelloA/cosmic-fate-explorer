@@ -31,7 +31,7 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
   const Thing = matter > 0 ? "Matter" : "Radiation";
   if (fate === "undecided") {
     return <p>Here the pull of {thing} is almost exactly as strong as it must be to stop the growth, so the smallest difference
-      decides. The curve shows what an ordinary calculation gives. This close to the border, it may be wrong.</p>;
+      decides. The curves show what an ordinary calculation gives. This close to the border, they may be wrong.</p>;
   }
   if (fate === "turns_back") {
     return lambda < 0
@@ -56,6 +56,15 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
         over{time !== undefined && <> {when(time, hubbleConstant)}</>}, at {short(size)} times today’s size, and from then on the
         growth speeds up.</p>;
 }
+
+/** What the curve of the expansion rate has to do with the proof, and which part of that is only calculated */
+export const RateAndFate = ({ fate }: { readonly fate: Tile["fate"] }) => (
+  <p>And this is its expansion rate at the same times, in km/s per megaparsec. If that reaches 0 after today, the universe turns
+    back, and if not, it grows forever.
+    {fate === "turns_back" && " Here it does, and that follows from the proof. When it does is only calculated."}
+    {fate === "expands_forever" && " Here it never does, and that follows from the proof, also for the time after this chart."}
+    {fate === "undecided" && " Here the map has no proof of either."}</p>
+);
 
 type TurnaroundTile = NonNullable<ReturnType<typeof tileWith<Bounds["turnarounds"]["tiles"][number]>>>;
 

@@ -86,17 +86,47 @@ for (const name of Object.keys(UNIVERSES) as (keyof typeof UNIVERSES)[]) {
     }
   });
 
-  test(`${name}: fits a screen 320 pixels wide`, async ({ page }) => {
+  test(`${name}: fits a screen 320 pixels wide, with the table and the tips of the charts`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page, name);
-    await atThreeMoments(page, async () => {
+    await page.locator("summary").click();
+    const fits = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
       const outside = await page.locator("body *:not(.visually-hidden, .visually-hidden *, svg *)").evaluateAll((all) =>
-        all.filter((element) => element.getBoundingClientRect().right > 321).map((element) => element.outerHTML.slice(0, 100)));
+        all.filter((element) => element.getBoundingClientRect().right > 321 || element.getBoundingClientRect().left < -1)
+          .map((element) => element.outerHTML.slice(0, 100)));
       expect(outside).toEqual([]);
-    });
+    };
+    await atThreeMoments(page, fits);
+    for (const chart of ["size", "rate"]) {
+      const { x, width, middle } = await boxOf(page.locator(`.chart.${chart}`));
+      for (const end of [x + 1, x + width - 1]) {
+        await page.mouse.move(end, middle.y);
+        await expect(page.locator(`.chart.${chart} > .tip`)).toContainText("km/s per megaparsec");
+        await expect(page.locator(".tip")).toHaveCount(1);
+        // The line through that time is in both charts.
+        const places = await page.locator(".cross").evaluateAll((lines) => lines.map((line) => {
+          const { left, right } = line.getBoundingClientRect();
+          return (left + right) / 2;
+        }));
+        expect(places).toEqual([expect.closeTo(end, 1), places[0]]);
+        await fits();
+      }
+    }
   });
 }
+
+test("both curves fit into one window with the slider below them, and into a wide one with the numbers too", async ({ page }) => {
+  for (const [width, height, last] of [[1280, 800, ".moment dl"], [390, 844, ".time"]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const name of ["Planck’s model", "much matter", "no Big Bang", "on the border"] as const) {
+      await open(page, name);
+      const [top, bottom] = [await page.locator(".chart.size").boundingBox(), await page.locator(last).boundingBox()];
+      if (!top || !bottom) throw new Error("there are no curves");
+      expect(bottom.y + bottom.height - top.y).toBeLessThan(height);
+    }
+  }
+});
 
 test("without the files of the bounds, the page shows what it calculates itself", async ({ page }) => {
   await page.route(/-map-.*\.js$/, (route) => route.abort());
@@ -169,6 +199,11 @@ test("the keyboard alone is enough to go through the time, and to come back to t
   await expect(today).toHaveAttribute("aria-pressed", "true");
   await expect(today).toBeFocused();
   await expect(slider).toHaveAttribute("aria-valuetext", /^today/);
+  // In both charts, today has a dot of its own, and now it is in the middle of the marker.
+  for (const chart of ["size", "rate"]) {
+    const [dot, ring] = [await boxOf(page.locator(`.chart.${chart} .today`)), await boxOf(page.locator(`.chart.${chart} .ring`))];
+    expect(Math.hypot(dot.middle.x - ring.middle.x, dot.middle.y - ring.middle.y)).toBeLessThan(0.5);
+  }
 });
 
 test("Tab reaches every control once, in the order of the page", async ({ page, browserName }) => {
@@ -199,10 +234,14 @@ test("a drag on the map moves both sliders", async ({ page }) => {
   await expect.poll(() => page.getByRole("slider", { name: "Dark energy (Λ)" }).inputValue().then(Number)).toBeCloseTo(10_000_000, -6);
 });
 
-/** How far the middle of the marker is from the curve, in pixels */
-const offTheCurve = (page: Page) => page.locator(".chart svg").evaluate((chart) => {
-  const ring = chart.querySelector<SVGCircleElement>(".ring");
-  if (!ring) throw new Error("there is no marker");
+/** How far the middle of a marker is from its curve, in pixels. Where the curve has left the chart, an arrow shows to which side. */
+const offTheCurve = (chart: Locator) => chart.locator("svg").evaluate((chart) => {
+  const ring = chart.querySelector<SVGCircleElement>("circle.ring");
+  if (!ring) {
+    const arrow = chart.querySelector("path.ring")?.getAttribute("d");
+    // It begins at one end and goes on to its tip.
+    return arrow?.includes("l8-9") ? "up" : arrow?.includes("l8 9") ? "down" : "nowhere";
+  }
   const [x, y] = [ring.cx.baseVal.value, ring.cy.baseVal.value];
   return Math.min(...[...chart.querySelectorAll<SVGPathElement>(".curve")].flatMap((curve) => Array.from({ length: 2001 }, (_, i) => {
     const point = curve.getPointAtLength((i / 2000) * curve.getTotalLength());
@@ -210,43 +249,49 @@ const offTheCurve = (page: Page) => page.locator(".chart svg").evaluate((chart) 
   })));
 });
 
-/** Uses a mouse or a finger on the curve and on the slider below it. The marker and the thumb always end up where that was. */
-async function useCurveAndSlider(page: Page, press: (x: number, y: number) => Promise<void>) {
+/** Uses a mouse or a finger on both curves and on the slider below them. Both markers and the thumb always end up where that was. */
+async function useCurvesAndSlider(page: Page, press: (x: number, y: number) => Promise<void>) {
   await open(page, "much matter");
-  const slider = time(page);
+  const [slider, size, rate] = [time(page), page.locator(".chart.size"), page.locator(".chart.rate")];
   await slider.scrollIntoViewIfNeeded();
-  const [chart, track] = [await boxOf(page.locator(".chart")), await boxOf(slider)];
-  const marker = async () => (await boxOf(page.locator(".ring"))).middle.x;
+  const [chart, flat, track] = [await boxOf(size), await boxOf(rate), await boxOf(slider)];
+  expect([flat.x, flat.width]).toEqual([chart.x, chart.width]);
+  const marker = async (chart: Locator) => (await boxOf(chart.locator(".ring"))).middle.x;
   const thumb = async () => {
     const [value, first, last] = await slider.evaluate((input: HTMLInputElement) => [input.value, input.min, input.max].map(Number));
     if (value === undefined || first === undefined || last === undefined) throw new Error("the slider has no numbers");
     // The thumb is 20 pixels wide, and it never leaves the slider.
     return track.x + 10 + ((value - first) / (last - first)) * (track.width - 20);
   };
-  for (const part of [0.2, 0.5, 0.95]) {
-    for (const y of [chart.middle.y, track.middle.y]) {
-      // One time from the left and one from the right, so that both have to move
-      const x = chart.x + (y === track.middle.y ? part : 1 - part) * chart.width;
+  for (const part of [0.2, 0.45, 0.95]) {
+    for (const { middle: { y } } of [chart, flat, track]) {
+      // From the left and from the right in turn, so that all three have to move
+      const x = chart.x + (y === flat.middle.y ? 1 - part : part) * chart.width;
       await press(x, y);
       // A step of the slider is about one pixel wide here, and the slider ends one or two steps before the chart does.
-      await expect.poll(async () => Math.abs((await marker()) - x)).toBeLessThan(4);
+      await expect.poll(async () => Math.abs((await marker(size)) - x)).toBeLessThan(4);
+      expect(Math.abs((await marker(rate)) - (await marker(size)))).toBeLessThan(0.5);
       expect(Math.abs((await thumb()) - x)).toBeLessThan(4);
-      expect(await offTheCurve(page)).toBeLessThan(1);
+      expect(await offTheCurve(size)).toBeLessThan(1);
+      // Near the Big Bang and the Big Crunch, the rate is too high or too low for the chart.
+      if (part === 0.95) expect(await offTheCurve(rate)).toBe(y === flat.middle.y ? "up" : "down");
+      else expect(await offTheCurve(rate)).toBeLessThan(1);
     }
   }
 }
 
-test("a click on the curve or on the slider below it moves both", ({ page }) =>
-  useCurveAndSlider(page, (x, y) => page.mouse.click(x, y)));
+test("a click on a curve or on the slider below them moves all three", ({ page }) =>
+  useCurvesAndSlider(page, (x, y) => page.mouse.click(x, y)));
 
 test("the slider for the time follows the mouse", async ({ page }) => {
   await open(page, "much matter");
-  const [chart, track] = [await boxOf(page.locator(".chart")), await boxOf(time(page))];
+  const size = page.locator(".chart.size");
+  const [chart, track] = [await boxOf(size), await boxOf(time(page))];
   // From today to the very end
-  await page.mouse.move((await boxOf(page.locator(".today"))).middle.x, track.middle.y);
+  await page.mouse.move((await boxOf(size.locator(".today"))).middle.x, track.middle.y);
   await page.mouse.down();
   await page.mouse.move(chart.middle.x, track.middle.y, { steps: 5 });
-  await expect.poll(async () => Math.abs((await boxOf(page.locator(".ring"))).middle.x - chart.middle.x)).toBeLessThan(4);
+  await expect.poll(async () => Math.abs((await boxOf(size.locator(".ring"))).middle.x - chart.middle.x)).toBeLessThan(4);
   await page.mouse.move(chart.x + chart.width + 50, track.middle.y, { steps: 5 });
   await page.mouse.up();
   await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 82\.\d+ billion years/);
@@ -254,8 +299,8 @@ test("the slider for the time follows the mouse", async ({ page }) => {
 
 test.describe("on a screen that one touches", () => {
   test.use({ hasTouch: true });
-  test("a tap on the curve or on the slider below it moves both", ({ page }) =>
-    useCurveAndSlider(page, (x, y) => page.touchscreen.tap(x, y)));
+  test("a tap on a curve or on the slider below them moves all three", ({ page }) =>
+    useCurvesAndSlider(page, (x, y) => page.touchscreen.tap(x, y)));
 });
 
 test("another universe shows the same moment, or the nearest one that it has", async ({ page }) => {
@@ -272,6 +317,73 @@ test("another universe shows the same moment, or the nearest one that it has", a
   await expect(page).toHaveURL(/&moment=5\.\d+$/);
   await start("Six times the matter");
   await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 82\.\d+ billion years/);
+});
+
+test("where a curve crosses a line, the tip has the number that stands beside that line", async ({ page }) => {
+  // With this Hubble constant, a number that belongs to another one is far off.
+  await page.goto("/?matter=2&lambda=0&radiation=0.0000922&hubble=100");
+  await expect(page.locator(".letters")).toBeVisible();
+  const numberIn = (text: string) => (text === "today’s size" ? 1 : Number.parseFloat(text.replace("−", "-")));
+  for (const [name, line] of [[/^A curve of the size of this universe/, 0], [/^A curve of its expansion rate/, 1]] as const) {
+    const chart = page.getByRole("img", { name });
+    const { x, y } = await boxOf(chart);
+    const crossings = await chart.evaluate((svg) => {
+      const points = [...svg.querySelectorAll<SVGPathElement>(".curve")].flatMap((curve) =>
+        Array.from({ length: 4001 }, (_, i) => curve.getPointAtLength((i / 4000) * curve.getTotalLength())));
+      const heights = [...svg.querySelectorAll<SVGLineElement>(".grid, .axis")].map((line) => line.y1.baseVal.value);
+      const nearest = <T,>(all: T[], distance: (one: T) => number) => all.toSorted((a, b) => distance(a) - distance(b))[0] as T;
+      // The times below the first chart belong to no line.
+      return [...svg.querySelectorAll("text")].filter((text) => /^[−\d.]+( ×)?$|size/.test(text.textContent)).map((text) => {
+        // Digits are 9 pixels high. So this is the middle of the text, and that stands on its line or hangs below it.
+        const height = nearest(heights, (one) => Math.abs(one - Number(text.getAttribute("y")) + 4.5));
+        return { text: text.textContent, x: nearest(points, (point) => Math.abs(point.y - height)).x, y: height };
+      });
+    });
+    expect(crossings.length).toBe(3);
+    const [first, last] = [crossings[0], crossings.at(-1)];
+    if (!first || !last) throw new Error("there are no lines");
+    const perPixel = Math.abs((numberIn(last.text) - numberIn(first.text)) / (last.y - first.y));
+    for (const crossing of crossings) {
+      await page.mouse.move(x + crossing.x, y + crossing.y);
+      const shown = numberIn(await page.locator(".tip strong").nth(line).innerText());
+      expect(Math.abs(shown - numberIn(crossing.text)) / perPixel).toBeLessThan(2);
+    }
+  }
+});
+
+test("the arrow for an expansion rate off the chart hides no number", async ({ page }) => {
+  // These last so long that even today’s rate is above the chart.
+  for (const [width, lambda] of [[1280, -0.01], [1280, -0.005], [320, -0.01], [320, -0.03]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(link(0.3, lambda));
+    await expect(page.locator(".letters")).toBeVisible();
+    await atThreeMoments(page, async () => {
+      const hidden = await page.locator(".chart.rate svg").evaluate((chart) => {
+        const arrow = chart.querySelector<SVGPathElement>("path.ring")?.getBBox();
+        if (!arrow) return ["there is no arrow"];
+        // Its stroke is 3 pixels wide, and digits are 9 pixels high.
+        const [left, right, top, bottom] = [arrow.x - 1.5, arrow.x + arrow.width + 1.5, arrow.y - 1.5, arrow.y + arrow.height + 1.5];
+        return [...chart.querySelectorAll("text")].filter((text) => {
+          const [{ x, width }, y] = [text.getBBox(), Number(text.getAttribute("y"))];
+          return left < x + width && x < right && top < y && y - 9 < bottom;
+        }).map((text) => text.textContent);
+      });
+      expect(hidden).toEqual([]);
+    });
+  }
+});
+
+test("the tip goes away if the next universe doesn’t have that time", async ({ page }) => {
+  await open(page, "much matter");
+  const chart = page.locator(".chart.size");
+  const { x, width, middle } = await boxOf(chart);
+  // Not with the mouse itself: when the page scrolls below it, some browsers say that it has moved.
+  await chart.dispatchEvent("pointermove", { clientX: x + 0.8 * width, clientY: middle.y });
+  await expect(page.locator(".tip")).toContainText("in 64.");
+  await page.getByRole("button", { name: "Planck 2018", exact: true }).press("Enter");
+  await expect(verdict(page)).toHaveAttribute("data-fate", "expands_forever");
+  await expect(page.locator(".tip")).toHaveCount(0);
+  await expect(page.locator(".cross")).toHaveCount(0);
 });
 
 test("a link shows the same page to somebody else", async ({ page, browser }) => {

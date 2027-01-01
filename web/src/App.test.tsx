@@ -47,6 +47,43 @@ test.each([["universe that isn’t on the map", "matter=5&lambda=0&radiation=0&h
     expect(page(`?${link}`)).toMatch(/This link has .* numbers from the satellite Planck.*Time<span aria-hidden="true">: today</);
   });
 
+describe("no label says more than it may", () => {
+  const labels = (link: string) => Object.fromEntries([...page(link).matchAll(
+    /<span>(\w+)<\/span> <span class="tier">Tier A<\/span><span class="visually-hidden">: about ([^<]*)</g)].map(([, word, of]) => [of, word]));
+  const always = {
+    "the map": "Proved", "the curves and the numbers that go with them": "Tested", "the reason": "Tested",
+    "the background light": "Assumption", "the two densities": "Assumption", "the Hubble constant": "Assumption",
+  };
+
+  // The proved bounds for whole tiles arrive later, in files of their own. Until then, the page calculates an age itself.
+  test.each([
+    ["Planck’s model", "", { "the verdict": "Proved", "the proof": "Proved", "the bounds of the age": "Proved", "the age in years": "Tested",
+      "the age that Planck’s team gives": "Assumption" }],
+    ["one that turns back", "?matter=2&lambda=0&radiation=0.0000922&hubble=67.36", { "the verdict": "Proved", "the proof": "Proved",
+      "the age": "Tested" }],
+    ["one that is too close to call", "?matter=1&lambda=0&radiation=0.0000922&hubble=67.36", { "the verdict": "Undecided",
+      "the proof": "Undecided", "the age": "Tested" }],
+  ])("%s", (_, link, others) => expect(labels(link)).toEqual({ ...always, ...others }));
+});
+
+describe("between the two curves, the page says what the expansion rate has to do with the fate", () => {
+  const sentence = (link: string) => /<p>And this is its expansion rate (.*?)<\/p>/.exec(page(link))?.[1]?.replace(/\s+/g, " ");
+  const rule = "at the same times, in km/s per megaparsec. If that reaches 0 after today, the universe turns back, and if not, it grows forever. ";
+
+  test.each([
+    ["turns back", 2, 0, "Here it does, and that follows from the proof. When it does is only calculated."],
+    ["turns back", 0.3, -0.5, "Here it does, and that follows from the proof. When it does is only calculated."],
+    ["expands forever", 0.3153, 0.6846078, "Here it never does, and that follows from the proof, also for the time after this chart."],
+    // Long ago, this one shrank, and its rate was 0 when it was smallest.
+    ["expands forever", 0.3, 2, "Here it never does, and that follows from the proof, also for the time after this chart."],
+    ["is too close to call", 1, 0, "Here the map has no proof of either."],
+  ])("one that %s, with matter %d and dark energy %d", (fate, matter, lambda, end) => {
+    const link = `?matter=${matter}&lambda=${lambda}&radiation=0.0000922&hubble=67.36`;
+    expect(page(link)).toContain(`<span class="visually-hidden">${fate}</span>`);
+    expect(sentence(link)).toBe(rule + end);
+  });
+});
+
 describe("the slider for the time and the numbers below it", () => {
   const number = ([min, max]: readonly [number, number]) => fc.oneof(fc.constantFrom(min, max), fc.integer({ min, max }));
   const choice = fc.record({
@@ -151,7 +188,7 @@ describe("the bounds for whole tiles", () => {
     expect(turnaround("1.965", "0.005")).toContain("<strong>2.071 to 2.147</strong> times");
     // The slider, the panel, the reason and the table, when the universe is largest
     const html = page("?matter=1.965&lambda=0.005&radiation=0.0000922&hubble=70&moment=2.76");
-    expect(html.match(/2\.\d+(?= (times|×) today’s size|<\/td><td>Largest size)/g)).toEqual(["2.071", "2.071", "2.071", "2.071"]);
+    expect(html.match(/2\.\d+(?= (times|×) today’s size|<\/td><td>0<\/td><td>Largest size)/g)).toEqual(["2.071", "2.071", "2.071", "2.071"]);
     expect([0.01234, 0.9999, 2, 2.0705, 65.5349, 144.2249].map(multiple)).toEqual(["0.0123", "1", "2", "2.071", "65.535", "144"]);
   });
 });

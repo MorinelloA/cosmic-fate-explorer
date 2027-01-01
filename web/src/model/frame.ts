@@ -9,6 +9,8 @@ export interface Frame {
   readonly until: number;
   /** The largest size in that time */
   readonly tallest: number;
+  /** Whether the universe shrinks in some of it */
+  readonly shrinks: boolean;
 }
 
 /** So many Hubble times are shown before today if there was no beginning, and after today if there is no end. */
@@ -21,7 +23,8 @@ export function frameOf(universe: Universe, whole: boolean): Frame {
   const until = (whole ? story.end : undefined) ?? AROUND;
   const seen = within({ until, tallest: Infinity }, story);
   const tallest = Math.max(sizeAt(story, until) ?? 0, ...seen.moments.filter(({ time }) => time <= until).map(({ size }) => size));
-  return { history: seen, since, until, tallest };
+  const shrinks = (story.bounce?.time ?? -Infinity) > since || (story.turnaround?.time ?? Infinity) < until;
+  return { history: seen, since, until, tallest, shrinks };
 }
 
 /** A curve up to the first moment outside of a frame. A size is outside if it is clearly larger than all that belong there. */
@@ -60,6 +63,14 @@ const thousandths = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
  * 65.535. With as many places, the page's own numbers never look as if they lay outside of them.
  */
 export const multiple = (size: number): string => (size < 1 || size >= 66 ? short(size) : thousandths.format(size));
+
+/** An expansion rate in km/s per megaparsec. Today's is the Hubble constant itself, with all its digits. */
+export function perMegaparsec(rate: number, hubbleConstant: number): string {
+  // With dark energy alone, it can have that value at all times, but for rounding.
+  if (Math.abs(rate - 1) < 1e-9) return hubbleConstant.toFixed(2);
+  // In the middle of its chart, a universe that turns back is largest. Rounding would leave a rate there with many zeros.
+  return Math.abs(rate) < 1e-12 ? "0" : short(rate * hubbleConstant).replace("-", "−");
+}
 
 export function years(billions: number): string {
   if (billions >= 1000) return `${short(billions / 1000)} trillion years`;

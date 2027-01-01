@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { frameOf, inBillionYears, ticks, years } from "./frame.ts";
+import { frameOf, inBillionYears, perMegaparsec, ticks, years } from "./frame.ts";
 import { sizeAt } from "./history.ts";
 
 test("a Hubble time has 14.5 billion years if the Hubble constant is Planck’s", () => {
@@ -11,6 +11,9 @@ test("a Hubble time has 14.5 billion years if the Hubble constant is Planck’s"
 
 test.each([[13.78, "13.8 billion years"], [0.6, "600 million years"], [123_456, "123 trillion years"], [999, "999 billion years"]])(
   "%d billion years are %s", (billions, text) => expect(years(billions)).toBe(text));
+
+test.each([[1, "67.36"], [1 - 1e-12, "67.36"], [1.0001, "67.4"], [0.999, "67.3"], [-0.25, "−16.8"], [1e-9, "0.0000000674"], [3e-17, "0"], [-3e-17, "0"], [0, "0"]])(
+  "%d times today’s expansion rate is %s km/s per megaparsec", (rate, text) => expect(perMegaparsec(rate, 67.36)).toBe(text));
 
 test("ticks are round, inside, and about as many as asked for", () =>
   fc.assert(fc.property(fc.double({ min: -1e4, max: 0, noNaN: true }), fc.double({ min: 0.01, max: 1e6, noNaN: true }), fc.integer({ min: 2, max: 10 }),

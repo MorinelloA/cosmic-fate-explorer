@@ -1,5 +1,5 @@
 import { type Choice, decimal, written } from "../model/choice.ts";
-import { inBillionYears, multiple, short, years } from "../model/frame.ts";
+import { inBillionYears, multiple, perMegaparsec, short, years } from "../model/frame.ts";
 import { type Conditions, PER_HUBBLE_TIME, stepAt, type Steps, TEMPERATURE } from "../model/moment.ts";
 import { Claim } from "./Badge.tsx";
 import { when } from "./Chart.tsx";
@@ -24,7 +24,7 @@ export function Panel({ choice, now, undecided }: { readonly choice: Choice; rea
   const density = (value: number) => (value > 0 && value < 1e-6 ? "less than a millionth" : short(value));
   const rows: [string, string][] = [
     ["Size", `${multiple(now.size)} × today’s size`],
-    ["Expansion rate", `${today ? hubbleConstant.toFixed(2) : short(now.rate * hubbleConstant).replace("-", "−")} km/s per megaparsec`],
+    ["Expansion rate", `${perMegaparsec(now.rate, hubbleConstant)} km/s per megaparsec`],
     ["Background light", temperature === undefined ? "none" : `${today ? temperature : short(temperature)} kelvin`],
     ["Matter", today ? written("matter", choice) : density(now.matter)],
     ["Radiation", today ? written("radiation", choice) : density(now.radiation)],
