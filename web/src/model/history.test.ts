@@ -46,6 +46,15 @@ describe("V4: known solutions", () => {
     for (const moment of moments.filter(({ time }) => time > -0.45)) expect(moment.size / size(moment.time)).toBeCloseTo(1, 11);
   });
 
+  test("Λ alone in flat space has always grown at the same rate, also as far back as the charts of the oldest universe go", () => {
+    // That one is 15.8 Hubble times old, and the other one can have Hubble times half as long.
+    const story = history(flat(0), -40, 0);
+    for (let time = -40; time <= 0; time += 0.3) {
+      expect(stateAt(story, time)).toEqual({ size: expect.any(Number), rate: expect.closeTo(1, 11) });
+      expect((stateAt(story, time)?.size ?? NaN) / Math.exp(time)).toBeCloseTo(1, 11);
+    }
+  });
+
   test("the moment when Λ takes over from matter", () => {
     const [matter, some] = [0.3, flat(0.3)];
     const size = takeover(some);
@@ -108,7 +117,10 @@ describe("V16: known solutions at any moment", () => {
 // Exact fractions, from ΩΛ = 1/((s − 1)²(2s + 1)) and Ωm = 2s³ΩΛ. At the size s, neither speed nor acceleration is left.
 describe("V7: exactly on a border", () => {
   test.each([[3.2, 0.2, 2], [6.75, 1, 1.5], [1.715, 0.02, 3.5]])("with matter %d and Λ %d, the size creeps up to %d", (matter, lambda, size) => {
-    const { turnaround, end, moments } = history(universe(matter, lambda), 0, 1e6);
+    const { age, still, turnaround, end, moments } = history(universe(matter, lambda), 0, 1e6);
+    // That is all in the future. In the past, there was a Big Bang.
+    expect(age).toBeGreaterThan(0);
+    expect(still).toBeUndefined();
     expect(turnaround).toBeUndefined();
     expect(end).toBeUndefined();
     expect(moments.at(-1)?.size).toBeCloseTo(size, 5);
@@ -116,9 +128,10 @@ describe("V7: exactly on a border", () => {
   });
 
   test.each([[0.5, 2, 0.5], [0.1, 1.35, 1 / 3], [0.01, 1.08, 1 / 6]])("with matter %d and Λ %d, it crept away from %d", (matter, lambda, size) => {
-    const { age, bounce, moments } = history(universe(matter, lambda), -1e6, 0);
+    const { age, bounce, still, moments } = history(universe(matter, lambda), -1e6, 0);
     expect(age).toBeUndefined();
     expect(bounce).toBeUndefined();
+    expect(still).toBeCloseTo(size, 12);
     expect(moments[0]?.size).toBeCloseTo(size, 5);
     expect(fate(universe(matter, lambda))).toBe("expands_forever");
   });
@@ -181,7 +194,8 @@ describe("V10: every universe that a link can lead to", () => {
       const one = universe(matter, l, radiation);
       const slowest = slowestSize(one);
       fc.pre(!(slowest > 0 && slowest < 1 && Math.abs(rateSquared(one, slowest)) < 1e-3));
-      const [{ age, bounce, moments }, expected] = [history(one, -1.5, 1.5), integral(one)];
+      const [{ age, bounce, still, moments }, expected] = [history(one, -1.5, 1.5), integral(one)];
+      expect(still).toBeUndefined();
       if (expected === undefined) expect(age).toBeUndefined();
       else {
         expect((age ?? NaN) / expected).toBeCloseTo(1, 6);
@@ -191,6 +205,114 @@ describe("V10: every universe that a link can lead to", () => {
     }), { numRuns: 2000, examples: [[0, 0, 0.5], [0, 0, -0.5], [0, 0, 0.9999999], [1e-7, 0, 0.5], [1e-7, 0, 1], [0.0001, 0, 0],
       [1.3832724, 0.00001, 2.9999999]] });
   });
+});
+
+describe("V21: next to the border between a Big Bang and none", () => {
+  const unit = 10_000_000;
+  const at = (radiation: number, matter: number, lambda: number): Universe => universe(matter / unit, lambda / unit, radiation / unit);
+  /**
+   * Whether the size once was 0, for a universe with matter or radiation and with Λ of at least 1. If not, (da/dη)² = r + m a + k a² + Λ a⁴
+   * is 0 at some size above 0. That is so if k is below 0, and if neither k² - 4Λr nor the discriminant of this polynomial is. In
+   * ten-millionths, this is a question about whole numbers, and they have no rounding.
+   */
+  const began = (radiation: number, matter: number, lambda: number): boolean => {
+    const [r, m, l] = [BigInt(radiation), BigInt(matter), BigInt(lambda)];
+    const k = BigInt(unit) - r - m - l;
+    const discriminant = 256n * l ** 3n * r ** 3n - 128n * l ** 2n * k ** 2n * r ** 2n + 144n * l ** 2n * k * m ** 2n * r
+      - 27n * l ** 2n * m ** 4n + 16n * l * k ** 4n * r - 4n * l * k ** 3n * m ** 2n;
+    return k >= 0n || k * k < 4n * l * r || discriminant < 0n;
+  };
+  /** The first whole number for Λ without a Big Bang */
+  const border = (radiation: number, matter: number): number => {
+    let [low, high] = [unit, 3 * unit];
+    while (high - low > 1) {
+      const middle = Math.floor((low + high) / 2);
+      if (began(radiation, matter, middle)) low = middle;
+      else high = middle;
+    }
+    return high;
+  };
+  /**
+   * The integral of a/√P over the size a, by Simpson's rule, with P = (da/dη)². Near the size where P is lowest, it has a narrow peak. So
+   * it runs in u there, with a = lowest + width · sinh u.
+   */
+  const integral = (one: Universe): number => {
+    const [{ radiation: r, matter: m, lambda: l }, k] = [one, curvature(one)];
+    let [low, high] = [Math.sqrt(-k / (6 * l)), 1];
+    for (let i = 0; i < 60; i++) {
+      const middle = (low + high) / 2;
+      if (m + 2 * k * middle + 4 * l * middle ** 3 < 0) low = middle;
+      else high = middle;
+    }
+    const [least, bend] = [r + low * (m + low * (k + l * low * low)), k + 6 * l * low * low];
+    const width = Math.sqrt(least / bend);
+    const part = (u: number): number => {
+      const x = width * Math.sinh(u);
+      return ((low + x) * width * Math.cosh(u)) / Math.sqrt(least + x * x * (bend + l * x * (4 * low + x)));
+    };
+    const [from, to, steps] = [Math.asinh(-low / width), Math.asinh((1 - low) / width), 4000];
+    const step = (to - from) / steps;
+    // At the size 0, a/√P is 0.
+    let sum = part(to);
+    for (let i = 1; i < steps; i++) sum += (i % 2 === 1 ? 4 : 2) * part(from + i * step);
+    return (sum * step) / 3;
+  };
+
+  // With less matter than 0.000014 and no radiation, the calculation takes longest.
+  const pairs = [
+    ...Array.from({ length: 150 }, (_, i) => [0, i + 1] as const),
+    ...Array.from({ length: 60 }, (_, i) => [0, Math.round(150 * 1.2 ** (i + 1))] as const),
+    ...[1, 10, 100, 914, 922, 1000].flatMap((radiation) =>
+      [0, 1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 3_111_000, 3_153_000, 7_000_000, 13_000_000].map((matter) => [radiation, matter] as const)),
+  ];
+
+  test("there was a Big Bang where whole numbers say so, and it was as long ago as the integral says", () => {
+    const unclear: string[] = [];
+    for (const [radiation, matter] of pairs) {
+      const first = border(radiation, matter);
+      for (let lambda = first - 4; lambda < first + 2; lambda++) {
+        const [one, name] = [at(radiation, matter, lambda), `${radiation}, ${matter} and ${lambda}`];
+        const { age, bounce, still } = history(one, -1.5, 1.5);
+        if (still !== undefined) {
+          unclear.push(name);
+          continue;
+        }
+        expect(age !== undefined, name).toBe(began(radiation, matter, lambda));
+        expect(bounce !== undefined, name).toBe(age === undefined);
+        if (age !== undefined) expect(Math.abs(age / integral(one) - 1), name).toBeLessThan(0.0005);
+      }
+    }
+    // Three lie exactly on the border, and the second one is as good as there.
+    expect(unclear).toEqual(["0, 10 and 10001880", "0, 11 and 10002003", "10, 0 and 10020010", "1000, 0 and 10201000"]);
+  });
+
+  // Once the page was wrong about each of these. The first seven had a Big Bang, and it said that they had none. The others lie exactly on
+  // the border, so they had none. But eight of them got an age, and three were larger before, it said.
+  test.each([
+    [0, 2_730_181, 16_707_520], [0, 12_394_356, 28_535_630], [922, 5_280_945, 20_375_156], [914, 7_431_140, 23_053_604],
+    [914, 11_706_412, 27_818_252], [914, 11_931_475, 28_054_922], [338, 2081, 10_141_307],
+    [10, 0, 10_020_010], [22, 1248, 10_057_446], [90, 0, 10_060_090], [95, 13_280, 10_228_735], [140, 4460, 10_136_745],
+    [180, 22_020, 10_317_440], [534, 18_700, 10_319_724], [693, 32, 10_167_509], [264, 1096, 10_117_062], [394, 6656, 10_198_122],
+    [801, 34_104, 10_451_453],
+  ])("with radiation %d, matter %d and Λ %d, rounding would decide, so there is no answer", (radiation, matter, lambda) => {
+    expect([began(radiation, matter, lambda - 1), began(radiation, matter, lambda + 1)]).toEqual([true, false]);
+    const one = at(radiation, matter, lambda);
+    const { age, bounce, still = NaN, moments } = history(one, -1e6, 0);
+    expect([age, bounce]).toEqual([undefined, undefined]);
+    expect(rateSquared(one, still)).toBeCloseTo(0, 6);
+    expect(acceleration(one, still)).toBeCloseTo(0, 6);
+    // The curve ends there.
+    expect((moments[0]?.size ?? NaN) / still).toBeCloseTo(1, 3);
+    expect(moments[0]?.size).toBeGreaterThan(still);
+  });
+
+  // In these two, (da/dη)² was only just so close to 0. If the calculation stopped a little later, it would run past that.
+  test.each([[922, 2_896_042, 16_976_319], [17, 13_366_040, 29_535_744]])(
+    "with radiation %d, matter %d and Λ %d, there is no answer either", (radiation, matter, lambda) => {
+      const { age, bounce, still } = history(at(radiation, matter, lambda), -1.5, 0);
+      expect(still).toBeDefined();
+      expect([age, bounce]).toEqual([undefined, undefined]);
+    });
 });
 
 describe("every universe on the map", () => {

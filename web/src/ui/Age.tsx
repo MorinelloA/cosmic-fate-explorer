@@ -88,10 +88,26 @@ function Proved({ age, long, children }: { readonly age: AgeBounds; readonly lon
   );
 }
 
-/** Why a universe has no age */
-export const noAge = ({ bounce }: History): string => "It has no age, because it had no Big Bang. " + (bounce
-  ? `Before today it was never smaller than ${short(bounce.size)} times its present size, and before that it was larger.`
-  : "Going back in time, it gets smaller and smaller, but it never was at size 0.");
+/** Why the page gives a universe no age */
+export function noAge({ bounce, still }: History): string {
+  if (still !== undefined) {
+    return `This page can’t tell whether it had a Big Bang, so it gives no age. Long ago it nearly stood still, at ${short(still)} times its `
+      + "present size. The smallest difference decides what was before that.";
+  }
+  return "It has no age, because it had no Big Bang. " + (bounce
+    ? `Before today it was never smaller than ${short(bounce.size)} times its present size, and before that it was larger.`
+    : "Going back in time, it gets smaller and smaller, but it never was at size 0.");
+}
+
+/**
+ * Why a universe without a Big Bang can’t be ours. Where it is smallest, at the size a, its dark energy is at least m/(2a³) + r/a⁴, for
+ * its matter m and its radiation r. Here each of these two is 0 or at least a ten-millionth, and dark energy is below 3. So with matter
+ * or radiation, it was never as much as 400 times smaller than today. With neither, it may have been as tiny as you like.
+ */
+const notOurs = ({ matter, radiation }: Choice): string => matter + radiation > 0
+  ? "The background light comes from a time when our universe was about 1,100 times smaller than today. That was measured. This model "
+    + "universe was never that small, so it can’t be ours."
+  : "There is nothing but dark energy in this model universe. Ours has matter too, since we are made of it. So this one can’t be ours.";
 
 /** The age that the page calculates itself, in years and in Hubble times */
 export const ageOf = (age: number, hubbleConstant: number): readonly [string, string] =>
@@ -146,11 +162,18 @@ export function Age({ choice, frame: { history }, bounds }: {
       </Proved>
     );
   }
+  if (history.still !== undefined) {
+    return (
+      <Claim kind="tested" of="the missing age" title="Whether it had a Big Bang" content={noAge(history)}>
+        <p>With a little less dark energy, there was a Big Bang. With a little more, there was none. This universe is too close to the
+          border between the two for this page, which calculates with 16 digits.</p>
+      </Claim>
+    );
+  }
   if (history.age === undefined) {
     return (
       <Claim kind="tested" of="the missing age" title="No Big Bang" content={noAge(history)}>
-        <p>The background radiation is light from a time when our universe was about 1,100 times smaller than today. So no
-          universe of this kind can be ours.</p>
+        <p>{notOurs(choice)}</p>
       </Claim>
     );
   }

@@ -26,9 +26,12 @@ export function beside({ since, until }: Frame, hubbleConstant: number, other: C
   const pace = its / hubbleConstant;
   const last = whole ? until * pace : Math.min(until * pace, AROUND);
   const story = history(toUniverse(other), since * pace, last);
+  // A universe that shrank first has always been there. Any other one begins where its curve does. That is the Big Bang. But right at the
+  // border between having one and not, it is the earliest moment that the page can calculate.
+  const begin = story.bounce ? -Infinity : story.moments[0]?.time ?? 0;
   return {
     history: story,
-    since: Math.max(since * pace, -(story.age ?? Infinity)),
+    since: Math.max(since * pace, begin),
     until: Math.min(last, story.end ?? Infinity),
     pace,
     hubbleConstant: its,

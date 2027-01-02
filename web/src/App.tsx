@@ -14,7 +14,7 @@ import { FateMap, nearest, STEP } from "./ui/FateMap.tsx";
 import { useBounds, useChoice } from "./ui/hooks.ts";
 import { Moment, Temperature } from "./ui/Moment.tsx";
 import { Share } from "./ui/Share.tsx";
-import { BASELINE, density, NAMED, namesOf, subject } from "./ui/Subject.tsx";
+import { ATOMS, BASELINE, density, NAMED, namesOf, subject, UNIT } from "./ui/Subject.tsx";
 import { Verdict, WORDS } from "./ui/Verdict.tsx";
 import { NoTurnaround, RateAndFate, Turnaround, Why } from "./ui/Why.tsx";
 
@@ -232,7 +232,7 @@ function Plane({ choice, other, tile, onChoose }: Control & { readonly other: Ch
           <Slider name="lambda" label="Dark energy (Λ)" choice={choice} onChoose={onChoose} upright marks={[-1, 0, 1, 2, 3]} />
           <FateMap choice={choice} tile={tile} other={other} onChoose={(matter, lambda) => onChoose({ ...choice, matter, lambda })} />
           <Slider name="matter" label="Matter" choice={choice} onChoose={onChoose} marks={[0, 1, 2, 3]} />
-          <p className="small">The unit is today’s critical density. If everything together comes to 1, space is flat.</p>
+          <p className="small">The unit is {UNIT}. In our universe, that is {ATOMS}.</p>
         </>
       }>
       {preset
@@ -240,8 +240,11 @@ function Plane({ choice, other, tile, onChoose }: Control & { readonly other: Ch
         : <p>You chose the two densities, or picked an example.</p>}
       <p>“Dark energy” here is a cosmological constant, Λ. That is the simplest kind: it stays the same while the universe grows. In
         December 2026, some measurements hint that the real one changes. <Doc page="docs/science.md">More about that</Doc></p>
-      <p>Matter is the ordinary kind and the dark kind together. The density of the radiation is {density("radiation", choice)}. What
-        is missing from 1, or is too much, is the curvature of space: {short(rest(choice)).replace("-", "−")} here.</p>
+      <p>Matter is the ordinary kind and the dark kind together. The density of the radiation is {density("radiation", choice)}.</p>
+      <p>In flat space, the angles of every triangle add up to 180 degrees, as at school. What is missing from 1, or is too much, is the
+        curvature of space: {short(rest(choice)).replace("-", "−")} here. The critical density depends on how fast a universe grows. For
+        ours, two measurements of that differ. That is why there are “5 or 6” atoms. <Doc page="docs/science.md#the-critical-density">The
+        formula</Doc></p>
     </Claim>
   );
 }

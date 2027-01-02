@@ -13,6 +13,13 @@ const full = fc.record({
 });
 const any = fc.oneof({ weight: 3, arbitrary: full }, { weight: 1, arbitrary: full.map((one) => ({ ...one, radiation: 0, matter: 0 })) });
 
+/** This one is 10.3 Hubble times old, and its Hubble times are twice as long as those of the next two. */
+const OLD: Choice = { radiation: 0, matter: 1, lambda: 10_000_406, hubble: 5000 };
+/** One right on the border between a Big Bang and none, which the page can't follow all the way back, and one that never began */
+const NO_BANG: readonly Choice[] = [
+  { radiation: 0, matter: 5_000_000, lambda: 20_000_000, hubble: 10_000 }, { radiation: 0, matter: 0, lambda: 10_000_000, hubble: 10_000 },
+];
+
 /** What the page shows of a universe. It goes as far as the end only if the map has a proof of its fate. */
 function shown(choice: Choice) {
   const universe = toUniverse(choice);
@@ -68,7 +75,7 @@ describe("the grey curves", () => {
       { radiation: 457, matter: 582_063, lambda: 1_373_135, hubble: 10_000 }, { radiation: 0, matter: 0, lambda: -10_000_000, hubble: 5227 },
     ], [
       { radiation: 953, matter: 27_714_905, lambda: -8_606_658, hubble: 9813 }, { radiation: 0, matter: 0, lambda: 29_625_703, hubble: 7589 },
-    ]] });
+    ], ...NO_BANG.map((one): [Choice, Choice] => [OLD, one])] });
     // A pair has two of them. Now and then, one is off its chart.
     expect(seen).toBeGreaterThan(900);
   });
@@ -93,7 +100,7 @@ describe("the grey curves", () => {
           else expect(at(time)).toBe(right);
         }
       }
-    }), { numRuns: 300 }));
+    }), { numRuns: 300, examples: NO_BANG.map((one): [Choice, Choice] => [OLD, one]) }));
 
   test("change nothing about the chosen one: its curves, the scales and the lines stay as they are", () =>
     fc.assert(fc.property(any, any, (one, two) => {

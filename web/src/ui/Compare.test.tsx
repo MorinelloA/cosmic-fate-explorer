@@ -55,6 +55,28 @@ test("a universe has a name only if all its numbers are the same, and in a sente
   }
 });
 
+test("of a grey universe right on the border between a Big Bang and none, the page doesn’t say whether it had one", () => {
+  // The first one is 10.3 Hubble times old, and its Hubble times are twice as long.
+  const [old, still] = [{ matter: 1, lambda: 10_000_406, radiation: 0, hubble: 5000 }, { matter: 5_000_000, lambda: 20_000_000, radiation: 0, hubble: 10_000 }];
+  const { hubbleConstant, other } = pair(old, still);
+  const at = (time: number) =>
+    renderToStaticMarkup(<Numbers other={other} time={time} hubbleConstant={hubbleConstant} undecided={false} />)
+      .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const begin = "This page can’t tell whether it had a Big Bang. Its Hubble constant is 100.00.";
+  expect(at(0)).toContain(`${begin} Today: Size 1 × today’s size`);
+  expect(at(-1)).toContain(`${begin} At the same moment, 19.6 billion years ago: Size 0.5`);
+  expect(at(-9)).toBe(`${begin} So close to the border between a Big Bang and none, this page can’t follow it that far back.`);
+});
+
+test("a grey universe with nothing but dark energy in flat space has always been there", () => {
+  const [old, alone] = [{ matter: 1, lambda: 10_000_406, radiation: 0, hubble: 5000 }, { matter: 0, lambda: 10_000_000, radiation: 0, hubble: 10_000 }];
+  const { hubbleConstant, other } = pair(old, alone);
+  // This is 18 of its Hubble times ago, and its size changes like e^t.
+  const html = renderToStaticMarkup(<Numbers other={other} time={-9} hubbleConstant={hubbleConstant} undecided={false} />);
+  expect(html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()).toBe("It had no Big Bang. Its Hubble constant is 100.00. At the same moment, "
+    + `176 billion years ago: Size ${multiple(Math.exp(-18))} × today’s size Expansion rate 100.00 km/s per megaparsec`);
+});
+
 describe("everything about the grey universe is right in every digit, by closed formulas and with two Hubble constants:", () => {
   // The first number of each pair is the matter, and the second one the Hubble constant.
   const cases = [

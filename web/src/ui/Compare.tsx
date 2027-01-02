@@ -18,8 +18,8 @@ interface Beside {
 }
 
 /** When the universe of the grey curves begins, and when it ends. Without a proof, nobody knows whether it does. */
-export const lifeOf = ({ other: { history: { age, end }, hubbleConstant: its }, undecided }: Beside): string => age === undefined
-  ? `It had no Big Bang. Its Hubble constant is ${its.toFixed(2)}.`
+export const lifeOf = ({ other: { history: { age, still, end }, hubbleConstant: its }, undecided }: Beside): string => age === undefined
+  ? `${still === undefined ? "It had no Big Bang." : "This page can’t tell whether it had a Big Bang."} Its Hubble constant is ${its.toFixed(2)}.`
   : `With a Hubble constant of ${its.toFixed(2)}, its Big Bang was ${when(-age, its)}`
     + `${end !== undefined && !undecided ? `, and its Big Crunch comes ${when(end, its)}` : ""}.`;
 
@@ -32,7 +32,8 @@ export function thenOf({ other, time, hubbleConstant, undecided }: Beside) {
     const end = undecided && time > 0 ? "So close to the border between the two fates, the numbers for moments after today may be wrong." : "";
     return { begin, numbers, end };
   }
-  const missing = time < 0 ? `${begin}, it hadn’t begun yet.`
+  const missing = time < 0 ? other.history.still === undefined ? `${begin}, it hadn’t begun yet.`
+    : "So close to the border between a Big Bang and none, this page can’t follow it that far back."
     : undecided ? "So close to the border between the two fates, this page only follows it for the next "
       + `${years(inBillionYears(other.until / other.pace, hubbleConstant))}.`
       : `${begin}, it is already over.`;

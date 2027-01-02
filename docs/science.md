@@ -30,6 +30,12 @@ Planck's team derived that value from old light, with this very model [4]. Dista
 
 On the page, the density of the radiation stays the same if you move the Hubble constant. In our universe it would change, since the temperature of the background light is what was measured.
 
+### The critical density
+
+It is the unit of the densities: 3H²/(8πG), with today's expansion rate H and the constant of gravity G ([1] Eq. 22.11). If everything together has that density, space is flat ([1] Eq. 22.14). Then the geometry from school holds, and the angles of every triangle add up to 180 degrees. With more, space is closed and they add up to more. With less it is open, and they add up to less.
+
+As a mass, it is 1.878 × 10⁻²⁶ h² kg per cubic metre ([1] table 2.1). A hydrogen atom is a proton and an electron, and these two have 1.6735 × 10⁻²⁷ kg together ([1] table 1.1). So it is the mass of 11.22 h² hydrogen atoms per cubic metre: 5.1 with a Hubble constant of 67.36, and 6.1 with 73.50. The page says "5 or 6". That is only a comparison, since most of what fills our universe isn't hydrogen.
+
 ### The background light
 
 Today it has 2.7255 ± 0.0006 kelvin ([1] Eq. 22.62). The page takes that number for every universe with radiation, and marks it as an assumption. Light at this temperature has a density of 2.473 × 10⁻⁵ / h², and in our universe the rest of the radiation is neutrinos. With a Hubble constant below about 52, or with a link to a universe with hardly any radiation, the page has less radiation than this light alone would need. The light of such a universe is colder than the page says.
@@ -119,10 +125,14 @@ All of this runs for each change of the repository, and a disagreement stops it.
 | V17 | The radiation of both presets | astropy, from 2.7255 kelvin and 3.046 kinds of neutrinos | Each digit that we give |
 | V18 | The curve of the expansion rate for 2,000 random universes | The verdicts on the map | After today it reaches 0 if a universe is proved to turn back. If one is proved to expand forever, it stays above 0 to the end of the chart |
 | V19 | Twelve pairs of flat universes, each with a Hubble constant of its own: the size and the expansion rate of the grey one at up to 499 moments, and its Big Bang, its turnaround and its Big Crunch | The formulas of V16, in years | 9 digits, and each digit that the page shows |
+| V20 | The critical density of our universe in hydrogen atoms, as the page gives it | The published numbers for the critical density, a proton and an electron ([1] tables 2.1 and 1.1), with both Hubble constants and the ends of their errors | One constant always gives 5 when rounded, and the other always 6 |
+| V21 | Whether there was a Big Bang in 1,692 universes next to the border between the two: six for each of 282 pairs of radiation and matter. If there was, also the age | For the first, whole numbers, since they have no rounding. There was none if a⁴E² is 0 at some size below today's, and the discriminant of this polynomial says whether it is. For the age, the integral over the size, with short steps where the universe nearly stopped | The same ones had a Big Bang, and each age is right to 0.05%. For four of them, the page says that it can't tell |
 
-V2, V3, V5, V6, V9, V11 to V15 and V17 are in [`validation/check.py`](../validation/check.py). It shares no code with the page. For V13 to V15 it gets the numbers in a file, and [`web/validate/moments.ts`](../web/validate/moments.ts) writes that with the page's own code. V4, V7, V8, V10, V16, V18 and V19 are tests in [`web/`](../web).
+V2, V3, V5, V6, V9, V11 to V15 and V17 are in [`validation/check.py`](../validation/check.py). It shares no code with the page. For V13 to V15 it gets the numbers in a file, and [`web/validate/moments.ts`](../web/validate/moments.ts) writes that with the page's own code. V4, V7, V8, V10, V16 and V18 to V21 are tests in [`web/`](../web).
 
 Astropy can check no fate, since it knows no turnaround. It also computes the same integral as we do. So V3, V13 and V14 test our arithmetic, and V6, V12 and V15 our equations.
+
+Right at the border of V21, rounding would decide. Long ago, a universe there nearly stood still, so (da/dη)² was close to 0, and our rounding can change that by up to 10⁻¹⁵. If its lowest value was below 3 × 10⁻¹⁴, the page gives no age, and says that it can't tell whether there was a Big Bang. That is so for 60,644 of the universes that a link can open. The sliders alone lead to none of them. If that value was only a little higher, the age can be off by up to a thousandth, and its third digit by one. And while such a universe nearly stood still, its expansion rate was nearly 0. There the page's number can be off by up to 3%.
 
 ## What stands between the model and our universe
 
@@ -135,7 +145,7 @@ Astropy can check no fate, since it knows no turnaround. It also computes the sa
 
 We cite an equation by its number only if we have read it there.
 
-1. K. A. Olive and J. A. Peacock, "Big-Bang Cosmology", in: Particle Data Group, *Review of Particle Physics*, edition of 2026. [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-bbang-cosmology.pdf). Table 2.1 is in "Astrophysical Constants" of the same edition. [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-astrophysical-constants.pdf)
+1. K. A. Olive and J. A. Peacock, "Big-Bang Cosmology", in: Particle Data Group, *Review of Particle Physics*, edition of 2026. [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-bbang-cosmology.pdf). Table 2.1 is in "Astrophysical Constants" of the same edition. [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-astrophysical-constants.pdf). Table 1.1 is in "Physical Constants". [PDF](https://pdg.lbl.gov/2026/reviews/rpp2026-rev-phys-constants.pdf)
 2. S. M. Carroll, "The Cosmological Constant", *Living Reviews in Relativity* 4, 1 (2001). [doi:10.12942/lrr-2001-1](https://doi.org/10.12942/lrr-2001-1). The equations are numbered as in [arXiv:astro-ph/0004075](https://arxiv.org/abs/astro-ph/0004075)
 3. F. C. Adams and G. Laughlin, "A dying universe", *Reviews of Modern Physics* 69, 337 (1997). [doi:10.1103/RevModPhys.69.337](https://doi.org/10.1103/RevModPhys.69.337)
 4. Planck Collaboration, "Planck 2018 results. VI. Cosmological parameters", *Astronomy & Astrophysics* 641, A6 (2020). [doi:10.1051/0004-6361/201833910](https://doi.org/10.1051/0004-6361/201833910)

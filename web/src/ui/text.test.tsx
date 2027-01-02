@@ -102,6 +102,13 @@ const results = (text: string) => Object.entries(parts(text))
 /** Lines of code: questions with their answers, theorems and commands */
 const code = (text: string) => text.split("\n").filter((line) => line.startsWith("    ")).map((line) => line.slice(4));
 
+test("behind the two densities, the page says what flat space is, and why there are two numbers of atoms", () => {
+  const words = plain(open(toLink(universe("0.3", "0.5"), 0)).html);
+  expect(words).toContain("In flat space, the angles of every triangle add up to 180 degrees, as at school. What is missing from 1, or is "
+    + "too much, is the curvature of space: 0.2 here. The critical density depends on how fast a universe grows. For ours, two measurements "
+    + "of that differ. That is why there are “5 or 6” atoms. The formula ");
+});
+
 test("each number in the text stands on the page too, with the same label, and so does each question and each theorem", async () => {
   const seen = { Proved: 0, Tested: 0, Assumption: 0, Undecided: 0, moments: 0, others: 0 };
   await fc.assert(fc.property(choice, moment, fc.option(choice, { nil: undefined }), (one, when, two) => {
@@ -173,6 +180,10 @@ describe("every result has the right label, and every proof its question and its
       "Assumption: Today, the background light has",
       ...begin, ...planck, "Tested: With a Hubble constant of 67.36",
       "Tested: At the same moment, 14.5 billion years ago, it hadn’t begun yet.",
+    ], [`${fate}expands_forever`, `${its}expands_forever`]],
+    ["one that may have had a Big Bang", [universe("0.5280945", "2.0375156"), 0], [
+      ...begin, "Proved: A universe with 0.5280945 matter and 2.0375156 dark energy expands forever.",
+      "Tested: This page can’t tell whether it had a Big Bang, so it gives no age.", ...begin, ...planck, "Tested: With a Hubble constant of 67.36",
     ], [`${fate}expands_forever`, `${its}expands_forever`]],
     ["one with hardly any matter, for which the kernel has no bounds", [universe("0.0001", "0.5", "0"), 0], [
       ...begin, "Proved: A universe with 0.0001 matter and 0.5 dark energy expands forever.", "Tested: It is ",
@@ -277,7 +288,7 @@ test("the link in the text leads to the same page, also on one’s own computer"
 
 test("the text has only the labels that occur in it, and says what each of them means", () => {
   const explained = (text: string) => (parts(text)["What the words mean"] ?? []).map((line) => /^- (“[\w ]+”|Tier A) /.exec(line)?.[1]);
-  const words = ["Tier A", "“Dark energy”", "“Size”"];
+  const words = ["Tier A", "“Critical density”", "“Dark energy”", "“Size”"];
   expect(explained(open().text)).toEqual(["“Proved”", "“Tested”", "“Assumption”", ...words]);
   expect(explained(open(toLink(universe("1", "0"), 0)).text)).toEqual(["“Proved”", "“Tested”", "“Assumption”", "“Undecided”", ...words]);
 });

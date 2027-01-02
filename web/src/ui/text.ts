@@ -15,7 +15,7 @@ import { lifeOf, thenOf } from "./Compare.tsx";
 import { addressOf, COMMIT, REPOSITORY } from "./Doc.tsx";
 import { type Proof, proofOf, RATTLE, rangesOf, undecided } from "./Fate.tsx";
 import { LIGHT, numbersOf, storyOf } from "./Moment.tsx";
-import { density, namesOf, subject } from "./Subject.tsx";
+import { ATOMS, density, namesOf, subject, UNIT } from "./Subject.tsx";
 import { WORDS } from "./Verdict.tsx";
 import { provedTurnaround, stopOf } from "./Why.tsx";
 
@@ -144,7 +144,7 @@ const results = (lines: readonly Line[]): string => list(lines.map(({ kind, word
 export function textOf(shown: Shown, page: string, commit: string = COMMIT): string {
   const { choice, verdict, now, bounds, beside, link } = shown;
   const at = (path: string) => addressOf(path, commit);
-  const here = [...numbersFrom(choice, "today’s critical density: with that much of everything together, space is flat"),
+  const here = [...numbersFrom(choice, UNIT),
     fateOf("this", choice, verdict), ...agesOf(shown), ...endOf(shown)];
   const [then, other] = [momentOf(shown), besideOf(shown)];
   const all = [...here, ...then, ...other];
@@ -193,6 +193,8 @@ export function textOf(shown: Shown, page: string, commit: string = COMMIT): str
           + "and some of them can let a false statement through. What we do about those, and what else you have to trust, such as the "
           + `definitions behind the words of a theorem: ${at("TRUST.md")}` : ""}`),
       `${TIER_A} The equations and their sources: ${at("docs/science.md")}`,
+      "“Critical density” is what makes space flat, so that the angles of every triangle add up to 180 degrees, as at school. It depends "
+        + `on how fast a universe grows. In ours, it is ${ATOMS}. There are two numbers, since two measurements of that speed differ.`,
       "“Dark energy” is a cosmological constant here. It stays the same while the universe grows.",
       "“Size” is the distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.",
     ]),

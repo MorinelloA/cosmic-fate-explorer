@@ -362,7 +362,18 @@ test("the page explains its words where they stand first", () => {
   expect(after("Tested Tier A : about the curves and the numbers that go with them")).toMatch(
     /^ against published formulas and other software, not against the real sky\. /);
   expect(after("0.95027 to 0.95043")).toMatch(/^ Hubble times\. Proved Tier A : about the bounds of the age A Hubble time is the age that /);
-  expect(words).toMatch(/ Matter 0\.3153 [\d ]+ The unit is today’s critical density\. If everything together comes to 1, space is flat\. Ass/);
+  expect(words).toMatch(new RegExp(" Matter 0\\.3153 [\\d ]+ The unit is today’s critical density: with that much of everything together, space "
+    + "is flat\\. In our universe, that is the weight of 5 or 6 hydrogen atoms per cubic metre\\. Assumption "));
+});
+
+test("the unit of the densities is as many hydrogen atoms as the page says, by the published numbers", () => {
+  // The critical density in kg per cubic metre for a Hubble constant of 100, and the masses of a proton and an electron in kg:
+  // tables 2.1 and 1.1 of source 1 in docs/science.md
+  const atoms = (hubble: number) => (1.87834e-26 * (hubble / 100) ** 2) / (1.67262192595e-27 + 9.1093837139e-31);
+  // Both Hubble constants that were measured in our universe, with the ends of their errors
+  const [light, distances] = [[67.36, 0.54], [73.5, 0.81]].map(([middle = 0, error = 0]) =>
+    [...new Set([middle - error, middle, middle + error].map((hubble) => atoms(hubble).toFixed(0)))].join(" to "));
+  expect(page()).toContain(`In our universe, that is the weight of ${light} or ${distances} hydrogen atoms per cubic metre.`);
 });
 
 describe("a link can lead to a universe", () => {

@@ -89,6 +89,26 @@ describe("the other universe is on the charts", () => {
     expect(stateOf(on(one, border), 2.01)?.size).toBeGreaterThan(2);
   });
 
+  test("and if it had no Big Bang, as far back as the charts go, or as the page can follow it", () => {
+    // The first one is 10.3 Hubble times old, and its Hubble times are twice as long.
+    const old = choice(0.0000001, 1.0000406, 50);
+    const begin = (matter: number, lambda: number) => {
+      const other = on(old, choice(matter, lambda, 100));
+      const first = other.since / other.pace;
+      return { late: first - frame(old).since, before: stateOf(other, first - 0.01), ...stateOf(other, first) };
+    };
+    // One that shrank first was as large as you like once. And with nothing but dark energy in flat space, it was as small as you like.
+    expect(begin(0.3, 2)).toEqual({ late: 0, before: undefined, size: Infinity, rate: expect.closeTo(-Math.SQRT2, 9) });
+    expect(begin(0, 1)).toEqual({ late: 0, before: undefined, size: expect.closeTo(Math.exp(2 * frame(old).since), 15), rate: expect.closeTo(1, 11) });
+    // These are exactly on the border between a Big Bang and none, as in V7. The page can't follow them all the way.
+    for (const [matter, lambda, size] of [[0.5, 2, 1 / 2], [0.1, 1.35, 1 / 3], [0.01, 1.08, 1 / 6]] as const) {
+      const { late, before, ...state } = begin(matter, lambda);
+      expect(late).toBeGreaterThan(4);
+      expect(before).toBeUndefined();
+      expect(state).toEqual({ size: expect.closeTo(size, 5), rate: expect.closeTo(0, 4) });
+    }
+  });
+
   test("and where it is more than a billion times as large as today, it still has its expansion rate", () => {
     const other = on(choice(0.3, -0.005, 70), choice(0.3, 0.7, 70));
     for (const time of [30, 40]) expect(stateOf(other, time)).toEqual({ size: Infinity, rate: expect.closeTo(Math.sqrt(0.7), 9) });

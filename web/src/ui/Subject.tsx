@@ -31,6 +31,10 @@ export function namesOf(choice: Choice): { name: string; called: string } {
 /** A density, not rounded: the proof is about exactly this number. */
 export const density = (quantity: Quantity, choice: Choice): string => written(quantity, choice).replace("-", "−");
 
+/** What a density of 1 is, and how much that is in our universe. It depends on the Hubble constant, and two measurements of that differ. */
+export const UNIT = "today’s critical density: with that much of everything together, space is flat";
+export const ATOMS = "the weight of 5 or 6 hydrogen atoms per cubic metre";
+
 /** Who a verdict is about. It goes on with the sentence. The fate doesn’t depend on the Hubble constant, but the years do. */
 export function subject(choice: Choice): string {
   const preset = presetOf(choice);

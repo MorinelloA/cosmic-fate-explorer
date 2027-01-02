@@ -6,7 +6,7 @@
  * So the solution runs smoothly through a turnaround and up to the Big Bang. It is written as a power series in η, one for
  * each step, and so is the time.
  */
-import { bounced, curvature, fate, type Universe } from "./universe.ts";
+import { bounced, curvature, fate, rateSquared, takeover, type Universe } from "./universe.ts";
 
 /** What a universe is like at some time */
 export interface State {
@@ -45,6 +45,8 @@ export interface History {
   readonly age: number | undefined;
   /** When a universe without a Big Bang was smallest, if it ever shrank */
   readonly bounce: Moment | undefined;
+  /** Where it nearly stood still in the past, if this calculation can't tell what was before that. Then it has neither of these two. */
+  readonly still: number | undefined;
   /** When the universe is largest, if it turns back */
   readonly turnaround: Moment | undefined;
   /** When it is back at size 0. The way back takes as long as the way there. */
@@ -63,10 +65,27 @@ const TINY = 0.01;
  * push the curve away from it, to one side or the other. So the curve ends once speed and acceleration are this small.
  */
 const CREEPING = 1e-7;
-/** Others take forever to get anywhere. */
+/**
+ * On the way back, this is the border between a Big Bang and none. Next to it, a universe nearly stood still once. There the square of
+ * its speed da/dη was close to 0, and rounding changes that by less than 1e-15. If it was below this number, that could change an age by
+ * more than a thousandth, or even decide whether there was a Big Bang.
+ */
+const STILL = 3e-14;
+/** Others take forever to get anywhere, in the future, or in the past if there is nothing but dark energy. */
 const STEPS = 1000;
+/**
+ * With matter or radiation, the way back always ends: at the size 0, at the smallest size, or where the universe creeps. But with
+ * hardly any matter, it can take more than 1,700 steps. So this limit is only a safeguard.
+ */
+const BACK = 5000;
 /** Once a universe is a billion times as large as today, only dark energy is left, and its expansion rate doesn't change any more. */
 const LARGEST = 1e9;
+
+/** The size at which a universe with matter or radiation nearly stood still like that, if it did. Push and pull were equally strong there. */
+function standstill(universe: Universe): number | undefined {
+  const size = takeover(universe);
+  return universe.lambda > 0 && size < 1 && Math.abs(rateSquared(universe, size)) * size ** 4 < STILL ? size : undefined;
+}
 
 /** The polynomial with these coefficients, at `x` */
 function at(series: readonly number[], x: number): number {
@@ -77,8 +96,8 @@ function at(series: readonly number[], x: number): number {
 
 const slopeOf = (series: readonly number[]): number[] => series.slice(1).map((term, i) => term * (i + 1));
 
-/** An empty universe in curved space needs forever in η to come from size 0. So its series is one in the time itself, where a″ = Λa. */
-const usesTime = (universe: Universe): boolean => universe.radiation + universe.matter === 0 && curvature(universe) !== 0;
+/** Without matter and radiation, a universe needs forever in η to come from size 0. So its series is one in the time itself, where a″ = Λa. */
+const usesTime = (universe: Universe): boolean => universe.radiation + universe.matter === 0;
 
 /** Size and time as power series in η, from a moment with this size, and this slope da/dη */
 function expand(universe: Universe, size: number, slope: number, time: number): { sizes: number[]; times: number[] } {
@@ -129,12 +148,14 @@ function follow(universe: Universe, direction: 1 | -1, limit: number) {
   const [moments, steps]: [Moment[], Step[]] = [[], []];
   // Right after the Big Bang, rounding can make the size turn a little above 0. So a formula says whether it really did.
   const bang = direction < 0 && !bounced(universe);
+  const still = direction < 0 && standstill(universe) !== undefined;
   let [size, slope, time] = [1, 1, 0];
   /** The expansion rate, from the size and its slope. In a step of η, the time goes by as fast as the size says. */
   const rateOf = (size: number, slope: number): number => slope / (usesTime(universe) ? size : size * size);
-  for (let i = 0; i < STEPS && size < LARGEST && direction * (limit - time) > 0; i++) {
+  const most = direction < 0 && universe.radiation + universe.matter > 0 ? BACK : STEPS;
+  for (let i = 0; i < most && size < LARGEST && direction * (limit - time) > 0; i++) {
     const { sizes, times } = expand(universe, size, slope, time);
-    if (Math.max(Math.abs(slope), 2 * Math.abs(sizes[2] ?? 0)) < CREEPING * size) break;
+    if (still ? slope ** 2 < 4 * STILL : Math.max(Math.abs(slope), 2 * Math.abs(sizes[2] ?? 0)) < CREEPING * size) break;
     const slopes = slopeOf(sizes);
     const length = direction * reach(universe, sizes, size, slope);
     const step = (last: number): Step => {
@@ -157,6 +178,8 @@ function follow(universe: Universe, direction: 1 | -1, limit: number) {
     }
     steps.push(step(length));
     [size, slope, time] = [at(sizes, length), at(slopes, length), at(times, length)];
+    // With nothing but dark energy in flat space, a′ = a. Going back, the other solution of a″ = a grows, so rounding mustn't bring it in.
+    if (usesTime(universe) && curvature(universe) === 0) slope = size;
   }
   return { moments, steps, extreme: undefined };
 }
@@ -178,7 +201,7 @@ export function history(universe: Universe, since: number, until: number): Histo
   const [first, last] = [age === undefined ? since : -Infinity, end ?? until];
   const moments = [...mirrored(bounce), ...there, ...mirrored(turnaround)].filter(({ time }, i, all) =>
     (all[i + 1]?.time ?? Infinity) >= first && (all[i - 1]?.time ?? -Infinity) <= last);
-  return { moments, steps: [...past.steps.toReversed(), ...future.steps], age, bounce, turnaround, end };
+  return { moments, steps: [...past.steps.toReversed(), ...future.steps], age, bounce, still: standstill(universe), turnaround, end };
 }
 
 /** The expansion rate at η = `x` in a step, while the universe grows */

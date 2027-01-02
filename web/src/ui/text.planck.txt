@@ -41,6 +41,7 @@ AnTT, and Rattle, which compiled the kernel, come from https://github.com/anthro
 - “Tested” means that this page has calculated it with ordinary numbers. For each change of the program, such results are compared with published formulas, with other software and with the proved results, but not with the real sky. Nobody has proved them.
 - “Assumption” means that no program can establish it. It is something that one measures, chooses or takes for granted.
 - Tier A is established physics: general relativity, for a universe with radiation, matter and a cosmological constant. The equations and their sources: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/docs/science.md
+- “Critical density” is what makes space flat, so that the angles of every triangle add up to 180 degrees, as at school. It depends on how fast a universe grows. In ours, it is the weight of 5 or 6 hydrogen atoms per cubic metre. There are two numbers, since two measurements of that speed differ.
 - “Dark energy” is a cosmological constant here. It stays the same while the universe grows.
 - “Size” is the distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.
 
