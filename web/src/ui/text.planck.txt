@@ -1,0 +1,70 @@
+# A result from Cosmic Fate Explorer
+
+The page: https://example.org/page/?matter=0.3153&lambda=0.6846078&radiation=0.0000922&hubble=67.36
+
+Its version: https://github.com/MorinelloA/cosmic-fate-explorer/tree/0123456789abcdef0123456789abcdef01234567
+
+Before you rely on this result, see whether it has been withdrawn since: https://github.com/MorinelloA/cosmic-fate-explorer/blob/main/RETRACTIONS.md
+
+All of this is about a model of the universe. Whether the real one follows it is another question, and one for telescopes. No measurement can prove that our own universe grows forever.
+
+## This universe
+
+- [Assumption, Tier A] Today it has 0.3153 matter, 0.6846078 dark energy and 0.0000922 radiation. The unit is today’s critical density: with that much of everything together, space is flat. The radiation is the background light and three kinds of neutrinos. Matter and dark energy were measured: Planck Collaboration, Planck 2018 results. VI, table 2, column TT,TE,EE+lowE+lensing. https://doi.org/10.1051/0004-6361/201833910
+- [Assumption, Tier A] Its Hubble constant is 67.36 km/s per megaparsec. That is its expansion rate today. It was measured too, and is from the same paper.
+- [Proved, Tier A] A model of our universe, with the numbers from the satellite Planck, expands forever. So does every universe with matter from 0 to 0.5, dark energy from 0.5 to just below 1, and radiation from 0 to 0.0001.
+- [Proved, Tier A] It is 0.95027 to 0.95043 Hubble times old.
+- [Tested, Tier A] A Hubble time is the age that a universe would have if it had always grown at today’s speed. With this Hubble constant, that is 14.516 billion years. So this universe is 13.794 to 13.797 billion years old.
+- [Assumption, Tier A] Planck’s team gives 13.797 ± 0.023 billion years. The ± stands for the errors of the measurement. The bounds above only show how exactly we calculate.
+
+## What stands behind “Proved”
+
+A small program, the kernel, answered these questions. Then AnTT, the proof checker, accepted each answer as a theorem of its own, without the kernel.
+
+A question begins with its unit: if that is 10000, then 3000 stands for 0.3. After it come radiation, matter and dark energy, each as one number or as the two ends of a range. Of dark energy, the upper end doesn’t belong to the range. A question about a fate then has a hint, and one about ages the number of strips in which the kernel adds up the time. Neither is in the theorem, so a wrong one can’t make it false. In a theorem, pos 5 is 5, and negsuc 5 is −6. The numbers of each stand in the published data: box_3 in line 13 of data/map.json, age_0 in line 6 of data/ages.json. Each word, with examples: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/docs/claims.md
+
+The fate of this universe:
+
+    expands_forever 2560000 0 256 0 1280000 1280000 2560000 0 0 1 = yes
+    box_3 : Everywhere ExpandsForever 2560000 (0, 256) (0, 1280000) (pos 1280000, pos 2560000)
+
+Its age, in billionths of a Hubble time:
+
+    age 10000000 922 3153000 6846078 65535 = 950273094 950423079
+    age_0 : AgeBetween 10000000 922 3153000 (pos 6846078) 950273094 950423079
+
+AnTT, and Rattle, which compiled the kernel, come from https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56
+
+## What the words mean
+
+- “Proved” means that a proof checker, AnTT, has accepted it, under the assumptions in TRUST.md. A proof is about the model. It never says whether the real universe follows that model. AnTT is new, and nobody outside of its project has audited it. It has known faults, and some of them can let a false statement through. What we do about those, and what else you have to trust, such as the definitions behind the words of a theorem: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/TRUST.md
+- “Tested” means that this page has calculated it with ordinary numbers. For each change of the program, such results are compared with published formulas, with other software and with the proved results, but not with the real sky. Nobody has proved them.
+- “Assumption” means that no program can establish it. It is something that one measures, chooses or takes for granted.
+- Tier A is established physics: general relativity, for a universe with radiation, matter and a cosmological constant. The equations and their sources: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/docs/science.md
+- “Dark energy” is a cosmological constant here. It stays the same while the universe grows.
+- “Size” is the distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.
+
+## How to repeat it
+
+You need Git, Docker and a processor from Intel or AMD (x86-64). The commands are the same in PowerShell and in a shell on Linux. This gets the files:
+
+    git clone https://github.com/MorinelloA/cosmic-fate-explorer
+    cd cosmic-fate-explorer
+    git checkout 0123456789abcdef0123456789abcdef01234567
+
+With this, AnTT checks every published theorem again, so those above too. It takes a few minutes, after a download of 0.9 GB. tools/guard/data.py writes out the theorems with a number in their names, from the files in data/. The check also tries planted fakes, and has to catch each of them. At the end, it says “All as it should be.”:
+
+    docker run --rm --network none --volume "${PWD}:/repo:ro" "$(cat toolchain/IMAGE)" python3 tools/guard proofs
+
+This builds the kernel and the page. It takes about a quarter of an hour, at least 16 GB of memory and 20 GB of space:
+
+    docker build --tag cosmic-fate --build-arg COMMIT=0123456789abcdef0123456789abcdef01234567 .
+
+Now you can put the same questions to the kernel. It answers what stands behind the “=” above:
+
+    docker run --rm cosmic-fate sh -c "echo expands_forever 2560000 0 256 0 1280000 1280000 2560000 0 0 1 | cosmic-fate"
+    docker run --rm cosmic-fate sh -c "echo age 10000000 922 3153000 6846078 65535 | cosmic-fate"
+
+And this shows the page on your own computer, until you press Ctrl+C. It is at http://localhost:8080/?matter=0.3153&lambda=0.6846078&radiation=0.0000922&hubble=67.36
+
+    docker run --rm --init --publish 127.0.0.1:8080:8080 cosmic-fate

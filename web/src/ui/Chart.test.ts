@@ -80,7 +80,7 @@ test.each<[string, (shown: { frame: Frame; hubbleConstant: number; other?: Compa
 
 test("a label that has no room at the left keeps clear of the markers on both curves", () => {
   // On a narrow phone, the curves begin above the line for 50.
-  const [planck, heavy] = ["Planck 2018", "Six times the matter"].map((name) => NAMED.find((one) => one.name === name)?.choice);
+  const [planck, heavy] = ["Planck 2018", "A lot of matter"].map((name) => NAMED.find((one) => one.name === name)?.choice);
   if (!planck || !heavy) throw new Error("These universes are missing");
   const { frame, hubbleConstant, other } = shown(heavy, planck);
   const graph = ratesOf(frame, hubbleConstant, other);
@@ -136,7 +136,7 @@ test("the name of the grey curve touches no curve, no line and no number, stays 
   }), { numRuns: 2000 });
   // The text above the chart has the name too. So it may be missing where the curves lie on each other, or where there is no room.
   expect(missing).toBeLessThan(150);
-}, 60_000);
+});
 
 test.each([0.05, 0.3, 0.7, 0.95, 1.05, 1.5, 2])("with %d matter in flat space, every digit in the tip and the table is right", (matter) => {
   const [lambda, hubbleConstant] = [1 - matter, 70];

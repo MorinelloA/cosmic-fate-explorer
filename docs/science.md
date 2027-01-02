@@ -18,7 +18,7 @@ Sizes are compared with today's, so the size `a` is 1 today. Times are in Hubble
 | The densities at the size a, as fractions of today's critical density | Ωr/a⁴ for radiation, Ωm/a³ for matter, and ΩΛ, which stays the same | [1] Eq. 22.16 with w = 1/3, 0 and −1, and Eq. 22.11 for the unit |
 | The temperature of the background light | T/a, with today's T | [1] below Eq. 22.41 |
 
-The page gives the expansion rate in km/s per megaparsec. That is the Hubble constant times E(a), and it is below 0 while a universe shrinks.
+The page gives the expansion rate in km/s per megaparsec. That is the Hubble constant times E(a), and it is below 0 while a universe shrinks. Since E is a′/a, it changes by a″/a − E² per Hubble time. So it can fall although the growth speeds up, and then the page says why.
 
 Heat death is no answer of this model. These equations know nothing of entropy. A universe that expands forever may well end that way, but that takes other physics [3].
 

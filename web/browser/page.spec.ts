@@ -32,6 +32,10 @@ const time = (page: Page) => page.getByRole("slider", { name: "Time" });
 const list = (page: Page) => page.getByRole("combobox", { name: "Compare with" });
 const keep = (page: Page) => page.getByRole("button", { name: "Keep the current universe" });
 const swap = (page: Page) => page.getByRole("button", { name: "Swap the two" });
+/** The window with the result as text, and what is in it */
+const asText = (page: Page) => page.getByRole("button", { name: "Show the result as text" });
+const text = (page: Page) => page.getByRole("dialog", { name: "This result as text" }).getByRole("textbox", { name: "The text" });
+const copyText = (page: Page) => page.getByRole("button", { name: "Copy the text" });
 
 /** Opens the page and waits until all of it is there */
 async function open(page: Page, name: keyof typeof UNIVERSES) {
@@ -58,8 +62,22 @@ async function boxOf(element: Locator) {
   return { ...box, middle: { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
 }
 
-test.beforeEach(async ({ page }) => {
+/** What the browser has copied. The page has no field that one can write into, so it gets one for that. */
+async function pasted(page: Page): Promise<string> {
+  await page.evaluate(() => {
+    document.getElementById("pasted")?.remove();
+    document.body.append(Object.assign(document.createElement("textarea"), { id: "pasted" }));
+  });
+  await page.locator("#pasted").focus();
+  await page.keyboard.press("ControlOrMeta+V");
+  await expect(page.locator("#pasted")).not.toHaveValue("");
+  return page.locator("#pasted").inputValue();
+}
+
+test.beforeEach(async ({ page, context, browserName }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Without a window, Chromium doesn't take a click as the permission to copy something.
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-write"]);
 });
 
 for (const name of Object.keys(UNIVERSES) as (keyof typeof UNIVERSES)[]) {
@@ -155,7 +173,12 @@ test("every badge explains itself, by keyboard as well", async ({ page }) => {
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await expect(dialog.locator("p").first()).toHaveText(/^“(Proved|Tested|Assumption|Undecided)” means /);
     await expect(dialog).toContainText("Tier A is established physics");
+    if ((await badge.innerText()).startsWith("Proved")) {
+      await expect(dialog).toContainText("AnTT, has accepted it, under the assumptions in what you have to trust. A proof is about the model.");
+      await expect(dialog.getByRole("link", { name: "what you have to trust" })).toHaveAttribute("href", /\/TRUST\.md$/);
+    }
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(badge).toBeFocused();
@@ -310,6 +333,16 @@ test.describe("on a screen that one touches", () => {
   test("a tap on a curve or on the slider below them moves all three", ({ page }) =>
     useCurvesAndSlider(page, (x, y) => page.touchscreen.tap(x, y)));
 
+  test("a tap copies the result as text", async ({ page }) => {
+    await open(page, "no dark energy");
+    await asText(page).tap();
+    const shown = await text(page).inputValue();
+    await copyText(page).tap();
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Copied");
+    await page.getByRole("button", { name: "Close" }).tap();
+    expect(await pasted(page)).toBe(shown);
+  });
+
   test("a tap keeps a universe, or swaps the two", async ({ page }) => {
     await open(page, "much matter");
     await keep(page).tap();
@@ -404,9 +437,9 @@ test.describe("two universes side by side", () => {
       await page.clock.runFor(22 * 16);
       await expect.poll(matter).toBeCloseTo(1.15, 1);
     };
-    await halfWay("Six times the matter");
+    await halfWay("A lot of matter");
     await keep(page).click();
-    await expect(list(page)).toHaveValue("Six times the matter");
+    await expect(list(page)).toHaveValue("A lot of matter");
     await page.clock.runFor(400);
     await expect.poll(matter).toBe(2);
     await expect(keep(page)).toHaveAttribute("aria-pressed", "true");
@@ -439,7 +472,7 @@ test.describe("two universes side by side", () => {
     await numbersOf("No Big Bang");
     await swap(page).click();
     expect(await both()).toEqual([grey, own]);
-    await numbersOf("Six times the matter");
+    await numbersOf("A lot of matter");
   });
 
   test("have their own Hubble constants: Planck’s curve begins 13.8 billion years ago, whatever the other one’s is", async ({ page }) => {
@@ -451,9 +484,9 @@ test.describe("two universes side by side", () => {
       const { x, middle } = await boxOf(chart);
       const begin = await chart.locator("path.other").evaluate((path: SVGPathElement) => path.getPointAtLength(0).x);
       await page.mouse.move(x + begin, middle.y);
-      const [, ago] = /([\d.]+) billion years ago/.exec(await page.locator(".tip").innerText()) ?? [];
+      const ago = async () => Number(/([\d.]+) billion years ago/.exec(await page.locator(".tip").innerText())?.[1]);
       // A pixel is less than a tenth of a billion years.
-      expect(Math.abs(Number(ago) - 13.795)).toBeLessThan(0.15);
+      await expect.poll(async () => Math.abs(await ago() - 13.795)).toBeLessThan(0.15);
     }
   });
 
@@ -538,7 +571,7 @@ test("another universe shows the same moment, or the nearest one that it has", a
   await page.goto("/");
   await time(page).fill("1000");
   const start = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  await start("Six times the matter");
+  await start("A lot of matter");
   await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 14\.5 billion years/);
   await time(page).press("End");
   await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 82\.\d+ billion years/);
@@ -546,7 +579,7 @@ test("another universe shows the same moment, or the nearest one that it has", a
   // Its chart ends after 1.5 Hubble times, but the page remembers what the visitor chose.
   await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 21\.8 billion years/);
   await expect(page).toHaveURL(/&moment=5\.\d+$/);
-  await start("Six times the matter");
+  await start("A lot of matter");
   await expect(time(page)).toHaveAttribute("aria-valuetext", /^in 82\.\d+ billion years/);
 });
 
@@ -579,8 +612,9 @@ test("where a curve crosses a line, the tip has the number that stands beside th
     const perPixel = Math.abs((numberIn(last.text) - numberIn(first.text)) / (last.y - first.y));
     for (const crossing of crossings) {
       await page.mouse.move(x + crossing.x, y + crossing.y);
-      const shown = numberIn(await page.locator(`.tip ${line}`).innerText());
-      expect(Math.abs(shown - numberIn(crossing.text)) / perPixel).toBeLessThan(2);
+      // A busy browser takes a moment to draw the tip.
+      const shown = async () => numberIn(await page.locator(`.tip ${line}`).innerText());
+      await expect.poll(async () => Math.abs(await shown() - numberIn(crossing.text)) / perPixel).toBeLessThan(2);
     }
   }
 });
@@ -652,6 +686,90 @@ test("a link shows the same page to somebody else, with both universes", async (
   await other.close();
 });
 
+test("the button for the link copies the address of the page that one sees", async ({ page, baseURL }) => {
+  const path = `${link(2, 0)}&moment=1.5${beside(0.3, -0.5, 73)}`;
+  await page.goto(path);
+  await page.getByRole("button", { name: "Copy a link to both universes" }).click();
+  await expect(page.locator(".share [role=status]")).toHaveText("Copied");
+  expect(await pasted(page)).toBe(baseURL + path);
+});
+
+test.describe("the result as text", () => {
+  test("is about the page that one sees, and can be copied with the mouse and by keyboard", async ({ page, baseURL }) => {
+    await open(page, "much matter");
+    await time(page).fill("1500");
+    const ways = [(button: Locator) => button.click(), async (button: Locator) => {
+      await button.focus();
+      await page.keyboard.press("Enter");
+    }];
+    for (const press of ways) {
+      await press(asText(page));
+      const shown = await text(page).inputValue();
+      await expect(text(page)).not.toBeEditable();
+      expect(shown).toContain(`\nThe page: ${baseURL}${link(2, 0)}&moment=1.5\n`);
+      for (const words of ["[Proved, Tier A] A universe with 2 matter and 0 dark energy turns back.", "[Proved, Tier A] It is 0.5704 to 0.5713 Hubble",
+        "[Proved, Tier A] It turns back at 1.989 to 2.072 times", "## This universe in 21.8 billion years", "## Compared with Planck’s model"]) {
+        expect(shown).toContain(words);
+      }
+      await press(copyText(page));
+      await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Copied");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await pasted(page)).toBe(shown);
+    }
+  });
+
+  test("is selected if the browser doesn’t allow copying, so that one can do it by hand", async ({ page }) => {
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("not allowed"));
+    });
+    await open(page, "much matter");
+    await asText(page).click();
+    await copyText(page).click();
+    await expect(page.getByRole("dialog").getByRole("status")).toContainText("the text is selected now");
+    const shown = await text(page).inputValue();
+    await page.keyboard.press("ControlOrMeta+C");
+    await page.keyboard.press("Escape");
+    expect(await pasted(page)).toBe(shown);
+    await page.getByRole("button", { name: "Copy a link to both universes" }).click();
+    await expect(page.locator(".share [role=status]")).toHaveText(page.url());
+  });
+
+  test("stays open if one selects a part of it and lets go beside the window, and a click there closes it", async ({ page }) => {
+    await open(page, "much matter");
+    await asText(page).click();
+    const [field, dialog] = [await boxOf(text(page)), await boxOf(page.getByRole("dialog"))];
+    const beside = [dialog.x + dialog.width + 40, field.middle.y] as const;
+    await page.mouse.move(field.x + 30, field.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(...beside, { steps: 5 });
+    await page.mouse.up();
+    await expect(text(page)).toBeVisible();
+    // How much is selected differs. In WebKit it goes up to the beginning of the text while the mouse is beside the window.
+    expect(await text(page).evaluate((field: HTMLTextAreaElement) => field.selectionEnd - field.selectionStart)).toBeGreaterThan(0);
+    await page.mouse.click(...beside);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("fits two phones, and its two buttons are in the window with it", async ({ page }) => {
+    for (const [width, height] of [[320, 568], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page, "one on the border beside it");
+      await asText(page).click();
+      const dialog = await boxOf(page.getByRole("dialog"));
+      for (const part of [copyText(page), text(page), page.getByRole("button", { name: "Close" })]) {
+        const { x, y, width, height } = await boxOf(part);
+        // Scrolling stops at whole pixels.
+        expect(Math.min(x - dialog.x, dialog.x + dialog.width - x - width)).toBeGreaterThanOrEqual(0);
+        expect(Math.min(y - dialog.y, dialog.y + dialog.height - y - height)).toBeGreaterThan(-2);
+      }
+      expect(await text(page).evaluate((field) => field.scrollWidth - field.clientWidth)).toBe(0);
+      // A finger needs room beside the text to scroll the window.
+      expect((await boxOf(text(page))).height).toBeLessThan(0.7 * dialog.height);
+    }
+  });
+});
+
 test("a link from before shows Planck’s model beside it, and the address stays as it is", async ({ page, baseURL }) => {
   for (const path of [link(2, 0), `${link(0.3, -0.5, 73)}&moment=1.5`]) {
     await page.goto(path);
@@ -689,7 +807,7 @@ test("a wrong link says so, and stays in the address bar", async ({ page, baseUR
     await expect(page.locator(".other")).toHaveCount(0);
     await page.waitForTimeout(500);
     expect(page.url()).toBe(baseURL + wrong);
-    await page.getByRole("button", { name: "Six times the matter" }).click();
+    await page.getByRole("button", { name: "A lot of matter" }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page).toHaveURL(/\?matter=2&lambda=0&radiation=0\.0000922&hubble=67\.36$/);
   }
@@ -713,9 +831,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       if (key) await time(page).press(key);
       await page.locator("summary").click();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-      await page.locator(".badge").first().click();
-      await expect(page.getByRole("dialog")).toBeVisible();
-      expect((await new AxeBuilder({ page }).include("dialog").analyze()).violations).toEqual([]);
+      for (const button of [page.locator(".badge").first(), asText(page)]) {
+        await button.click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        expect((await new AxeBuilder({ page }).include("dialog").analyze()).violations).toEqual([]);
+        await page.keyboard.press("Escape");
+      }
     });
   }
 }

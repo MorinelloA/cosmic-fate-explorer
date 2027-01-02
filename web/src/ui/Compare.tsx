@@ -8,40 +8,57 @@ import { FateExplained, fateTitle } from "./Fate.tsx";
 import { NAMED, namesOf, subject } from "./Subject.tsx";
 import { WORDS } from "./Verdict.tsx";
 
-/** What the grey curves show at a moment, in Hubble times of the chosen universe from today */
-export function Numbers({ other, time, hubbleConstant, undecided }: {
+interface Beside {
   readonly other: Other;
+  /** A moment, in Hubble times of the chosen universe from today */
   readonly time: number;
+  /** The one of the chosen universe */
   readonly hubbleConstant: number;
   readonly undecided: boolean;
-}) {
-  const { history: { age, end }, since, until, pace, hubbleConstant: its } = other;
-  // Without a proof, nobody knows whether there is one.
+}
+
+/** When the universe of the grey curves begins, and when it ends. Without a proof, nobody knows whether it does. */
+export const lifeOf = ({ other: { history: { age, end }, hubbleConstant: its }, undecided }: Beside): string => age === undefined
+  ? `It had no Big Bang. Its Hubble constant is ${its.toFixed(2)}.`
+  : `With a Hubble constant of ${its.toFixed(2)}, its Big Bang was ${when(-age, its)}`
+    + `${end !== undefined && !undecided ? `, and its Big Crunch comes ${when(end, its)}` : ""}.`;
+
+/** What that universe is like at a moment: its numbers, or the reason why it has none */
+export function thenOf({ other, time, hubbleConstant, undecided }: Beside) {
+  const [state, moment] = [stateOf(other, time), when(time, hubbleConstant)];
+  const begin = time === 0 ? "Today" : `At the same moment, ${moment}`;
+  if (state) {
+    const numbers = [["Size", `${multiple(state.size)} × today’s size`], ["Expansion rate", rateIn(state, other.hubbleConstant)]] as const;
+    const end = undecided && time > 0 ? "So close to the border between the two fates, the numbers for moments after today may be wrong." : "";
+    return { begin, numbers, end };
+  }
+  const missing = time < 0 ? `${begin}, it hadn’t begun yet.`
+    : undecided ? "So close to the border between the two fates, this page only follows it for the next "
+      + `${years(inBillionYears(other.until / other.pace, hubbleConstant))}.`
+      : `${begin}, it is already over.`;
+  return { missing };
+}
+
+/** What the grey curves show at a moment */
+export function Numbers(beside: Beside) {
+  const { other: { history: { age, end }, since, until }, undecided } = beside;
   const crunch = undecided ? undefined : end;
   // The charts show the years of the chosen universe.
   const [before, after] = [age !== undefined && -age < since, crunch !== undefined && crunch > until];
-  const [state, moment] = [stateOf(other, time), when(time, hubbleConstant)];
+  const then = thenOf(beside);
   return (
     <>
-      <p>{age === undefined ? `It had no Big Bang. Its Hubble constant is ${its.toFixed(2)}.`
-        : <>With a Hubble constant of {its.toFixed(2)}, its Big Bang was {when(-age, its)}
-            {crunch !== undefined && `, and its Big Crunch comes ${when(crunch, its)}`}.</>}
+      <p>{lifeOf(beside)}
         {before && after ? " Both are outside of these charts. Swap the two to see them."
           : before ? ` ${crunch === undefined ? "That" : "The Big Bang"} is before these charts. Swap the two to see it.`
             : after && " The Big Crunch is after these charts. Swap the two to see it."}</p>
-      {state
+      {then.numbers
         ? <>
-            <p>{time === 0 ? "Today" : `At the same moment, ${moment}`}:</p>
-            <dl className="numbers">
-              <div><dt>Size</dt><dd>{multiple(state.size)} × today’s size</dd></div>
-              <div><dt>Expansion rate</dt><dd>{rateIn(state, its)}</dd></div>
-            </dl>
-            {undecided && time > 0 && <p>So close to the border between the two fates, these numbers may be wrong.</p>}
+            <p>{then.begin}:</p>
+            <dl className="numbers">{then.numbers.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+            {then.end && <p>{then.end}</p>}
           </>
-        : <p>{time < 0 ? <>At the same moment, {moment}, it hadn’t begun yet.</>
-            : undecided ? <>So close to the border between the two fates, this page only follows it for the next {
-              years(inBillionYears(until / pace, hubbleConstant))}.</>
-            : <>At the same moment, {moment}, it is already over.</>}</p>}
+        : <p>{then.missing}</p>}
     </>
   );
 }
@@ -84,8 +101,8 @@ export function Compare({ choice, kept, verdict: { tile, agrees }, other, time, 
               this one must be wrong: the verdict here is proved.</p>}
             <Claim kind="tested" of="the numbers of the grey one" title={`What the grey curves show: ${namesOf(kept).name}`}
               content={<Numbers other={other} time={time} hubbleConstant={decimal("hubble", choice)} undecided={undecided} />}>
-              <p>These numbers come from the same calculation as those of the chosen universe. The Hubble constant says how fast a
-                universe grows today, and so how many years everything takes. Each of the two has its own.</p>
+              <p>These numbers come from the same calculation as those of the chosen universe. The Hubble constant is the
+                expansion rate today, so it decides how many years everything takes. Each of the two has its own.</p>
             </Claim>
           </>}
     </section>

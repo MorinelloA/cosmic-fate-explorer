@@ -47,7 +47,7 @@ function outside(before: boolean, after: boolean, crunch: boolean): string {
 
 test("a universe has a name only if all its numbers are the same, and in a sentence that stands in quotation marks", () => {
   expect(NAMED.map(({ choice }) => namesOf(choice).called)).toEqual(["Planck’s model", "“Planck 2018 and galaxies”", "“No dark energy”",
-    "“Six times the matter”", "“Dark energy that pulls”", "“No Big Bang”", "“On the border”"]);
+    "“A lot of matter”", "“Dark energy that pulls”", "“No Big Bang”", "“On the border”"]);
   for (const { choice } of NAMED) {
     for (const part of ["matter", "lambda", "radiation", "hubble"] as const) {
       expect(namesOf({ ...choice, [part]: choice[part] + 1 })).toEqual({ name: "another universe", called: "another universe" });

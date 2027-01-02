@@ -13,16 +13,38 @@ function pace({ rate, acceleration }: Conditions): string {
   return (acceleration > 0) === growing ? `${verb} faster and faster` : `${verb}, but more and more slowly`;
 }
 
-/** What the page says about a moment. For today it shows the numbers of the sliders themselves, with all their digits. */
-export function Panel({ choice, now, undecided }: { readonly choice: Choice; readonly now: Conditions; readonly undecided: boolean }) {
-  const hubbleConstant = decimal("hubble", choice);
-  const inYears = (time: number) => years(inBillionYears(time, hubbleConstant));
-  const [today, { age, left, temperature }] = [now.time === 0, now];
+/**
+ * Whether the rate falls although the growth doesn't slow down. That looks like a contradiction, so the page explains it. The rate H is
+ * a'/a, so it changes by a''/a − H² at any time. Without matter, radiation and curvature the two are equal, apart from rounding.
+ */
+const falls = ({ rate, acceleration }: Conditions): boolean => rate > 0 && acceleration >= 0 && acceleration < rate ** 2 * (1 - 1e-9);
+
+/** What the page says about a moment */
+interface Seen {
+  readonly choice: Choice;
+  readonly now: Conditions;
+  readonly undecided: boolean;
+}
+
+/** When a moment is, and how the speed changes then */
+export function storyOf({ choice, now: { time, age, left, ...now }, undecided }: Seen): string {
+  const inYears = (time: number) => years(inBillionYears(time, decimal("hubble", choice)));
   // Today's age stands further down, with a proof.
-  const after = age !== undefined && !today && `${inYears(age)} after the Big Bang`;
-  const before = left !== undefined && `${inYears(left)} before the Big Crunch`;
+  const since = [
+    ...(age !== undefined && time !== 0 ? [`${inYears(age)} after the Big Bang`] : []),
+    ...(left !== undefined ? [`${inYears(left)} before the Big Crunch`] : []),
+  ].join(", and ");
+  const all = { ...now, time, age, left };
+  return `${since}${since && ". "}This model universe ${pace(all)}.${falls(all) ? " Its expansion rate falls all the same, because it is a "
+    + "speed per distance, and the distances grow by a larger percentage than the speeds." : ""}${undecided
+    ? " So close to the border between the two fates, the numbers for moments after today may be wrong." : ""}`;
+}
+
+/** The numbers of a moment. For today they are those of the sliders themselves, with all their digits. */
+export function numbersOf({ choice, now }: Seen): readonly (readonly [string, string])[] {
+  const [hubbleConstant, today, { temperature }] = [decimal("hubble", choice), now.time === 0, now];
   const density = (value: number) => (value > 0 && value < 1e-6 ? "less than a millionth" : short(value));
-  const rows: [string, string][] = [
+  return [
     ["Size", `${multiple(now.size)} × today’s size`],
     ["Expansion rate", `${perMegaparsec(now.rate, hubbleConstant)} km/s per megaparsec`],
     ["Background light", temperature === undefined ? "none" : `${today ? temperature : short(temperature)} kelvin`],
@@ -30,15 +52,15 @@ export function Panel({ choice, now, undecided }: { readonly choice: Choice; rea
     ["Radiation", today ? written("radiation", choice) : density(now.radiation)],
     ["Dark energy", written("lambda", choice).replace("-", "−")],
   ];
-  return (
-    <>
-      <p>{after}{after && before && ", and "}{before}{(after || before) && ". "}This model universe {pace(now)}.
-        {undecided && " So close to the border between the two fates, the numbers for moments after today may be wrong."}</p>
-      <dl className="numbers">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-      <p className="small">Matter, radiation and dark energy are densities, in the same unit as on the sliders: today’s critical density.</p>
-    </>
-  );
 }
+
+export const Panel = (seen: Seen) => (
+  <>
+    <p>{storyOf(seen)}</p>
+    <dl className="numbers">{numbersOf(seen).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+    <p className="small">Matter, radiation and dark energy are densities, in the same unit as on the sliders: today’s critical density.</p>
+  </>
+);
 
 interface Props {
   readonly choice: Choice;
@@ -66,12 +88,14 @@ export function Moment({ choice, steps, now, undecided, onVisit }: Props) {
   );
 }
 
+export const LIGHT = `Today, the background light has ${TEMPERATURE} kelvin.`;
+
 /** The one number in the panel that has to be measured, besides those of the sliders */
 export const Temperature = () => (
   <Claim kind="assumption" of="the background light" title="How warm the background light is"
-    content={<>Today, the background light has {TEMPERATURE} kelvin.</>}>
-    <p>That was measured in our universe, to within 0.0006 kelvin. It is light from the time when our universe first became
-      transparent. This page takes the same number for every universe with radiation, whatever its density.</p>
+    content={LIGHT}>
+    <p>The temperature of this light was measured in our universe, to within 0.0006 kelvin. It comes from the time when our
+      universe first became transparent. This page takes the same number for every universe with radiation, whatever its density.</p>
     <p>A growing universe stretches light, and that cools it down: at twice the size, it has half the
       temperature. <Doc page="docs/science.md">Sources</Doc></p>
   </Claim>

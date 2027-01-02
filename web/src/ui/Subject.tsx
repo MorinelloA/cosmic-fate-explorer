@@ -1,5 +1,4 @@
 /** Universes that have a name, and what the page calls the others */
-import type { ReactNode } from "react";
 import { type Choice, type Quantity, same, wholeNumber, written } from "../model/choice.ts";
 import { presets } from "../model/results.ts";
 import { presetOf } from "./Age.tsx";
@@ -12,7 +11,7 @@ export const BASELINE = planck.choice;
 /** Universes that nobody has measured. Each shows something else. */
 const EXAMPLES = [
   ["No dark energy", "0.3", "0"],
-  ["Six times the matter", "2", "0"],
+  ["A lot of matter", "2", "0"],
   ["Dark energy that pulls", "0.3", "-0.5"],
   ["No Big Bang", "0.3", "2"],
   ["On the border", "1", "0"],
@@ -33,7 +32,7 @@ export function namesOf(choice: Choice): { name: string; called: string } {
 export const density = (quantity: Quantity, choice: Choice): string => written(quantity, choice).replace("-", "−");
 
 /** Who a verdict is about. It goes on with the sentence. The fate doesn’t depend on the Hubble constant, but the years do. */
-export function subject(choice: Choice): ReactNode {
+export function subject(choice: Choice): string {
   const preset = presetOf(choice);
   const all = preset && same(preset.choice, choice);
   if (preset === planck) {
@@ -43,5 +42,5 @@ export function subject(choice: Choice): ReactNode {
     return `A model of our universe, with numbers from Planck’s data and the positions of galaxies,${
       all ? "" : " except for the Hubble constant,"}`;
   }
-  return <>A universe with {density("matter", choice)} matter and {density("lambda", choice)} dark energy</>;
+  return `A universe with ${density("matter", choice)} matter and ${density("lambda", choice)} dark energy`;
 }

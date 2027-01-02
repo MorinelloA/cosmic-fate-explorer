@@ -81,7 +81,8 @@ a:hover {
   outline-offset: 3px;
 }
 
-code {
+code,
+textarea {
   font: 400 0.84rem/1.45 "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
@@ -418,7 +419,8 @@ caption {
 .plane {
   display: grid;
   grid-template-columns: 50px minmax(0, 1fr) auto;
-  grid-template-areas: "lambda-name lambda-name lambda-name" "lambda-track map map" ". matter-track matter-track" ". matter-name badge";
+  grid-template-areas: "lambda-name lambda-name lambda-name" "lambda-track map map" ". matter-track matter-track" ". matter-name badge"
+    ". unit unit";
   align-items: center;
 }
 
@@ -447,6 +449,11 @@ caption {
 
 .plane > .badge {
   grid-area: badge;
+}
+
+.plane > .small {
+  grid-area: unit;
+  margin-top: 8px;
 }
 
 .map {
@@ -658,7 +665,8 @@ caption {
 }
 
 .starts,
-.compare {
+.compare,
+.share {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -685,6 +693,10 @@ select.button {
   margin-top: 18px;
   font-size: 0.9rem;
   overflow-wrap: anywhere;
+}
+
+.sheet .share {
+  margin-top: 0;
 }
 
 .badge {
@@ -820,6 +832,18 @@ dialog::backdrop {
 
 .sheet dd + dt {
   margin-top: 8px;
+}
+
+/* The result as text. It scrolls by itself, so that the buttons above and below it stay in the window. */
+.sheet textarea {
+  width: 100%;
+  height: clamp(180px, 45vh, 480px);
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 4px;
+  background: var(--plate);
+  color: var(--ink);
+  resize: vertical;
 }
 
 @media (max-width: 960px) {

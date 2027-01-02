@@ -14,11 +14,12 @@ Does a universe expand forever, or does it turn back one day? That depends on ho
 - Each tile of the map is a theorem about every universe in it, for all real numbers and without an axiom. There are 1192 of them. Where no fate is proved, the map has a gap, and the page says "too close to call".
 - Another 7566 theorems have the bounds for ages and turnarounds, for nearly every universe on the map that has one. And one more says that all those that turn back end in a Big Crunch.
 - Each number and each verdict on the page has a label: proved, tested, an assumption, or undecided.
+- You can take a result with you as text. It has the numbers with their labels, the questions to the kernel, the theorems, the version of the page, and the commands that repeat all of it.
 - [Checks](docs/checks.md) refuse a build without a real proof behind it. For each change they also have to catch 18 planted fakes.
 
 ## Look at it
 
-The page is at <https://morinelloa.github.io/cosmic-fate-explorer/>. To have it on your own computer, together with the kernel, you need Docker, 16 GB of memory for it, and about 20 GB of free space.
+The page is at <https://morinelloa.github.io/cosmic-fate-explorer/>. To have it on your own computer, together with the kernel, you need an x86-64 processor (Intel or AMD), Docker with 16 GB of memory, and about 20 GB of free space.
 
 ```sh
 docker build --tag cosmic-fate .
@@ -28,7 +29,7 @@ docker run --rm --init --publish 127.0.0.1:8080:8080 cosmic-fate
 Then open <http://localhost:8080>. The first command takes about a quarter of an hour, since it builds the kernel together with its proofs. The kernel's program is in the same image, so you can ask about a universe of your own. [claims.md](docs/claims.md) explains the questions.
 
 ```sh
-echo "age 10000000 922 3153000 6846078 65535" | docker run --rm --interactive cosmic-fate cosmic-fate
+docker run --rm cosmic-fate sh -c "echo age 10000000 922 3153000 6846078 65535 | cosmic-fate"
 ```
 
 ## Where to look

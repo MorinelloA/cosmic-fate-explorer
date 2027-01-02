@@ -1,0 +1,101 @@
+# A result from Cosmic Fate Explorer
+
+The page: https://example.org/page/?matter=2&lambda=0&radiation=0.0000922&hubble=67.36&moment=0.1&other-matter=1&other-lambda=0&other-radiation=0.0000922&other-hubble=60
+
+Its version: https://github.com/MorinelloA/cosmic-fate-explorer/tree/0123456789abcdef0123456789abcdef01234567
+
+Before you rely on this result, see whether it has been withdrawn since: https://github.com/MorinelloA/cosmic-fate-explorer/blob/main/RETRACTIONS.md
+
+All of this is about a model of the universe. Whether the real one follows it is another question, and one for telescopes. If it does, it has about 0.32 matter and 0.68 dark energy, by the measurements of the satellite Planck.
+
+## This universe
+
+- [Assumption, Tier A] Today it has 2 matter, 0 dark energy and 0.0000922 radiation. The unit is today’s critical density: with that much of everything together, space is flat. They were chosen, not measured.
+- [Assumption, Tier A] Its Hubble constant is 67.36 km/s per megaparsec. That is its expansion rate today. It was chosen, not measured.
+- [Proved, Tier A] A universe with 2 matter and 0 dark energy turns back. So does every universe with matter from 1.96875 to 2, dark energy from 0 to just below 0.03125, and radiation from 0 to 0.0001. Each of them stops growing one day, and ends in a Big Crunch: within a limited time, it gets as small as you like.
+- [Proved, Tier A] It is 0.5704 to 0.5713 Hubble times old.
+- [Tested, Tier A] A Hubble time is the age that a universe would have if it had always grown at today’s speed. With this Hubble constant, that is 14.516 billion years. So this universe is 8.28 to 8.30 billion years old.
+- [Proved, Tier A] It turns back at 1.989 to 2.072 times today’s size.
+- [Tested, Tier A] The growth stops in 37.3 billion years, at 2 times today’s size. The Big Crunch comes in 82.9 billion years.
+
+## This universe in 1.45 billion years
+
+- [Tested, Tier A] 9.74 billion years after the Big Bang, and 81.5 billion years before the Big Crunch. This model universe grows, but more and more slowly.
+- [Tested, Tier A] Size: 1.095 × today’s size
+- [Tested, Tier A] Expansion rate: 55.9 km/s per megaparsec
+- [Tested, Tier A] Background light: 2.49 kelvin
+- [Tested, Tier A] Matter: 1.52 of today’s critical density
+- [Tested, Tier A] Radiation: 0.0000641 of today’s critical density
+- [Tested, Tier A] Dark energy: 0 of today’s critical density
+- [Assumption, Tier A] Today, the background light has 2.7255 kelvin.
+
+## Compared with another universe
+
+- [Assumption, Tier A] Today it has 1 matter, 0 dark energy and 0.0000922 radiation. The unit is its own critical density today. They were chosen, not measured.
+- [Assumption, Tier A] Its Hubble constant is 60.00 km/s per megaparsec. That is its expansion rate today. It was chosen, not measured.
+- [Undecided, Tier A] A universe with 1 matter and 0 dark energy is too close to call. The kernel couldn’t confirm a fate for all universes with matter from 0.99609375 to 1, dark energy from 0 to just below 0.00390625, and radiation from 0 to 0.0001. Nearly always, that is because the border between the two fates runs through these.
+- [Tested, Tier A] With a Hubble constant of 60.00, its Big Bang was 10.9 billion years ago.
+- [Tested, Tier A] Size at the same moment: 1.087 × today’s size
+- [Tested, Tier A] Expansion rate at the same moment: 52.9 km/s per megaparsec
+- [Tested, Tier A] So close to the border between the two fates, the numbers for moments after today may be wrong.
+
+## What stands behind “Proved”
+
+A small program, the kernel, answered these questions. Then AnTT, the proof checker, accepted each answer as a theorem of its own, without the kernel.
+
+A question begins with its unit: if that is 10000, then 3000 stands for 0.3. After it come radiation, matter and dark energy, each as the two ends of a range. Of dark energy, the upper end doesn’t belong to the range. A question about a fate then has a hint, and one about ages the number of strips in which the kernel adds up the time. Neither is in the theorem, so a wrong one can’t make it false. In a theorem, pos 5 is 5, and negsuc 5 is −6. The numbers of each stand in the published data: box_867 in line 877 of data/map.json, tile_5353 in line 5364 of data/age-map.json, turn_1588 in line 1598 of data/turnaround-map.json. Each word, with examples: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/docs/claims.md
+
+The fate of this universe:
+
+    turns_back 2560000 0 256 5040000 5120000 0 80000 5 2 = yes
+    box_867 : Everywhere TurnsBack 2560000 (0, 256) (5040000, 5120000) (pos 0, pos 80000)
+
+Its age. Every universe with matter from 1.875 to 2.06, dark energy from 0 to just below 0.25, and radiation from 0 to 0.0001 is at least 0.720511 − 0.373332 × radiation − 0.075015 × matter + 0.058309 × dark energy Hubble times old, and at most 0.721088 − 0.370340 × radiation − 0.074891 × matter + 0.058244 × dark energy. The page puts the densities of this universe into these two sums, and rounds outwards. That step is tested, not proved. The answer has the sums in millionths:
+
+    ages 10000 0 1 18750 20600 0 2500 128 = 720511 -373332 -75015 58309 721088 -370340 -74891 58244
+    tile_5353 : Everywhere (AgeNear (pos 720511, negsuc 373331, negsuc 75014, pos 58309) (pos 721088, negsuc 370339, negsuc 74890, pos 58244)) 10000 (0, 1) (18750, 20600) (pos 0, pos 2500)
+
+The size at which it turns back, in thousandths of today’s. This is about every universe with matter from 1.965 to 2.01, dark energy from 0 to just below 0.005, and radiation from 0 to 0.0001. The question ends with the two sizes, and they are in the theorem too:
+
+    turns_between 10000 0 1 19650 20100 0 50 1989 2072 = yes
+    turn_1588 : Everywhere (TurnsBetween 1989 2072) 10000 (0, 1) (19650, 20100) (pos 0, pos 50)
+
+Every universe that turns back ends in a Big Crunch, if neither its radiation nor its matter is below 0. That is a theorem of its own, ends_in_a_crunch in kernel/lemmas/Crunch.antt: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/docs/claims.md#after-the-turnaround-the-big-crunch
+
+AnTT, and Rattle, which compiled the kernel, come from https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56
+
+## What the words mean
+
+- “Proved” means that a proof checker, AnTT, has accepted it, under the assumptions in TRUST.md. A proof is about the model. It never says whether the real universe follows that model. AnTT is new, and nobody outside of its project has audited it. It has known faults, and some of them can let a false statement through. What we do about those, and what else you have to trust, such as the definitions behind the words of a theorem: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/TRUST.md
+- “Tested” means that this page has calculated it with ordinary numbers. For each change of the program, such results are compared with published formulas, with other software and with the proved results, but not with the real sky. Nobody has proved them.
+- “Assumption” means that no program can establish it. It is something that one measures, chooses or takes for granted.
+- “Undecided” means that we have no proof here, neither for “expands forever” nor for “turns back”.
+- Tier A is established physics: general relativity, for a universe with radiation, matter and a cosmological constant. The equations and their sources: https://github.com/MorinelloA/cosmic-fate-explorer/blob/0123456789abcdef0123456789abcdef01234567/docs/science.md
+- “Dark energy” is a cosmological constant here. It stays the same while the universe grows.
+- “Size” is the distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.
+
+## How to repeat it
+
+You need Git, Docker and a processor from Intel or AMD (x86-64). The commands are the same in PowerShell and in a shell on Linux. This gets the files:
+
+    git clone https://github.com/MorinelloA/cosmic-fate-explorer
+    cd cosmic-fate-explorer
+    git checkout 0123456789abcdef0123456789abcdef01234567
+
+With this, AnTT checks every published theorem again, so those above too. It takes a few minutes, after a download of 0.9 GB. tools/guard/data.py writes out the theorems with a number in their names, from the files in data/. The check also tries planted fakes, and has to catch each of them. At the end, it says “All as it should be.”:
+
+    docker run --rm --network none --volume "${PWD}:/repo:ro" "$(cat toolchain/IMAGE)" python3 tools/guard proofs
+
+This builds the kernel and the page. It takes about a quarter of an hour, at least 16 GB of memory and 20 GB of space:
+
+    docker build --tag cosmic-fate --build-arg COMMIT=0123456789abcdef0123456789abcdef01234567 .
+
+Now you can put the same questions to the kernel. It answers what stands behind the “=” above:
+
+    docker run --rm cosmic-fate sh -c "echo turns_back 2560000 0 256 5040000 5120000 0 80000 5 2 | cosmic-fate"
+    docker run --rm cosmic-fate sh -c "echo ages 10000 0 1 18750 20600 0 2500 128 | cosmic-fate"
+    docker run --rm cosmic-fate sh -c "echo turns_between 10000 0 1 19650 20100 0 50 1989 2072 | cosmic-fate"
+
+And this shows the page on your own computer, until you press Ctrl+C. It is at http://localhost:8080/?matter=2&lambda=0&radiation=0.0000922&hubble=67.36&moment=0.1&other-matter=1&other-lambda=0&other-radiation=0.0000922&other-hubble=60
+
+    docker run --rm --init --publish 127.0.0.1:8080:8080 cosmic-fate

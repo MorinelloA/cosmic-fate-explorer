@@ -14,7 +14,7 @@ vi.mock(import("./model/universe.ts"), async (original) => {
 const { App } = await import("./App.tsx");
 const { loadBounds, tileWith } = await import("./model/bounds.ts");
 const { RANGES, same, sameTime, toLink, toUniverse, wholeNumber, written } = await import("./model/choice.ts");
-const { frameOf, multiple } = await import("./model/frame.ts");
+const { frameOf, multiple, years } = await import("./model/frame.ts");
 const { nearestMoment, stepsOf } = await import("./model/moment.ts");
 const { presets, tiles, verdictOn } = await import("./model/results.ts");
 const { Age, ageTheorem, tileTheorem } = await import("./ui/Age.tsx");
@@ -160,7 +160,7 @@ describe("two universes side by side", () => {
   test("the list has the name of the grey one, or says that it is another universe", () => {
     const options = (link: string) => [...part(page(link), "<select", "</select>").matchAll(/<option([^>]*)>([^<]*)</g)]
       .map(([, set, name]) => `${set?.includes("selected") ? "*" : ""}${name}`);
-    const names = ["Planck 2018 and galaxies", "No dark energy", "Six times the matter", "Dark energy that pulls", "No Big Bang",
+    const names = ["Planck 2018 and galaxies", "No dark energy", "A lot of matter", "Dark energy that pulls", "No Big Bang",
       "On the border"];
     expect(options("?matter=2&lambda=0&radiation=0&hubble=70")).toEqual(["*Planck 2018", ...names]);
     const one = "?matter=2&lambda=0&radiation=0&hubble=70&other-matter=0.3&other-lambda=0.7&other-radiation=0&other-hubble=70";
@@ -188,7 +188,7 @@ describe("two universes side by side", () => {
     expect(words("-0.5")).toEqual([begin, "At the same moment, 7.26 billion years ago:"]);
     expect(words("0")).toEqual([begin, "Today:"]);
     expect(words("1")).toEqual([begin, "At the same moment, in 14.5 billion years:",
-      "So close to the border between the two fates, these numbers may be wrong."]);
+      "So close to the border between the two fates, the numbers for moments after today may be wrong."]);
     expect(words("2")).toEqual([begin,
       "So close to the border between the two fates, this page only follows it for the next 24.4 billion years."]);
   });
@@ -341,6 +341,28 @@ describe("the bounds for whole tiles", () => {
     expect(html.match(/2\.\d+(?= (times|×) today’s size|<\/td><td>0<\/td><td>Largest size)/g)).toEqual(["2.071", "2.071", "2.071", "2.071"]);
     expect([0.01234, 0.9999, 2, 2.0705, 65.5349, 144.2249].map(multiple)).toEqual(["0.0123", "1", "2", "2.071", "65.535", "144"]);
   });
+});
+
+test("the reason says when dark energy pushes harder than matter pulls", () => {
+  const reason = (matter: string, lambda: string) =>
+    />(Matter (?:thins|still) .+?)<\/p>/.exec(page(`?matter=${matter}&lambda=${lambda}&radiation=0&hubble=70`))?.[1];
+  // In flat space without radiation, that is at the size (Ωm / 2ΩΛ)^(1/3). The time follows from the formulas of V16 in docs/science.md.
+  const time = (matter: number, lambda: number) =>
+    (2 / 3 / Math.sqrt(lambda)) * (Math.asinh(Math.SQRT1_2) - Math.asinh(Math.sqrt(lambda / matter))) * (977.7922216807891 / 70);
+  expect(reason("0.3", "0.7")).toBe(`Matter thins out while the universe grows, and dark energy doesn’t. So ${years(-time(0.3, 0.7))} ago the `
+    + "push of dark energy became stronger than the pull of matter, and the growth has been speeding up since then. Nothing in this model can "
+    + "stop the growth any more.");
+  expect(reason("0.8", "0.2")).toBe("Matter still slows the growth down. But it thins out, and dark energy doesn’t. So the push of dark "
+    + `energy becomes the stronger one in ${years(time(0.8, 0.2))}, at 1.26 times today’s size. From then on the growth speeds up.`);
+});
+
+test("the page explains its words where they stand first", () => {
+  const words = page().replaceAll(/<[^>]*>/g, " ").replaceAll(/\s+/g, " ");
+  const after = (one: string) => words.slice(words.indexOf(one) + one.length);
+  expect(after("Tested Tier A : about the curves and the numbers that go with them")).toMatch(
+    /^ against published formulas and other software, not against the real sky\. /);
+  expect(after("0.95027 to 0.95043")).toMatch(/^ Hubble times\. Proved Tier A : about the bounds of the age A Hubble time is the age that /);
+  expect(words).toMatch(/ Matter 0\.3153 [\d ]+ The unit is today’s critical density\. If everything together comes to 1, space is flat\. Ass/);
 });
 
 describe("a link can lead to a universe", () => {

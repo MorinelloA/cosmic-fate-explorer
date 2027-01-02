@@ -124,7 +124,7 @@ These come from the documentation and the source of Rattle and AnTT, and from tr
 
 Two more jobs of the workflow say nothing about the proofs, but about what becomes of them:
 
-- `page` tests the code of the page and tries the page itself in Chromium, Firefox and WebKit, the engine of Safari. There, each number and each verdict needs a label that says where it comes from. All of it has to work with the keyboard alone and on a screen 320 pixels wide, an accessibility scan may find nothing, and the page may ask no other site for anything.
+- `page` tests the code of the page and tries the page itself in Chromium, Firefox and WebKit, the engine of Safari. There, each number and each verdict needs a label that says where it comes from. All of it has to work with the keyboard alone and on a screen 320 pixels wide, an accessibility scan may find nothing, and the page may ask no other site for anything. Each number in the text that the page offers to copy has to stand on the page too, with the same label. That is tried with 500 random universes.
 - `results` makes the data again from nothing and compares it byte by byte. Then it compares the results with other software and with textbooks. [science.md](science.md) has the list.
 
 If the page's own calculation ever gives another fate than the proof, the page shows the proved one and says that something is wrong with the other.

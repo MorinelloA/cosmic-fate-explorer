@@ -9,10 +9,11 @@ import { Claim } from "./ui/Badge.tsx";
 import { Charts, ChartTable, unitOf } from "./ui/Chart.tsx";
 import { Compare } from "./ui/Compare.tsx";
 import { Doc, REPOSITORY } from "./ui/Doc.tsx";
-import { FateExplained, fateTitle, Ranges } from "./ui/Fate.tsx";
+import { FateExplained, fateTitle, rangesOf } from "./ui/Fate.tsx";
 import { FateMap, nearest, STEP } from "./ui/FateMap.tsx";
 import { useBounds, useChoice } from "./ui/hooks.ts";
 import { Moment, Temperature } from "./ui/Moment.tsx";
+import { Share } from "./ui/Share.tsx";
 import { BASELINE, density, NAMED, namesOf, subject } from "./ui/Subject.tsx";
 import { Verdict, WORDS } from "./ui/Verdict.tsx";
 import { NoTurnaround, RateAndFate, Turnaround, Why } from "./ui/Why.tsx";
@@ -89,7 +90,8 @@ export function App() {
                   {now && <Moment choice={choice} steps={steps} now={now} undecided={undecided} onVisit={visit} />}
                   <ChartTable frame={frame} hubbleConstant={hubbleConstant} other={other} />
                 </>
-              }>
+              }
+              after={<span className="scope">against published formulas and other software, not against the real sky.</span>}>
               <p>Both curves follow from the same equation as the proofs, but this page only calculates them. “Size” means the
                 distance between two galaxies, compared with today. It isn’t a diameter, since a universe may well be infinite.</p>
               <p>The other numbers follow from the size. At twice the size, matter has eight times as much room, so its density is an
@@ -110,7 +112,8 @@ export function App() {
             <Starts choice={choice} onTravel={travel} />
             <Compare choice={choice} kept={kept} verdict={verdict} other={other} time={now?.time ?? 0} onCompare={compare}
               onSwap={() => swap(shown)} />
-            <CopyLink link={link} both={other !== undefined} />
+            <Share choice={choice} verdict={{ tile, agrees }} frame={frame} bounds={bounds} now={now} link={link}
+              beside={other && { choice: kept, verdict, other }} />
           </div>
         </section>
 
@@ -127,12 +130,12 @@ export function App() {
           <div>
             <h2>How old it is</h2>
             <Age choice={choice} frame={frame} bounds={bounds} />
-            <Claim kind="assumption" of="the Hubble constant" title="How fast the universe grows today"
+            <Claim kind="assumption" of="the Hubble constant" title="The expansion rate today"
               content={
                 <>
                   <Slider name="hubble" label="Hubble constant" unit="km/s per megaparsec" step={10} low={6000} high={8000}
                     choice={choice} onChoose={choose} />
-                  <p>That is how fast the universe grows today. The fate doesn’t depend on it, only the time in years.</p>
+                  <p>That is the expansion rate today. It decides how many years everything takes, but not the fate.</p>
                 </>
               }>
               <p>Planck’s team derived 67.36 ± 0.54 from the background radiation. Distances to stars, supernovae and galaxies
@@ -145,7 +148,7 @@ export function App() {
             <Claim kind={tile.fate === "undecided" ? "undecided" : "proved"} of="the proof" title={fateTitle(tile)}
               content={tile.fate === "undecided"
                 ? <p>The map has no proof of how this universe ends. With a little more or less dark energy, it has one again.</p>
-                : <p>Not only that this one {WORDS[tile.fate]}, but <em>every</em> universe with <Ranges tile={tile} />. No
+                : <p>Not only that this one {WORDS[tile.fate]}, but <em>every</em> universe with {rangesOf(tile)}. No
                     computer can try them all. But it can check a proof about all of them.</p>}>
               <FateExplained tile={tile} />
             </Claim>
@@ -159,9 +162,8 @@ export function App() {
         <section className="reading">
           <div>
             <h2>How to read the map</h2>
-            <p>Every point is a universe. Further to the right it has more matter, and further up more dark energy. The unit is
-              today’s critical density: with that much of everything together now, space is flat. The ring is at the chosen universe,
-              and the thin cross at the one to compare with.</p>
+            <p>Every point is a universe. Further to the right it has more matter, and further up more dark energy. The ring
+              is at the chosen universe, and the thin cross at the one to compare with.</p>
             <p>Red universes grow forever, and blue ones turn back. The colours come from light. On its way through a growing
               universe it is stretched, and gets redder. In a shrinking one it is squeezed, and gets bluer.</p>
           </div>
@@ -230,11 +232,12 @@ function Plane({ choice, other, tile, onChoose }: Control & { readonly other: Ch
           <Slider name="lambda" label="Dark energy (Λ)" choice={choice} onChoose={onChoose} upright marks={[-1, 0, 1, 2, 3]} />
           <FateMap choice={choice} tile={tile} other={other} onChoose={(matter, lambda) => onChoose({ ...choice, matter, lambda })} />
           <Slider name="matter" label="Matter" choice={choice} onChoose={onChoose} marks={[0, 1, 2, 3]} />
+          <p className="small">The unit is today’s critical density. If everything together comes to 1, space is flat.</p>
         </>
       }>
       {preset
-        ? <p>They were measured: {preset.source}. <a href={preset.link}>The paper</a></p>
-        : <p>You chose them, or picked an example.</p>}
+        ? <p>The two densities were measured: {preset.source}. <a href={preset.link}>The paper</a></p>
+        : <p>You chose the two densities, or picked an example.</p>}
       <p>“Dark energy” here is a cosmological constant, Λ. That is the simplest kind: it stays the same while the universe grows. In
         December 2026, some measurements hint that the real one changes. <Doc page="docs/science.md">More about that</Doc></p>
       <p>Matter is the ordinary kind and the dark kind together. The density of the radiation is {density("radiation", choice)}. What
@@ -254,27 +257,6 @@ const Starts = ({ choice, onTravel }: { readonly choice: Choice; readonly onTrav
     ))}
   </section>
 );
-
-/** A link that leads back to the same page, with this universe or both, and the same moment */
-function CopyLink({ link, both }: { readonly link: string; readonly both: boolean }) {
-  const [copied, setCopied] = useState("");
-  const copy = async () => {
-    const address = `${location.origin}${location.pathname}?${link}`;
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied("Copied");
-    } catch {
-      setCopied(address);
-    }
-    setTimeout(() => setCopied(""), 4000);
-  };
-  return (
-    <p className="share">
-      <button type="button" className="button" onClick={copy}>Copy a link to {both ? "both universes" : "this universe"}</button>{" "}
-      <span role="status">{copied}</span>
-    </p>
-  );
-}
 
 /** A slider with its name and its number. An upright one stands beside the map, with its thumb level with the marker. */
 function Slider({ name, label, unit, upright = false, marks = [], step = STEP, low, high, choice, onChoose }: Control & {

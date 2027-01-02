@@ -2,13 +2,17 @@ import type { ReactNode } from "react";
 import { type Bounds, tileWith } from "../model/bounds.ts";
 import type { Choice } from "../model/choice.ts";
 import { type Frame, multiple, short } from "../model/frame.ts";
-import { timeOf } from "../model/history.ts";
+import { type History, timeOf } from "../model/history.ts";
 import type { Tile } from "../model/results.ts";
 import { acceleration, takeover, type Universe } from "../model/universe.ts";
 import { Claim } from "./Badge.tsx";
 import { when } from "./Chart.tsx";
 import { Doc } from "./Doc.tsx";
-import { Accepted, asked, placed, Ranges } from "./Fate.tsx";
+import { Accepted, asked, placed, type Proof, rangesOf } from "./Fate.tsx";
+
+/** When a universe is largest, and how large it is then. Without a turnaround there is nothing to say. */
+export const stopOf = ({ turnaround }: History, hubbleConstant: number): string | undefined => turnaround
+  && `The growth stops ${when(turnaround.time, hubbleConstant)}, at ${multiple(turnaround.size)} times today’s size.`;
 
 /** The reason for a fate in words. The numbers come from the page's own calculation. */
 export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
@@ -18,9 +22,8 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
   readonly hubbleConstant: number;
 }): ReactNode {
   const { radiation, matter, lambda } = universe;
-  const { turnaround, bounce } = history;
-  const stop = turnaround && <> The growth stops {when(turnaround.time, hubbleConstant)}, at {multiple(turnaround.size)} times
-    today’s size.</>;
+  const { bounce } = history;
+  const stop = history.turnaround && ` ${stopOf(history, hubbleConstant)}`;
   if (radiation + matter === 0 && !bounce) {
     return lambda < 0
       ? <p>There is nothing in this universe but dark energy below zero, and that pulls.{stop} It ends in a Big Crunch too, but
@@ -50,10 +53,10 @@ export function Why({ universe, frame: { history }, fate, hubbleConstant }: {
   const time = timeOf(history, size);
   return acceleration(universe, 1) > 0
     ? <p>{Thing} thins out while the universe grows, and dark energy doesn’t.
-        {time !== undefined && <> So it took over {when(time, hubbleConstant)}, and the growth has been speeding up since
-        then.</>} Nothing in this model can stop it any more.</p>
-    : <p>{Thing} still slows the growth down. But it thins out, and dark energy doesn’t. So that takes
-        over{time !== undefined && <> {when(time, hubbleConstant)}</>}, at {short(size)} times today’s size, and from then on the
+        {time !== undefined && <> So {when(time, hubbleConstant)} the push of dark energy became stronger than the pull
+        of {thing}, and the growth has been speeding up since then.</>} Nothing in this model can stop the growth any more.</p>
+    : <p>{Thing} still slows the growth down. But it thins out, and dark energy doesn’t. So the push of dark energy becomes the
+        stronger one{time !== undefined && <> {when(time, hubbleConstant)}</>}, at {short(size)} times today’s size. From then on the
         growth speeds up.</p>;
 }
 
@@ -83,18 +86,27 @@ export function NoTurnaround({ choice, bounds }: { readonly choice: Choice; read
   );
 }
 
+/** What the kernel has proved about the size at which a universe turns back, if anything: two bounds, in multiples of today's size */
+export function provedTurnaround(choice: Choice, bounds: Bounds | undefined) {
+  const tile = bounds && tileWith(bounds.turnarounds, choice);
+  if (!tile) return undefined;
+  const proof: Proof = {
+    question: asked("turns_between", bounds.turnarounds, tile, [tile.low, tile.high]), answer: "yes", theorem: turnTheorem(bounds, tile),
+  };
+  return { from: (tile.low / 1000).toFixed(3), to: (tile.high / 1000).toFixed(3), ranges: rangesOf(tile, bounds.turnarounds), proof };
+}
+
 /** Two proved bounds for the size at which a universe turns back, if the kernel has some */
 export function Turnaround({ choice, bounds }: { readonly choice: Choice; readonly bounds: Bounds | undefined }) {
-  const tile = bounds && tileWith(bounds.turnarounds, choice);
-  if (!tile) return null;
-  const [from, to] = [tile.low, tile.high].map((size) => (size / 1000).toFixed(3));
+  const proved = provedTurnaround(choice, bounds);
+  if (!proved) return null;
+  const { from, to, ranges, proof } = proved;
   return (
     <Claim kind="proved" of="the size at which it turns back" title={`It turns back at ${from} to ${to} times today’s size`}
       content={<>It turns back at <strong>{from} to {to}</strong> times today’s size.</>}>
-      <p>The proof covers every universe with <Ranges grid={bounds.turnarounds} tile={tile} />. All of them turn back, and each at a
-        size between these two.</p>
-      <Accepted answered="said yes to" line={asked("turns_between", bounds.turnarounds, tile, [tile.low, tile.high])}
-        claim={turnTheorem(bounds, tile)} />
+      <p>The proof covers every universe with {ranges}. All of them turn back, and each does so at {from} to {to} times today’s
+        size.</p>
+      <Accepted {...proof} />
       <p>The last two numbers of the question are the sizes, in thousandths of today’s. <Doc page="docs/claims.md">Each word of the
         claim, with examples</Doc></p>
     </Claim>

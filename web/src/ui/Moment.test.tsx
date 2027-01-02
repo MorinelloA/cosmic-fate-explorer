@@ -1,6 +1,7 @@
+import * as fc from "fast-check";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { type Choice, toUniverse, wholeNumber } from "../model/choice.ts";
+import { type Choice, RANGES, toUniverse, wholeNumber } from "../model/choice.ts";
 import { frameOf } from "../model/frame.ts";
 import { conditionsAt } from "../model/moment.ts";
 import { Panel } from "./Moment.tsx";
@@ -19,22 +20,48 @@ function panel(choice: Choice, moment: number, undecided = false) {
   return { text: /<p>(.+?)<\/p>/.exec(made)?.[1] ?? "", numbers: Object.fromEntries(numbers) };
 }
 
+/** What the panel says about the speed, without the times before it */
+const speed = (choice: Choice, moment: number) => panel(choice, moment).text.split("This model universe ")[1];
+const FALLS = "Its expansion rate falls all the same, because it is a speed per distance, and the distances grow by a larger percentage "
+  + "than the speeds.";
+
 test.each([
   // In Planck's model the growth speeds up since (0.3153 / (2 · 0.6846078))^(1/3) = 0.613 of today's size, 6.1 billion years ago.
-  ["Planck’s model 8 billion years ago", "0.3153", "0.6846078", -550, "grows, but more and more slowly"],
-  ["Planck’s model 5 billion years ago", "0.3153", "0.6846078", -345, "grows faster and faster"],
-  ["matter alone, on the way out", "2", "0", 1000, "grows, but more and more slowly"],
-  ["matter alone, on the way back", "2", "0", 5000, "shrinks faster and faster"],
-  ["much dark energy, before the smallest size", "0.3", "2", -1300, "shrinks, but more and more slowly"],
-  ["much dark energy, after it", "0.3", "2", -500, "grows faster and faster"],
+  ["Planck’s model 8 billion years ago", "0.3153", "0.6846078", -550, "grows, but more and more slowly."],
+  ["Planck’s model 5 billion years ago", "0.3153", "0.6846078", -345, `grows faster and faster. ${FALLS}`],
+  ["matter alone, on the way out", "2", "0", 1000, "grows, but more and more slowly."],
+  ["matter alone, on the way back", "2", "0", 5000, "shrinks faster and faster."],
+  ["much dark energy, before the smallest size", "0.3", "2", -1300, "shrinks, but more and more slowly."],
+  // Here the rate rises. It is 0 at the smallest size.
+  ["much dark energy, after it", "0.3", "2", -500, "grows faster and faster."],
 ])("the panel says how the speed changes: %s", (_, matter, lambda, moment, words) => {
-  expect(panel(universe(matter, lambda), moment).text).toMatch(new RegExp(`This model universe ${words}\\.$`));
+  expect(speed(universe(matter, lambda), moment)).toBe(words);
+});
+
+test("the panel explains a rate that falls although the growth doesn’t slow down, and says nothing of the kind elsewhere", () => {
+  // With nothing but Λ in flat space, the rate stays the same.
+  for (const moment of [-1500, -700, 0, 300, 1500]) expect(speed(universe("0", "1", "0"), moment)).toBe("grows faster and faster.");
+  // Anywhere else, two moments show how the rate and the speed a' change.
+  const number = (name: "matter" | "lambda" | "radiation") => fc.integer({ min: RANGES[name][0], max: RANGES[name][1] });
+  const choices = fc.record({ matter: number("matter"), lambda: number("lambda"), radiation: number("radiation"), hubble: fc.constant(6736) });
+  const seen = { explained: 0, rises: 0, others: 0 };
+  fc.assert(fc.property(choices, fc.integer({ min: -1000, max: 3000 }), (choice, moment) => {
+    const at = (moment: number) => conditionsAt(toUniverse(choice), frameOf(toUniverse(choice), true), moment);
+    const [before, now, after] = [at(moment - 1), at(moment), at(moment + 1)];
+    fc.pre(before !== undefined && now !== undefined && after !== undefined);
+    const [rate, faster] = [after.rate - before.rate, after.rate * after.size - before.rate * before.size];
+    fc.pre(Math.min(Math.abs(rate), Math.abs(faster), Math.abs(now.rate)) > 1e-7);
+    const expected = now.rate > 0 && faster > 0 && rate < 0;
+    seen[expected ? "explained" : now.rate > 0 && faster > 0 ? "rises" : "others"]++;
+    expect(panel(choice, moment).text.includes(FALLS)).toBe(expected);
+  }), { numRuns: 2000 });
+  expect(Math.min(...Object.values(seen))).toBeGreaterThan(50);
 });
 
 test("where nothing pushes or pulls, or both alike, the speed is steady at that moment", () => {
-  expect(panel(universe("0", "0", "0"), -400).text).toMatch(/grows at a steady speed\.$/);
-  expect(panel(universe("0.4", "0.2", "0"), 0).text).toMatch(/grows at a steady speed\.$/);
-  expect(panel(universe("0.4", "0.2", "0"), 10).text).toMatch(/grows faster and faster\.$/);
+  expect(speed(universe("0", "0", "0"), -400)).toBe(`grows at a steady speed. ${FALLS}`);
+  expect(speed(universe("0.4", "0.2", "0"), 0)).toBe(`grows at a steady speed. ${FALLS}`);
+  expect(speed(universe("0.4", "0.2", "0"), 10)).toBe(`grows faster and faster. ${FALLS}`);
 });
 
 test("the panel counts the time since the Big Bang and until the Big Crunch, where there is one", () => {
